@@ -421,8 +421,8 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         </div>
 
         <nav aria-label="Secciones del panel" className="mt-4 flex flex-1 flex-col gap-0.5">
-          {itemsOscuros.slice(0, 3)}
-          <div className="mt-auto pt-3">{itemsOscuros[3]}</div>
+          {itemsOscuros.slice(0, -1)}
+          <div className="mt-auto pt-3">{itemsOscuros.at(-1)}</div>
         </nav>
 
         <div className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3">
