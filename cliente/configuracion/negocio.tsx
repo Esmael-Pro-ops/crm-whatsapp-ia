@@ -1,6 +1,7 @@
 "use client";
 
 import { Building2, Hammer, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useEffect, useId, useRef, useState, type JSX } from "react";
 import { lugarDeZona } from "@/lib/agenda";
 import { colorAGuardar, muestraActiva } from "@/lib/ajustes";
@@ -81,7 +82,7 @@ function TipoDeNegocio({ datos, recargar, refrescar, plantillas }: PropsBloque &
         {TARJETAS.map(({ id, preset, Icono }) => {
           const sector = datos.sectores.find((s) => s.id === preset);
           const elegida = id === activa;
-          const detalle = elegida && id === "otro" ? datos.activa.negocio.nombre : (sector?.descripcion ?? "");
+          const detalle = elegida && id === "otro" ? datos.activa.negocio.nombre : traducirServidor(sector?.descripcion ?? "");
           return (
             <button
               key={id}
@@ -94,7 +95,7 @@ function TipoDeNegocio({ datos, recargar, refrescar, plantillas }: PropsBloque &
               }}
               className={`${claseTarjetaNegocio(elegida)} ${FOCO}`}
             >
-              <ContenidoTarjetaNegocio Icono={Icono} titulo={sector?.etiqueta ?? id} detalle={detalle} elegida={elegida} />
+              <ContenidoTarjetaNegocio Icono={Icono} titulo={traducirServidor(sector?.etiqueta ?? id)} detalle={detalle} elegida={elegida} />
             </button>
           );
         })}
@@ -396,7 +397,7 @@ function Color({ datos, recargar }: PropsBloque): JSX.Element {
     if (!enCurso) setElegido(guardado);
   }, [guardado, enCurso]);
 
-  const opciones = COLORES_MARCA.map((c) => ({ valor: c.color, nombre: c.nombre, color: c.color ?? VERDE_CLASICO }));
+  const opciones = COLORES_MARCA.map((c) => ({ valor: c.color, nombre: traducirServidor(c.nombre), color: c.color ?? VERDE_CLASICO }));
 
   return (
     <Fila etiqueta="Cor" idEtiqueta={idEtiqueta} g={g} en="linea">

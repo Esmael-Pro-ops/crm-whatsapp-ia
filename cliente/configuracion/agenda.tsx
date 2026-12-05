@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type JSX } from "react";
+import { traducirServidor } from "@/lib/pt";
 import { encaja, fechaEn, generarHoras } from "@/lib/agenda";
 import { vistaPreviaHuecos } from "@/lib/ajustes";
 import type { Bd } from "@/lib/tipos";
@@ -44,7 +45,7 @@ export function BloqueAgenda(p: PropsBloque & { bd: Bd }): JSX.Element {
       <Horas {...p} />
       <div className="py-4">
         <p className="rounded-[10px] bg-lienzo px-4 py-3 text-[14px] leading-5 text-tinta" aria-live="polite">
-          {vista}
+          {traducirServidor(vista)}
         </p>
         {fuera > 0 && (
           <LineaAtencion className="mt-3">

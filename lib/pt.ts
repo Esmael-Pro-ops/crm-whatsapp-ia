@@ -110,6 +110,10 @@ const EXACTAS: Record<string, string> = {
   "Pendiente reabierto": "Pendente reaberto",
   "Pendiente borrado": "Pendente apagado",
   "Te ha pedido hablar contigo": "Pediu para falar contigo",
+  "Lo llevas tú desde el panel": "Ficas tu com ele",
+  "Asistente apagado · espera respuesta": "Assistente desligado · à espera de resposta",
+  "No queda claro qué necesita": "Não se percebe o que precisa",
+  "Tu asistente ya no le contesta. Contéstale desde el panel del ordenador o llámale.": "O teu assistente já não lhe responde. Responde-lhe a partir do painel ou liga-lhe.",
   "Te escribió desde tu web": "Escreveu-te a partir do teu site",
   "Escribió por WhatsApp": "Escreveu pelo WhatsApp",
   "Pidió información": "Pediu informação",
@@ -139,6 +143,45 @@ const EXACTAS: Record<string, string> = {
   España: "Espanha",
   México: "México",
   Zona: "Zona",
+  // Ajustes → tipo de negocio
+  Reformas: "Obras",
+  "Visitas para presupuestar obras": "Visitas para orçamentar obras",
+  Inmobiliaria: "Imobiliária",
+  "Pisos, visitas y comisiones": "Casas, visitas e comissões",
+  Clínica: "Clínica",
+  "Citas para pacientes": "Consultas para pacientes",
+  "Tu negocio, desde cero": "O teu negócio, de raiz",
+  // Ajustes → Ligações
+  "OpenAI (tu asistente)": "OpenAI (o teu assistente)",
+  "Claude (tu asistente)": "Claude (o teu assistente)",
+  "Falta la clave de OpenAI": "Falta a chave da OpenAI",
+  "Falta la clave de Claude": "Falta a chave do Claude",
+  "Sin conectar": "Sem ligação",
+  Conectado: "Ligado",
+  "Mensajes que llegan a tu servidor": "Mensagens que chegam ao teu servidor",
+  "Mensajes que llegan a este ordenador": "Mensagens que chegam a este computador",
+  "Primero conecta tu WhatsApp": "Liga primeiro o teu WhatsApp",
+  "Primero vincula el móvil de pruebas": "Vincula primeiro o telemóvel de teste",
+  "Modo prueba · sin vincular: escanea el QR": "Modo de teste · sem vincular: lê o QR",
+  "Modo prueba · falta la lista de números permitidos": "Modo de teste · falta a lista de números permitidos",
+  "Llegan del móvil de pruebas, solo de los números permitidos": "Chegam do telemóvel de teste, só dos números permitidos",
+  "WhatsApp no recibe mensajes: el túnel está cerrado": "O WhatsApp não recebe mensagens: o túnel está fechado",
+  "Tu app de Meta no escucha esta cuenta: no llegarían los mensajes": "A tua app da Meta não ouve esta conta: as mensagens não chegariam",
+  "Meta avisa a otra dirección": "A Meta avisa outro endereço",
+  "Aún no ha llegado nada de Meta desde que se abrió": "Ainda não chegou nada da Meta desde que abriu",
+  "Tus datos": "Os teus dados",
+  "Va lento: cada respuesta tarda más": "Está lento: cada resposta demora mais",
+  "Tus datos se guardan en tu servidor y se copian cada día": "Os teus dados ficam guardados no teu servidor e são copiados todos os dias",
+  "Tus datos se guardan en este ordenador, en la carpeta datos/. Haz copia de esa carpeta.": "Os teus dados ficam guardados neste computador. Faz cópia da pasta de dados.",
+  Acceso: "Acesso",
+  "El panel se puede abrir desde internet: cierra el CRM": "O painel pode abrir-se a partir da internet: fecha o CRM",
+  "No se ha podido comprobar ahora mismo": "Não foi possível verificar agora",
+  "No se ha podido comprobar el token de Meta": "Não foi possível verificar o token da Meta",
+  "El token de Meta no caduca": "O token da Meta não caduca",
+  "El token de Meta es válido": "O token da Meta é válido",
+  "No se ha podido comprobar si el token de Meta caduca": "Não foi possível verificar se o token da Meta caduca",
+  "Usa el permanente del usuario del sistema": "Usa o permanente do utilizador do sistema",
+  "Hola, quiero más información.": "Olá, quero mais informações.",
   // Estado del sistema
   "Todo funciona": "Tudo funciona",
   Arreglar: "Corrigir",
@@ -178,6 +221,18 @@ const PREFIJOS: [RegExp, string][] = [
   [/^Entrega marcada para /, "Entrega marcada para "],
   [/^Entrega remarcada de /, "Entrega remarcada de "],
   [/^Pasado a persona/, "É a tua vez"],
+  [/^Contesta con /, "Responde com "],
+  [/^Si alguien pidiera cita ahora, le ofrecería: /, "Se alguém pedisse uma marcação agora, ofereceria: "],
+  [/^Modo prueba · /, "Modo de teste · "],
+  [/^Llegan del móvil de pruebas · último /, "Chegam do telemóvel de teste · último "],
+  [/^Meta avisa a /, "A Meta avisa "],
+  [/^WhatsApp no recibe mensajes\. /, "O WhatsApp não recebe mensagens. "],
+  [/^Tus datos se guardan en Supabase/, "Os teus dados ficam guardados no Supabase"],
+  [/^El token de Meta caduca el /, "O token da Meta caduca a "],
+  [/^El token caduca el /, "O token caduca a "],
+  [/^Faltan claves: /, "Faltam chaves: "],
+  [/^Sin contestar · /, "Sem resposta · "],
+  [/^Ha vuelto a escribir · hace /, "Voltou a escrever · há "],
   [/^Marcado como spam/, "É publicidade"],
   [/^Tarea añadida/, "Pendente"],
   [/^Ha dicho que sí/, "Disse que sim"],
@@ -207,6 +262,8 @@ const PALABRAS_FECHA: [RegExp, string][] = [
   [/\bsep\b/g, "set"],
   [/\bdic\b/g, "dez"],
   [/\ba las\b/g, "às"],
+  [/ o (?=(lunes|martes|miércoles|jueves|viernes|sábado|domingo|segunda|terça|quarta|quinta|sexta)\b)/g, " ou "],
+  [/\búltimo aviso\b/g, "último aviso"],
   [/^Hoy\b/, "Hoje"],
   [/^Ayer\b/, "Ontem"],
   [/^Mañana\b/, "Amanhã"],
@@ -220,11 +277,11 @@ export function traducirServidor(texto: string): string {
   const exacta = EXACTAS[texto];
   if (exacta !== undefined) return exacta;
   for (const [re, nuevo] of PREFIJOS) {
-    if (re.test(texto)) return texto.replace(re, nuevo).replace(/ · (.*)$/, (_, resto: string) => ` · ${EXACTAS[resto] ?? resto}`);
+    if (re.test(texto)) return fechaPt(texto.replace(re, nuevo).replace(/ · (.*)$/, (_, resto: string) => ` · ${EXACTAS[resto] ?? resto}`));
   }
   // «Texto: detalle»: se traduce la primera parte si se conoce.
   const dos = texto.indexOf(": ");
-  if (dos > 0 && EXACTAS[texto.slice(0, dos)]) return `${EXACTAS[texto.slice(0, dos)]}${texto.slice(dos)}`;
+  if (dos > 0 && EXACTAS[texto.slice(0, dos)]) return `${EXACTAS[texto.slice(0, dos)]}${fechaPt(texto.slice(dos))}`;
   return fechaPt(texto);
 }
 

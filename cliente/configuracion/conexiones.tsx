@@ -273,7 +273,7 @@ function Fila(p: { fila: FilaConexion; comprobar: (forzar?: boolean) => Promise<
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-[14px] leading-5 font-medium text-tinta">
           {traducirServidor(fila.nombre)}
-          <span className="sr-only">{fila.estado === "ok" ? ": funciona" : fila.estado === "atencion" ? ": te toca" : ": falla"}</span>
+          <span className="sr-only">{fila.estado === "ok" ? ": funciona" : fila.estado === "atencion" ? ": é a tua vez" : ": falha"}</span>
         </p>
         <p className={`text-[13px] leading-[18px] [overflow-wrap:anywhere] ${prueba ? "font-medium text-atencion-texto" : "text-secundario"}`}>{traducirServidor(fila.detalle)}</p>
         {prueba && <AccionesModoPrueba vinculado={fila.estado !== "error"} comprobar={p.comprobar} />}
