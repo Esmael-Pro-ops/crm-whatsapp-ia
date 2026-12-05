@@ -178,6 +178,7 @@ const ESQUEMA = [
     creado_en bigint NOT NULL,
     actualizado_en bigint NOT NULL
   )`,
+  "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS entregador text",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_dia ON entregas_domicilio (dia, hora)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_lead ON entregas_domicilio (lead_id)",
   "CREATE TABLE IF NOT EXISTS catalogo_entregas (id integer PRIMARY KEY CHECK (id = 1), catalogo jsonb NOT NULL)",
@@ -1223,6 +1224,7 @@ interface FilaEntregaDomicilio {
   motivo: string | null;
   pagamento: Pagamento | null;
   audio: string | null;
+  entregador?: string | null;
   creado_en: string | number;
   actualizado_en: string | number;
 }
@@ -1248,6 +1250,7 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
     motivo: f.motivo,
     pagamento: f.pagamento,
     audio: f.audio,
+    entregador: f.entregador ?? null,
     creadoEn: Number(f.creado_en),
     actualizadoEn: Number(f.actualizado_en),
   };
@@ -1322,12 +1325,12 @@ export async function leerPedidoActivo(leadId: string): Promise<EntregaDomicilio
 /** Cambios que hacen el equipo o el entregador. Devuelve la entrega como queda, o null si no existe. */
 export async function editarEntregaDomicilio(
   id: string,
-  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "total" | "localPorConfirmar">>,
+  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "total" | "localPorConfirmar" | "entregador">>,
   ts = Date.now(),
 ): Promise<EntregaDomicilio | null> {
   const columnas: Record<string, string> = {
     estado: "estado", motivo: "motivo", pagamento: "pagamento", audio: "audio", dia: "dia", hora: "hora", local: "local",
-    zona: "zona", taxa: "taxa", total: "total", localPorConfirmar: "local_por_confirmar",
+    zona: "zona", taxa: "taxa", total: "total", localPorConfirmar: "local_por_confirmar", entregador: "entregador",
   };
   const sets: string[] = [];
   const valores: unknown[] = [];
@@ -1366,16 +1369,22 @@ export async function leerCatalogoEntregasActivo(): Promise<CatalogoEntregas | n
  * Remarcar: la entrega queda «remarcada» en su día (no se pierde la historia) y sale otra igual,
  * «agendada», en el día nuevo. Devuelve la nueva, o null si la original no existe.
  */
-export async function remarcarEntregaDomicilio(id: string, dia: string, motivo: string | null, ts = Date.now()): Promise<EntregaDomicilio | null> {
+export async function remarcarEntregaDomicilio(
+  id: string,
+  dia: string,
+  motivo: string | null,
+  ts = Date.now(),
+  entregador: string | null = null,
+): Promise<EntregaDomicilio | null> {
   let nueva: EntregaDomicilio | null = null;
   await transaccion(async (c) => {
     const [f] = await c.filas<FilaEntregaDomicilio>(
-      "UPDATE entregas_domicilio SET estado = 'remarcada', motivo = $1, actualizado_en = $2 WHERE id = $3 RETURNING *",
-      [motivo ?? `Remarcada para ${dia}`, ts, id],
+      "UPDATE entregas_domicilio SET estado = 'remarcada', motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador) WHERE id = $3 RETURNING *",
+      [motivo ?? `Remarcada para ${dia}`, ts, id, entregador],
     );
     if (!f) return;
     const antes = aEntregaDomicilio(f);
-    nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, creadoEn: ts, actualizadoEn: ts };
+    nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
          local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en)

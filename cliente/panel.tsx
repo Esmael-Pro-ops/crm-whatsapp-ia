@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Truck, Users, Volume2, VolumeX, X } from "lucide-react";
+import { BarChart3, CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Truck, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -24,6 +24,7 @@ import { ProveedorSistema } from "./sistema";
 import { desbloquearSonido, sonar, useSilencio } from "./sonido";
 import { VistaAgenda } from "./vista-agenda";
 import { VistaEntregas } from "./vista-entregas";
+import { VistaVendas } from "./vista-vendas";
 import { VistaConfiguracion } from "./vista-configuracion";
 import { VistaHoy } from "./vista-hoy";
 import { VistaLeads } from "./vista-leads";
@@ -250,6 +251,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
     { id: "agenda", nombre: "Agenda", Icono: CalendarDays },
     { id: "entregas", nombre: "Entregas", Icono: Truck },
+    { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
     { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
   ];
   const tituloVista = secciones.find((s) => s.id === vista)?.nombre ?? "Hoy";
@@ -349,7 +351,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   const [silencio, setSilencio] = useSilencio();
   // Hoy, Agenda y Ajustes comparten una columna centrada; Clientes usa todo el ancho para el tablero.
-  const columna = vista === "clientes" ? "" : COLUMNA;
+  const columna = vista === "clientes" || vista === "vendas" ? "" : COLUMNA;
   const [ranura, setRanura] = useState<HTMLDivElement | null>(null);
   const logo = cfg.negocio.logoUrl;
 
@@ -566,6 +568,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             {vistaDeLeads}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
             {lista && vista === "entregas" && <VistaEntregas bd={bd} ahora={momento} />}
+            {lista && vista === "vendas" && <VistaVendas bd={bd} ahora={momento} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}
           </div>
         </div>
@@ -582,7 +585,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       )}
 
       <Avisos aviso={aviso} abrir={abrirCliente} cerrar={() => setAviso(null)} />
-      {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "entregas" || vista === "configuracion"} abrir={abrirCliente} />}
+      {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "entregas" || vista === "vendas" || vista === "configuracion"} abrir={abrirCliente} />}
       <Conversacion
         lead={lead}
         escribiendo={!!lead && !!bd.escribiendo?.includes(lead.id)}

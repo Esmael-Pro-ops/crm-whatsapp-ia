@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import type { Entrega } from "./entregas";
+import type { Lead } from "./tipos";
+import { agruparPipeline, etapaPipeline, resumirEntregas, SEM_ENTREGADOR } from "./vendas";
+
+let n = 0;
+function entrega(c: Partial<Entrega> = {}): Entrega {
+  n += 1;
+  return {
+    id: `e${n}`, leadId: "l1", nombre: "Ana", telefono: "244900000000", producto: "Sabão preto", cantidad: 1, precio: 6000, subtotal: 6000,
+    zona: "Lobito", taxa: 3000, total: 9000, dia: "2026-12-07", hora: "15:00", local: "Lobito", localPorConfirmar: false, estado: "agendada",
+    motivo: null, pagamento: null, audio: null, creadoEn: n, actualizadoEn: n, ...c,
+  };
+}
+const lead = (estado: Lead["estado"], id = "l1") => ({ id, estado }) as Lead;
+
+describe("etapaPipeline", () => {
+  it("sin entregas sigue la conversación", () => {
+    expect(etapaPipeline(lead("nuevo"), [])).toBe("novo");
+    expect(etapaPipeline(lead("conversacion"), [])).toBe("conversa");
+    expect(etapaPipeline(lead("visita"), [])).toBe("agendado");
+    expect(etapaPipeline(lead("persona"), [])).toBe("precisa");
+    expect(etapaPipeline(lead("spam"), [])).toBeNull();
+  });
+
+  it("con entrega, manda la última", () => {
+    expect(etapaPipeline(lead("visita"), [entrega()])).toBe("agendado");
+    expect(etapaPipeline(lead("visita"), [entrega({ localPorConfirmar: true })])).toBe("local");
+    expect(etapaPipeline(lead("visita"), [entrega({ estado: "em_rota" })])).toBe("rota");
+    expect(etapaPipeline(lead("visita"), [entrega({ estado: "entregue" })])).toBe("entregue");
+    expect(etapaPipeline(lead("visita"), [entrega({ estado: "cancelada" })])).toBe("cancelado");
+    expect(etapaPipeline(lead("visita"), [entrega({ estado: "imprevisto" })])).toBe("imprevisto");
+    expect(etapaPipeline(lead("visita"), [entrega({ estado: "remarcada" }), entrega()])).toBe("remarcado");
+    expect(etapaPipeline(lead("visita"), [entrega({ estado: "cancelada" }), entrega()])).toBe("agendado");
+  });
+
+  it("«Precisa de ti» gana a todo menos a una entrega ya hecha", () => {
+    expect(etapaPipeline(lead("persona"), [entrega()])).toBe("precisa");
+    expect(etapaPipeline(lead("persona"), [entrega({ estado: "entregue" })])).toBe("entregue");
+  });
+});
+
+describe("agruparPipeline", () => {
+  it("cada cliente en una columna, sin la publicidad", () => {
+    const leads = [lead("nuevo", "a"), lead("visita", "b"), lead("spam", "c")].map((l) => ({ ...l, actualizadoEn: 1 }));
+    const col = agruparPipeline(leads, [entrega({ leadId: "b", estado: "entregue" })]);
+    expect(col.novo.map((t) => t.leadId)).toEqual(["a"]);
+    expect(col.entregue.map((t) => t.leadId)).toEqual(["b"]);
+    expect(Object.values(col).flat()).toHaveLength(2);
+  });
+});
+
+describe("resumirEntregas", () => {
+  const lista = [
+    entrega({ estado: "entregue", pagamento: "dinheiro", entregador: "Paulo" }),
+    entrega({ estado: "entregue", pagamento: "tpa", entregador: "Paulo", total: 6000, taxa: 0, zona: "Benguela" }),
+    entrega({ estado: "entregue", pagamento: "transferencia" }),
+    entrega({ estado: "cancelada", entregador: "Paulo" }),
+    entrega({ estado: "imprevisto" }),
+    entrega({ estado: "remarcada", entregador: "Paulo" }),
+    entrega(),
+    entrega({ estado: "entregue", pagamento: "dinheiro", dia: "2026-12-20" }), // fuera del periodo
+  ];
+  const r = resumirEntregas(lista, "2026-12-01", "2026-12-10");
+
+  it("cuenta ventas, fallos y lo que falta", () => {
+    expect(r).toMatchObject({ vendas: 3, faturado: 24000, falhadas: 2, canceladas: 1, imprevistos: 1, remarcadas: 1, porEntregar: 1, valorPorEntregar: 9000, taxas: 6000 });
+    expect(r.porPagamento).toEqual({ tpa: 6000, dinheiro: 9000, transferencia: 9000 });
+    expect(r.taxaSucesso).toBe(60);
+  });
+
+  it("por entregador: lo que entregó, cobró y trae en dinero", () => {
+    expect(r.porEntregador[0]).toEqual({ nombre: "Paulo", entregues: 2, cobrado: 15000, dinheiro: 9000, falhadas: 1, remarcadas: 1 });
+    expect(r.porEntregador.find((x) => x.nombre === SEM_ENTREGADOR)).toMatchObject({ entregues: 1, falhadas: 1 });
+  });
+
+  it("por producto y zona", () => {
+    expect(r.porProduto).toEqual([{ producto: "Sabão preto", unidades: 3, valor: 18000 }]);
+    expect(r.porZona.map((z) => z.zona)).toEqual(["Lobito", "Benguela"]);
+  });
+
+  it("sin nada cerrado no hay tasa de éxito", () => {
+    expect(resumirEntregas([], "2026-12-01", "2026-12-01").taxaSucesso).toBeNull();
+  });
+});

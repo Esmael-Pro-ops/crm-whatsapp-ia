@@ -69,6 +69,8 @@ export interface Entrega {
   pagamento: Pagamento | null;
   /** Nombre del archivo de audio del entregador, si lo hay. */
   audio: string | null;
+  /** Quien la cerró desde /entregador (su nombre), si fue él. */
+  entregador?: string | null;
   creadoEn: number;
   actualizadoEn: number;
 }

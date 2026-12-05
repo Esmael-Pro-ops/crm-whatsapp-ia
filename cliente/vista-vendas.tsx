@@ -1,0 +1,233 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { fechaEn, sumarDias } from "@/lib/agenda";
+import type { Entrega } from "@/lib/entregas";
+import { formatoImporte } from "@/lib/regional";
+import type { Bd } from "@/lib/tipos";
+import { agruparPipeline, ETAPAS_PIPELINE, NOMBRES_ETAPA, resumirEntregas, type EtapaPipeline } from "@/lib/vendas";
+import { abrirCliente } from "./navegacion";
+import { useNegocio } from "./negocio";
+
+// Vendas: arriba, cuánto se vendió y cobró en el periodo (y lo que trae cada entregador); debajo, el
+// pipeline con cada cliente en su columna. Todo sale de los clientes y las entregas que ya existen.
+
+type Periodo = "hoje" | "ontem" | "7d" | "mes" | "mesPassado";
+const PERIODOS: { id: Periodo; texto: string }[] = [
+  { id: "hoje", texto: "Hoje" },
+  { id: "ontem", texto: "Ontem" },
+  { id: "7d", texto: "Últimos 7 dias" },
+  { id: "mes", texto: "Este mês" },
+  { id: "mesPassado", texto: "Mês passado" },
+];
+
+function rango(p: Periodo, hoy: string): [string, string] {
+  if (p === "hoje") return [hoy, hoy];
+  if (p === "ontem") return [sumarDias(hoy, -1), sumarDias(hoy, -1)];
+  if (p === "7d") return [sumarDias(hoy, -6), hoy];
+  const inicioMes = `${hoy.slice(0, 7)}-01`;
+  if (p === "mes") return [inicioMes, hoy];
+  const finAnterior = sumarDias(inicioMes, -1);
+  return [`${finAnterior.slice(0, 7)}-01`, finAnterior];
+}
+
+const COLOR_ETAPA: Partial<Record<EtapaPipeline, string>> = {
+  precisa: "border-t-atencion",
+  local: "border-t-atencion",
+  rota: "border-t-atencion",
+  entregue: "border-t-ok",
+  cancelado: "border-t-error",
+  imprevisto: "border-t-error",
+};
+
+export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
+  const { zona, moneda } = useNegocio();
+  const hoy = fechaEn(ahora, zona).fecha;
+  const [periodo, setPeriodo] = useState<Periodo>("hoje");
+  const [entregas, setEntregas] = useState<Entrega[] | null>(null);
+  const [error, setError] = useState("");
+  const kz = (n: number) => formatoImporte(n, moneda);
+
+  // `bd` cambia con cada novedad del servidor: así todo se pone al día solo.
+  useEffect(() => {
+    let vivo = true;
+    fetch("/api/entregas", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((c: { ok?: boolean; entregas?: Entrega[]; error?: string }) => {
+        if (!vivo) return;
+        if (c.ok === false || !c.entregas) setError(c.error ?? "Não foi possível carregar as entregas");
+        else {
+          setEntregas(c.entregas);
+          setError("");
+        }
+      })
+      .catch(() => vivo && setError("Não foi possível carregar as entregas"));
+    return () => {
+      vivo = false;
+    };
+  }, [bd]);
+
+  const [desde, hasta] = rango(periodo, hoy);
+  const resumo = useMemo(() => resumirEntregas(entregas ?? [], desde, hasta), [entregas, desde, hasta]);
+  const leads = useMemo(() => Object.values(bd.leads).filter((l) => !l.ejemplo), [bd.leads]);
+  const columnas = useMemo(() => agruparPipeline(leads, entregas ?? []), [leads, entregas]);
+
+  return (
+    <section className="flex flex-col gap-6" aria-label="Vendas">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Período">
+        {PERIODOS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={periodo === p.id}
+            onClick={() => setPeriodo(p.id)}
+            className={`cursor-pointer rounded-full border px-3 py-1 text-[13px] ${periodo === p.id ? "border-tinta bg-tinta text-white" : "border-linea bg-white hover:bg-fondo"}`}
+          >
+            {p.texto}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-[8px] bg-error/10 px-3 py-2 text-[13px] text-error">
+          {error}
+        </p>
+      )}
+
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <Cartao titulo="Vendido" valor={kz(resumo.faturado)} detalhe={`${resumo.vendas} ${resumo.vendas === 1 ? "entrega feita" : "entregas feitas"}`} />
+        <Cartao
+          titulo="Taxa de sucesso"
+          valor={resumo.taxaSucesso === null ? "—" : `${resumo.taxaSucesso}%`}
+          detalhe="entregues sobre entregues + falhadas"
+        />
+        <Cartao titulo="Falhadas" valor={String(resumo.falhadas)} detalhe={`${resumo.canceladas} canceladas · ${resumo.imprevistos} imprevistos`} />
+        <Cartao
+          titulo="Por entregar"
+          valor={String(resumo.porEntregar)}
+          detalhe={`${kz(resumo.valorPorEntregar)} · ${resumo.remarcadas} ${resumo.remarcadas === 1 ? "remarcada" : "remarcadas"}`}
+        />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Bloco titulo="Como pagaram">
+          <Linha a="TPA" b={kz(resumo.porPagamento.tpa)} />
+          <Linha a="Dinheiro" b={kz(resumo.porPagamento.dinheiro)} />
+          <Linha a="Transferência" b={kz(resumo.porPagamento.transferencia)} />
+          <Linha a="Das quais taxas de entrega" b={kz(resumo.taxas)} fraco />
+        </Bloco>
+
+        <Bloco titulo="Entregadores">
+          {resumo.porEntregador.length === 0 ? (
+            <p className="text-[13px] text-secundario">Ainda nada fechado neste período.</p>
+          ) : (
+            <table className="w-full text-[13px] tabular-nums">
+              <thead>
+                <tr className="text-left text-[12px] text-secundario">
+                  <th className="py-1 font-normal">Nome</th>
+                  <th className="py-1 text-right font-normal">Entregues</th>
+                  <th className="py-1 text-right font-normal">Cobrou</th>
+                  <th className="py-1 text-right font-normal">Em dinheiro</th>
+                  <th className="py-1 text-right font-normal">Falhadas</th>
+                </tr>
+              </thead>
+              <tbody>
+                {resumo.porEntregador.map((e) => (
+                  <tr key={e.nombre} className="border-t border-linea">
+                    <td className="py-1.5">{e.nombre}</td>
+                    <td className="py-1.5 text-right">{e.entregues}</td>
+                    <td className="py-1.5 text-right">{kz(e.cobrado)}</td>
+                    <td className="py-1.5 text-right font-medium">{kz(e.dinheiro)}</td>
+                    <td className="py-1.5 text-right">{e.falhadas}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="text-[12px] leading-4 text-secundario">«Em dinheiro» é o que o entregador tem em mão para te entregar.</p>
+        </Bloco>
+
+        {resumo.porProduto.length > 0 && (
+          <Bloco titulo="Produtos vendidos">
+            {resumo.porProduto.map((p) => (
+              <Linha key={p.producto} a={`${p.producto} · ${p.unidades} un.`} b={kz(p.valor)} />
+            ))}
+          </Bloco>
+        )}
+        {resumo.porZona.length > 0 && (
+          <Bloco titulo="Por zona">
+            {resumo.porZona.map((z) => (
+              <Linha key={z.zona} a={`${z.zona} · ${z.entregues}`} b={kz(z.valor)} />
+            ))}
+          </Bloco>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2">
+        <h2 className="text-[16px] font-medium">Pipeline</h2>
+        <p className="text-[13px] text-secundario">Onde está cada cliente agora. Toca num cliente para abrir a conversa.</p>
+        <div className="flex gap-2 overflow-x-auto pb-2">
+          {ETAPAS_PIPELINE.map((et) => (
+            <div key={et} className={`flex w-[220px] shrink-0 flex-col gap-1.5 rounded-[12px] border border-t-4 border-linea bg-fondo p-2 ${COLOR_ETAPA[et] ?? ""}`}>
+              <p className="flex items-center justify-between px-1 text-[13px] font-medium">
+                {NOMBRES_ETAPA[et]}
+                <span className="text-secundario tabular-nums">{columnas[et].length}</span>
+              </p>
+              {columnas[et].slice(0, 50).map((t) => {
+                const lead = bd.leads[t.leadId];
+                if (!lead) return null;
+                return (
+                  <button
+                    key={t.leadId}
+                    type="button"
+                    onClick={() => abrirCliente(t.leadId)}
+                    className="cursor-pointer rounded-[8px] border border-linea bg-white px-2.5 py-2 text-left hover:border-tinta/40"
+                  >
+                    <p className="truncate text-[13px] font-medium">{lead.nombre || `+${lead.telefono}`}</p>
+                    {t.entrega ? (
+                      <p className="truncate text-[12px] text-secundario tabular-nums">
+                        {t.entrega.dia.slice(8, 10)}/{t.entrega.dia.slice(5, 7)}
+                        {t.entrega.hora ? ` ${t.entrega.hora}` : ""} · {kz(t.entrega.total)}
+                      </p>
+                    ) : (
+                      <p className="truncate text-[12px] text-secundario">+{lead.telefono}</p>
+                    )}
+                  </button>
+                );
+              })}
+              {columnas[et].length > 50 && <p className="px-1 text-[12px] text-secundario">e mais {columnas[et].length - 50}…</p>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Cartao({ titulo, valor, detalhe }: { titulo: string; valor: string; detalhe: string }) {
+  return (
+    <div className="rounded-[12px] border border-linea bg-white px-4 py-3">
+      <p className="text-[12px] leading-4 text-secundario">{titulo}</p>
+      <p className="text-[22px] leading-7 font-medium tabular-nums">{valor}</p>
+      <p className="text-[12px] leading-4 text-secundario tabular-nums">{detalhe}</p>
+    </div>
+  );
+}
+
+function Bloco({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-2 rounded-[12px] border border-linea bg-white px-4 py-3">
+      <p className="text-[14px] font-medium">{titulo}</p>
+      {children}
+    </div>
+  );
+}
+
+function Linha({ a, b, fraco }: { a: string; b: string; fraco?: boolean }) {
+  return (
+    <p className={`flex justify-between gap-3 text-[13px] tabular-nums ${fraco ? "text-secundario" : ""}`}>
+      <span>{a}</span>
+      <span className="font-medium">{b}</span>
+    </p>
+  );
+}
