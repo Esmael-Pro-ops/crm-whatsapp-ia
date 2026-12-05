@@ -487,6 +487,8 @@ export function Conexiones(): JSX.Element {
 
           <MensajesAprobados />
 
+          <Coexistencia />
+
           <section aria-labelledby="titulo-whatsapp-prueba" className="flex flex-col gap-3 border-t border-linea pt-5">
             <h3 id="titulo-whatsapp-prueba" className="text-[14px] leading-5 font-medium text-tinta">
               Enviar-me um WhatsApp de teste
@@ -523,5 +525,69 @@ function FilasCargando(): JSX.Element {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Coexistencia: o mesmo número na app WhatsApp Business do telemóvel e na API oficial. */
+function Coexistencia(): JSX.Element {
+  const [dados, setDados] = useState<{ ignorarContactos: boolean; contactos: number; numeroNegocio: string | null } | null>(null);
+  const [aviso, setAviso] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+
+  const carregar = async () => {
+    const r = await fetch("/api/coexistencia", { cache: "no-store" }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) setDados(r);
+  };
+  useEffect(() => {
+    void carregar();
+  }, []);
+
+  const mudar = async (ignorarContactos: boolean) => {
+    setOcupado(true);
+    const r = await fetch("/api/coexistencia", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ ignorarContactos }) })
+      .then((x) => x.json())
+      .catch(() => null);
+    setOcupado(false);
+    if (r?.ok) setDados(r);
+  };
+
+  const sincronizar = async () => {
+    setOcupado(true);
+    setAviso("");
+    const r = await fetch("/api/coexistencia", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+      .then((x) => x.json())
+      .catch(() => null);
+    setOcupado(false);
+    setAviso(r?.ok ? "Pedido feito. Os contactos chegam nos próximos minutos." : (r?.error ?? "Não foi possível pedir os contactos"));
+    if (r?.ok) setTimeout(() => void carregar(), 60_000);
+  };
+
+  return (
+    <section aria-labelledby="titulo-coexistencia" className="flex flex-col gap-3 border-t border-linea pt-5">
+      <h3 id="titulo-coexistencia" className="text-[14px] leading-5 font-medium text-tinta">
+        WhatsApp do telemóvel e API oficial (coexistência)
+      </h3>
+      <p className="text-[13px] leading-[18px] text-secundario">
+        O que escreveres a um cliente pela app do telemóvel aparece na conversa dele aqui, e o assistente deixa de lhe responder: passas a ser tu. Para
+        o devolver ao assistente, usa «Devolver ao teu assistente» na ficha.
+      </p>
+      <label className="flex items-start gap-2 text-[14px] leading-5">
+        <input type="checkbox" className="mt-1" checked={dados?.ignorarContactos ?? true} disabled={!dados || ocupado} onChange={(e) => void mudar(e.target.checked)} />
+        <span>
+          Não responder aos contactos guardados no telemóvel (família, amigos, fornecedores) que não sejam clientes do CRM.
+          <span className="block text-[13px] text-secundario">
+            {dados ? `${dados.contactos} contactos do telemóvel recebidos.` : "A carregar…"}
+            {dados?.numeroNegocio ? ` Número do negócio: +${dados.numeroNegocio}.` : ""}
+          </span>
+        </span>
+      </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => void sincronizar()} disabled={ocupado} className={`${ESTILOS_TOQUE.botonSecundario} h-9 px-3 text-[13px]`}>
+          Pedir os contactos do telemóvel à Meta
+        </button>
+        <span className="text-[13px] text-secundario">Só funciona nas 24 h seguintes a ligares o número.</span>
+      </div>
+      {aviso && <p className="text-[13px] text-secundario" role="status">{aviso}</p>}
+    </section>
   );
 }

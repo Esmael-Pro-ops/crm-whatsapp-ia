@@ -15,6 +15,7 @@ import {
   marcarResumoDiaPush,
   type SuscripcionPush,
 } from "./bd";
+import { MOTIVO_TELEMOVEL } from "./coexistencia";
 import { configuracionActiva } from "./configuracion-servidor";
 import type { Entrega } from "./entregas";
 import { logError } from "./log";
@@ -136,7 +137,7 @@ export const avisarDeMutaciones: GanchoPush = async (mutaciones, previos) => {
     }
     if (((m.t === "estado" && m.estado === "persona") || (m.t === "etapa" && m.a === "persona")) && !omitir.has(m.leadId)) {
       // «Lo llevo yo» desde el panel no avisa: quien lo pulsó ya lo sabe.
-      if (m.t === "etapa") continue;
+      if (m.t === "etapa" || m.motivo === MOTIVO_TELEMOVEL) continue;
       const quem = nombres.get(m.leadId) ?? (await leerLead(m.leadId).catch(() => undefined));
       if (typeof quem === "object" && (quem.origen === "prueba" || quem.ejemplo)) continue;
       const nome = typeof quem === "string" ? quem : quem ? quem.nombre || `+${quem.telefono}` : "um cliente";

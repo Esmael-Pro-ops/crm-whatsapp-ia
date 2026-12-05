@@ -169,7 +169,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     // Ya lo lleva una persona, o es spam: el asistente no contesta más a este número con este perfil.
     if (motivo === "persona" || motivo === "spam") {
-      void marcarLeido(ultimo.wamid, false);
+      // Si lo lleva una persona no se marca como leído: así lo ve sin leer en el móvil (coexistencia).
+      if (motivo === "spam") void marcarLeido(ultimo.wamid, false);
       if (motivo === "persona" && pideBaja(textoNuevo)) await guardarMutaciones([{ t: "silencio", leadId, ts: Date.now() }]);
       log(motivo === "persona" ? `Sin respuesta, ya lo lleva una persona: ${lead.nombre}` : `Sin respuesta, es spam: ${lead.nombre}`);
       buzon.empezarEnvio(ejecucion, lote);

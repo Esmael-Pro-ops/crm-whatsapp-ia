@@ -129,3 +129,22 @@ export async function marcarLeido(wamid: string, escribiendo: boolean): Promise<
   }
   await llamarMensajes(leido).catch(() => undefined);
 }
+
+/**
+ * Coexistencia: pide a Meta los contactos del móvil (smb_app_state_sync) o el historial (history).
+ * Meta solo lo acepta en las 24 h siguientes a la conexión; llegan después por el webhook.
+ */
+export async function pedirSincronizacion(tipo: "smb_app_state_sync" | "history"): Promise<void> {
+  const { base, numero, token } = destino();
+  const respuesta = await fetch(`${base}/${numero}/smb_app_data`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", sync_type: tipo }),
+    signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
+  });
+  if (respuesta.ok) return;
+  const datos = await respuesta.json().catch(() => ({}));
+  const codigo = typeof datos?.error?.code === "number" ? (datos.error.code as number) : undefined;
+  const tituloMeta: string = datos?.error?.message ?? `Meta respondió ${respuesta.status}`;
+  throw new ErrorWhatsApp(tituloMeta, codigo, tituloMeta);
+}

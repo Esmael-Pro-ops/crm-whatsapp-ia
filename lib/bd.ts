@@ -201,9 +201,13 @@ const ESQUEMA = [
     datos jsonb NOT NULL,
     creado_en bigint NOT NULL
   )`,
+  // Coexistencia (la app WhatsApp Business del móvil y la API oficial en el mismo número): los
+  // contactos guardados en el móvil, para no contestarles, y el número del negocio que dice Meta.
+  "CREATE TABLE IF NOT EXISTS coexistencia (id integer PRIMARY KEY CHECK (id = 1), ignorar_contactos boolean NOT NULL DEFAULT true, numero_negocio text, actualizado_en bigint)",
+  "CREATE TABLE IF NOT EXISTS contactos_telemovel (telefono text PRIMARY KEY, nombre text, actualizado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1641,4 +1645,54 @@ export async function borrarEjemplos(): Promise<void> {
     await c.ejecutar("UPDATE ajustes SET leads_prueba = false, ejemplos_de = NULL WHERE id = 1");
   });
   avisarCambio("leads");
+}
+
+// ---- Coexistencia ----
+
+export interface EstadoCoexistencia {
+  ignorarContactos: boolean;
+  numeroNegocio: string | null;
+  contactos: number;
+}
+
+export async function leerCoexistencia(): Promise<EstadoCoexistencia> {
+  const [f] = await filas<{ ignorar_contactos: boolean; numero_negocio: string | null }>("SELECT ignorar_contactos, numero_negocio FROM coexistencia WHERE id = 1");
+  const [n] = await filas<{ n: string | number }>("SELECT count(*) AS n FROM contactos_telemovel");
+  return { ignorarContactos: f ? f.ignorar_contactos : true, numeroNegocio: f?.numero_negocio ?? null, contactos: Number(n?.n ?? 0) };
+}
+
+export async function guardarIgnorarContactos(ignorar: boolean, ts = Date.now()): Promise<void> {
+  await ejecutar(
+    "INSERT INTO coexistencia (id, ignorar_contactos, actualizado_en) VALUES (1, $1, $2) ON CONFLICT (id) DO UPDATE SET ignorar_contactos = $1, actualizado_en = $2",
+    [ignorar, ts],
+  );
+}
+
+/** El número del negocio tal como lo manda Meta en cada aviso (solo dígitos). */
+export async function guardarNumeroNegocio(numero: string, ts = Date.now()): Promise<void> {
+  await ejecutar(
+    `INSERT INTO coexistencia (id, numero_negocio, actualizado_en) VALUES (1, $1, $2)
+     ON CONFLICT (id) DO UPDATE SET numero_negocio = $1, actualizado_en = $2 WHERE coexistencia.numero_negocio IS DISTINCT FROM $1`,
+    [numero, ts],
+  );
+}
+
+/** Altas y bajas de los contactos del móvil (smb_app_state_sync). */
+export async function aplicarContactosTelemovel(cambios: { telefono: string; nombre: string | null; quitar: boolean }[], ts = Date.now()): Promise<void> {
+  if (!cambios.length) return;
+  await transaccion(async (c) => {
+    for (const x of cambios) {
+      if (x.quitar) await c.ejecutar("DELETE FROM contactos_telemovel WHERE telefono = $1", [x.telefono]);
+      else
+        await c.ejecutar(
+          "INSERT INTO contactos_telemovel (telefono, nombre, actualizado_en) VALUES ($1, $2, $3) ON CONFLICT (telefono) DO UPDATE SET nombre = $2, actualizado_en = $3",
+          [x.telefono, x.nombre, ts],
+        );
+    }
+  });
+}
+
+export async function esContactoTelemovel(telefono: string): Promise<boolean> {
+  const [f] = await filas<{ telefono: string }>("SELECT telefono FROM contactos_telemovel WHERE telefono = $1", [telefono]);
+  return !!f;
 }

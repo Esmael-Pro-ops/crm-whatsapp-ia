@@ -1,5 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { actualizarEntregas } from "@/lib/bd";
+import { actualizarEntregas, esContactoTelemovel, leerCoexistencia, leerLead } from "@/lib/bd";
+import { type ContactoSync, type EcoMeta, procesarContactos, procesarEco, recordarNumeroNegocio } from "@/lib/coexistencia";
+import { configuracionActiva } from "@/lib/configuracion-servidor";
+import { idDeLead } from "@/lib/negocio";
 import { buzon } from "@/lib/buzon";
 import { explicarMeta } from "@/lib/errores";
 import { registrarWebhook } from "@/lib/eventos";
@@ -42,7 +45,12 @@ interface EstadoMeta {
 }
 
 interface ValorMeta {
+  metadata?: { display_phone_number?: string; phone_number_id?: string };
   messages?: MensajeMeta[];
+  /** Coexistencia: lo que el dueño escribe desde la app del móvil (smb_message_echoes). */
+  message_echoes?: EcoMeta[];
+  /** Coexistencia: los contactos del móvil (smb_app_state_sync). */
+  state_sync?: ContactoSync[];
   contacts?: { wa_id: string; profile?: { name?: string } }[];
   statuses?: EstadoMeta[];
 }
@@ -118,7 +126,7 @@ export async function POST(request: Request) {
   const recibidoEn = Date.now();
   const valores = (datos.entry ?? []).flatMap((entrada) => (entrada?.changes ?? []).map((cambio) => cambio?.value));
   // La prueba de la firma (Ajustes → Conexiones) manda un cuerpo vacío: contesta 200, pero no cuenta como aviso de Meta.
-  if (valores.some((v) => (v?.messages?.length ?? 0) > 0 || (v?.statuses?.length ?? 0) > 0)) registrarWebhook("valido");
+  if (valores.some((v) => (v?.messages?.length ?? 0) > 0 || (v?.statuses?.length ?? 0) > 0 || (v?.message_echoes?.length ?? 0) > 0)) registrarWebhook("valido");
 
   // Los avisos de estado: nunca provocan una respuesta.
   const cambios = valores.flatMap((v) => v?.statuses ?? []).map(cambioDe).filter((c): c is CambioEntrega => c !== null);
@@ -130,9 +138,37 @@ export async function POST(request: Request) {
     }
   }
 
+  // Coexistencia: los ecos del móvil y los contactos. Nunca provocan una respuesta del asistente.
+  for (const valor of valores) {
+    if (!prueba && valor?.metadata?.display_phone_number) recordarNumeroNegocio(valor.metadata.display_phone_number);
+    for (const eco of valor?.message_echoes ?? []) {
+      try {
+        await procesarEco(eco);
+      } catch (error) {
+        logError("al guardar um mensagem enviada pelo telemóvel", error);
+      }
+    }
+    if (valor?.state_sync?.length) {
+      try {
+        const n = await procesarContactos(valor.state_sync);
+        if (n) log(`Contactos do telemóvel sincronizados: ${n}`);
+      } catch (error) {
+        logError("al guardar os contactos do telemóvel", error);
+      }
+    }
+  }
+
+  // Los contactos guardados en el móvil que no son clientes del CRM: ni se guardan ni se contestan.
+  const coexistencia = prueba ? null : await leerCoexistencia().catch(() => null);
+  const perfilId = coexistencia?.ignorarContactos && coexistencia.contactos > 0 ? (await configuracionActiva()).perfil.id : null;
+
   for (const valor of valores) {
     for (const mensaje of valor?.messages ?? []) {
       if (mensaje.type === "reaction") continue;
+      if (perfilId) {
+        const tel = unificarTelefono(String(mensaje.from ?? ""));
+        if ((await esContactoTelemovel(tel)) && !(await leerLead(idDeLead(tel, perfilId)))) continue;
+      }
       // Modo prueba: quien no está en la lista de números permitidos no existe (ni se guarda ni se contesta).
       if (prueba && !estaPermitido(String(mensaje.from ?? ""), leerModoPrueba()?.permitidos ?? [])) continue;
       const contacto = valor?.contacts?.find((c) => c.wa_id === mensaje.from);

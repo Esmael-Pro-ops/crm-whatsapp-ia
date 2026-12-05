@@ -1,3 +1,4 @@
+import { leerCoexistencia } from "./bd";
 import { telefonoComercial, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
 import { log, logAviso, logError, recortar } from "./log";
@@ -71,6 +72,12 @@ export async function avisarComercial(lead: Lead, motivo: string, ultimoMensaje:
     const prefijo = cfg.regional.prefijo;
     const telefono = telefonoComercial(cfg.sistema, process.env.TELEFONO_COMERCIAL, prefijo);
     if (!telefono) return;
+    // Coexistencia: el negocio no se puede escribir a sí mismo. El aviso llega por la app (push).
+    const numeroNegocio = (await leerCoexistencia().catch(() => null))?.numeroNegocio;
+    if (numeroNegocio && numeroNegocio === telefono) {
+      logAviso("O aviso por WhatsApp não sai: o número dos avisos é o próprio número do negócio. Põe outro número em Definições ou usa os avisos no telemóvel.");
+      return;
+    }
     const enmascarado = enmascararTelefono(telefono, prefijo);
     const texto = textoAviso(lead, motivo, ultimoMensaje, { detalle: cfg.sistema.avisos.comercial.detalle, campos: cfg.campos, prefijo });
     if (modoWhatsApp() === "prueba") {
