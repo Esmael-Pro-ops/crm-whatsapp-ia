@@ -110,6 +110,14 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         <Resumo titulo="Remarcadas" valor={String(lista.filter((e) => e.estado === "remarcada").length)} detalhe="" />
       </div>
 
+      <NovaEntrega
+        dia={dia}
+        criada={async (e) => {
+          setDia(e.dia);
+          await cargar();
+        }}
+      />
+
       {error && (
         <p role="alert" className="rounded-[8px] bg-error/10 px-3 py-2 text-[13px] text-error">
           {error}
@@ -243,6 +251,93 @@ function Boton({ children, onClick, tono }: { children: React.ReactNode; onClick
     <button type="button" onClick={() => void onClick()} className={`cursor-pointer rounded-[8px] border bg-white px-3 py-1.5 text-[13px] leading-[18px] ${clase}`}>
       {children}
     </button>
+  );
+}
+
+// ─── Nueva entrega a mano ───
+
+function NovaEntrega({ dia, criada }: { dia: string; criada: (e: Entrega) => Promise<void> }) {
+  const [aberta, setAberta] = useState(false);
+  const [produtos, setProdutos] = useState<string[]>([]);
+  const [f, setF] = useState({ nombre: "", telefono: "", producto: "", cantidad: "1", dia, hora: "", local: "" });
+  const [erro, setErro] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+
+  useEffect(() => {
+    if (!aberta) return;
+    setF((x) => ({ ...x, dia }));
+    pedir<{ catalogo: CatalogoEntregas }>("/api/entregas/catalogo")
+      .then(({ catalogo }) => {
+        const nomes = catalogo.productos.map((p) => p.nombre);
+        setProdutos(nomes);
+        setF((x) => ({ ...x, producto: x.producto || nomes[0] || "" }));
+      })
+      .catch(() => {});
+  }, [aberta, dia]);
+
+  if (!aberta) {
+    return (
+      <div>
+        <button type="button" onClick={() => setAberta(true)} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white">
+          + Nova entrega
+        </button>
+      </div>
+    );
+  }
+
+  const campo = "min-w-0 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]";
+  const mudar = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value });
+
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-[12px] border border-linea bg-white px-4 py-4"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        setAGuardar(true);
+        setErro("");
+        try {
+          const r = await pedir<{ entrega: Entrega }>("/api/entregas", { method: "POST", body: JSON.stringify({ ...f, cantidad: Number(f.cantidad) }) });
+          setF({ nombre: "", telefono: "", producto: produtos[0] ?? "", cantidad: "1", dia: r.entrega.dia, hora: "", local: "" });
+          setAberta(false);
+          await criada(r.entrega);
+        } catch (e) {
+          setErro(e instanceof Error ? e.message : String(e));
+        } finally {
+          setAGuardar(false);
+        }
+      }}
+    >
+      <p className="text-[15px] font-medium">Nova entrega</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <input className={campo} required placeholder="Nome do cliente" value={f.nombre} onChange={mudar("nombre")} />
+        <input className={campo} required inputMode="tel" placeholder="Telefone (ex.: 923 000 000)" value={f.telefono} onChange={mudar("telefono")} />
+        <select className={campo} value={f.producto} onChange={mudar("producto")} aria-label="Produto">
+          {produtos.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+        <input className={campo} inputMode="numeric" placeholder="Quantidade" value={f.cantidad} onChange={(ev) => setF({ ...f, cantidad: ev.target.value.replace(/\D/g, "") })} aria-label="Quantidade" />
+        <input className={campo} type="date" required value={f.dia} onChange={mudar("dia")} aria-label="Dia" />
+        <input className={campo} type="time" value={f.hora} onChange={mudar("hora")} aria-label="Hora" />
+        <input className={`${campo} sm:col-span-2`} placeholder="Local (bairro e referência). Vazio = local por confirmar" value={f.local} onChange={mudar("local")} />
+      </div>
+      <p className="text-[12px] leading-4 text-secundario">O CRM calcula a taxa da zona e o total. Se o cliente ainda não existe, é criado sem lhe enviar mensagem.</p>
+      {erro && (
+        <p role="alert" className="text-[13px] text-error">
+          {erro}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-60">
+          {aGuardar ? "A guardar…" : "Marcar entrega"}
+        </button>
+        <button type="button" onClick={() => setAberta(false)} className="cursor-pointer rounded-[8px] px-4 py-2 text-[14px] text-secundario hover:bg-fondo">
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }
 
