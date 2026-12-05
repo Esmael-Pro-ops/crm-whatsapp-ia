@@ -1,0 +1,359 @@
+"use client";
+
+import { ChevronLeft, ChevronRight, MapPin, Phone } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { fechaEn, sumarDias } from "@/lib/agenda";
+import type { CatalogoEntregas, Entrega, EstadoEntregaDomicilio, Pagamento } from "@/lib/entregas";
+import { formatoImporte } from "@/lib/regional";
+import type { Bd } from "@/lib/tipos";
+import { abrirCliente } from "./navegacion";
+import { useNegocio } from "./negocio";
+
+// Entregas a domicilio, por día: lo que marca el asistente y lo que cierra el entregador. Debajo, los
+// productos y las zonas con su tasa; al guardarlos por primera vez, el asistente pasa a marcar entregas.
+
+const DIAS_PT = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+const MESES_PT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+function textoDiaPt(dia: string): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  return `${DIAS_PT[d.getUTCDay()]}, ${d.getUTCDate()} ${MESES_PT[d.getUTCMonth()]}`;
+}
+
+const ESTADOS: Record<EstadoEntregaDomicilio, { texto: string; clase: string }> = {
+  agendada: { texto: "Agendada", clase: "bg-fondo text-tinta" },
+  em_rota: { texto: "Saiu para entrega", clase: "bg-atencion/15 text-atencion-texto" },
+  entregue: { texto: "Entregue", clase: "bg-ok/12 text-ok-texto" },
+  remarcada: { texto: "Remarcada", clase: "bg-fondo text-secundario" },
+  cancelada: { texto: "Cancelada", clase: "bg-error/10 text-error" },
+  imprevisto: { texto: "Imprevisto", clase: "bg-error/10 text-error" },
+};
+
+const PAGAMENTOS_PT: Record<Pagamento, string> = { tpa: "TPA", dinheiro: "Dinheiro", transferencia: "Transferência" };
+
+async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...init?.headers }, cache: "no-store" });
+  const cuerpo = (await r.json().catch(() => null)) as (T & { ok?: boolean; error?: string }) | null;
+  if (!r.ok || !cuerpo || cuerpo.ok === false) throw new Error(cuerpo?.error ?? `Erro ${r.status}`);
+  return cuerpo;
+}
+
+export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
+  const { zona, moneda } = useNegocio();
+  const hoy = fechaEn(ahora, zona).fecha;
+  const [dia, setDia] = useState(hoy);
+  const [entregas, setEntregas] = useState<Entrega[] | null>(null);
+  const [error, setError] = useState("");
+  const kz = (n: number) => formatoImporte(n, moneda);
+
+  const cargar = useCallback(async () => {
+    try {
+      const r = await pedir<{ entregas: Entrega[] }>(`/api/entregas?dia=${dia}`);
+      setEntregas(r.entregas);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [dia]);
+
+  // `bd` cambia con cada novedad del servidor: así la lista se pone al día sola.
+  useEffect(() => {
+    void cargar();
+  }, [cargar, bd]);
+
+  const cambiar = async (id: string, cambios: Record<string, unknown>) => {
+    try {
+      await pedir(`/api/entregas/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(cambios) });
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const lista = entregas ?? [];
+  const activas = lista.filter((e) => e.estado === "agendada" || e.estado === "em_rota");
+  const entregues = lista.filter((e) => e.estado === "entregue");
+  const falhadas = lista.filter((e) => e.estado === "cancelada" || e.estado === "imprevisto");
+  const prefijo = dia === hoy ? "Hoje · " : dia === sumarDias(hoy, 1) ? "Amanhã · " : "";
+
+  return (
+    <section className="flex flex-col gap-4" aria-label="Entregas">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => setDia(sumarDias(dia, -1))} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo" aria-label="Dia anterior">
+          <ChevronLeft className="size-4" aria-hidden />
+        </button>
+        <input
+          type="date"
+          value={dia}
+          onChange={(e) => e.target.value && setDia(e.target.value)}
+          className="rounded-[8px] border border-linea bg-white px-3 py-1.5 text-[14px]"
+          aria-label="Dia"
+        />
+        <button type="button" onClick={() => setDia(sumarDias(dia, 1))} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo" aria-label="Dia seguinte">
+          <ChevronRight className="size-4" aria-hidden />
+        </button>
+        {dia !== hoy && (
+          <button type="button" onClick={() => setDia(hoy)} className="cursor-pointer rounded-[8px] px-3 py-1.5 text-[14px] text-secundario hover:bg-fondo">
+            Hoje
+          </button>
+        )}
+        <p className="ml-1 text-[15px] font-medium">
+          {prefijo}
+          {textoDiaPt(dia)}
+        </p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Resumo titulo="Por entregar" valor={String(activas.length)} detalhe={activas.length ? `${kz(activas.reduce((s, e) => s + e.total, 0))} a cobrar` : ""} />
+        <Resumo titulo="Entregues" valor={String(entregues.length)} detalhe={entregues.length ? kz(entregues.reduce((s, e) => s + e.total, 0)) : ""} />
+        <Resumo titulo="Falhadas" valor={String(falhadas.length)} detalhe="" />
+        <Resumo titulo="Remarcadas" valor={String(lista.filter((e) => e.estado === "remarcada").length)} detalhe="" />
+      </div>
+
+      {error && (
+        <p role="alert" className="rounded-[8px] bg-error/10 px-3 py-2 text-[13px] text-error">
+          {error}
+        </p>
+      )}
+
+      {entregas === null ? (
+        <p className="text-[14px] text-secundario">A carregar…</p>
+      ) : lista.length === 0 ? (
+        <p className="rounded-[12px] border border-linea bg-white px-6 py-10 text-center text-[14px] leading-5 text-secundario">
+          Sem entregas neste dia. As que o assistente marcar aparecem aqui.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {lista.map((e) => (
+            <FilaEntrega key={e.id} e={e} kz={kz} cambiar={cambiar} />
+          ))}
+        </ul>
+      )}
+
+      <EditorCatalogo />
+    </section>
+  );
+}
+
+function Resumo({ titulo, valor, detalhe }: { titulo: string; valor: string; detalhe: string }) {
+  return (
+    <div className="rounded-[12px] border border-linea bg-white px-4 py-3">
+      <p className="text-[12px] leading-4 text-secundario">{titulo}</p>
+      <p className="text-[22px] leading-7 font-medium tabular-nums">{valor}</p>
+      {detalhe && <p className="text-[12px] leading-4 text-secundario tabular-nums">{detalhe}</p>}
+    </div>
+  );
+}
+
+function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string; cambiar: (id: string, c: Record<string, unknown>) => Promise<void> }) {
+  const [local, setLocal] = useState("");
+  const [motivo, setMotivo] = useState(e.motivo ?? "");
+  const [novoDia, setNovoDia] = useState("");
+  const estado = ESTADOS[e.estado];
+  const aberta = e.estado === "agendada" || e.estado === "em_rota";
+
+  return (
+    <li className="flex flex-col gap-3 rounded-[12px] border border-linea bg-white px-4 py-3">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <span className="text-[15px] font-medium tabular-nums">{e.hora || "Sem hora"}</span>
+        <button type="button" onClick={() => abrirCliente(e.leadId)} className="cursor-pointer text-[15px] font-medium underline-offset-2 hover:underline">
+          {e.nombre}
+        </button>
+        <span className={`rounded-full px-2 py-0.5 text-[12px] leading-4 font-medium ${estado.clase}`}>{estado.texto}</span>
+        <span className="ml-auto text-[15px] font-medium tabular-nums">{kz(e.total)}</span>
+      </div>
+
+      <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] leading-[18px] text-secundario">
+        <span>
+          {e.cantidad}× {e.producto} · {kz(e.subtotal)}
+          {e.taxa > 0 ? ` + taxa ${kz(e.taxa)}` : ""}
+        </span>
+        <a href={`tel:+${e.telefono}`} className="inline-flex items-center gap-1 hover:text-tinta">
+          <Phone className="size-3.5" aria-hidden />+{e.telefono}
+        </a>
+        {e.localPorConfirmar ? (
+          <span className="rounded-full bg-atencion/15 px-2 text-atencion-texto">Local por confirmar</span>
+        ) : (
+          <a
+            href={`https://www.google.com/maps/search/${encodeURIComponent(`${e.local} ${e.zona ?? ""} Angola`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 hover:text-tinta"
+          >
+            <MapPin className="size-3.5" aria-hidden />
+            {e.local}
+            {e.zona ? ` (${e.zona})` : ""}
+          </a>
+        )}
+        {e.pagamento && <span>Pago: {PAGAMENTOS_PT[e.pagamento]}</span>}
+        {e.motivo && <span>Motivo: {e.motivo}</span>}
+      </div>
+
+      {e.localPorConfirmar && aberta && (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (local.trim()) void cambiar(e.id, { local: local.trim() });
+          }}
+        >
+          <input value={local} onChange={(ev) => setLocal(ev.target.value)} placeholder="Local combinado (bairro, referência)" className="min-w-0 flex-1 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" />
+          <button type="submit" className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[14px] text-white">
+            Guardar local
+          </button>
+        </form>
+      )}
+
+      {aberta && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap gap-2">
+            {e.estado === "agendada" && <Boton onClick={() => cambiar(e.id, { estado: "em_rota" })}>Saiu para entrega</Boton>}
+            {(["tpa", "dinheiro", "transferencia"] as const).map((p) => (
+              <Boton key={p} tono="ok" onClick={() => cambiar(e.id, { estado: "entregue", pagamento: p })}>
+                Entregue · {PAGAMENTOS_PT[p]}
+              </Boton>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (para cancelada, imprevisto ou remarcada)" className="min-w-0 flex-1 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" />
+            <Boton tono="mal" onClick={() => cambiar(e.id, { estado: "cancelada", motivo: motivo || null })}>Cancelada</Boton>
+            <Boton tono="mal" onClick={() => cambiar(e.id, { estado: "imprevisto", motivo: motivo || null })}>Imprevisto</Boton>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Novo dia" />
+            <Boton
+              onClick={async () => {
+                if (!novoDia) return;
+                // Remarcar: esta entrega queda «remarcada» y pasa al día nuevo como agendada.
+                await cambiar(e.id, { dia: novoDia, estado: "agendada", motivo: motivo || `Remarcada de ${e.dia}` });
+              }}
+            >
+              Remarcar para este dia
+            </Boton>
+          </div>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function Boton({ children, onClick, tono }: { children: React.ReactNode; onClick: () => unknown; tono?: "ok" | "mal" }) {
+  const clase = tono === "ok" ? "border-ok/40 text-ok-texto hover:bg-ok/10" : tono === "mal" ? "border-error/30 text-error hover:bg-error/5" : "border-linea hover:bg-fondo";
+  return (
+    <button type="button" onClick={() => void onClick()} className={`cursor-pointer rounded-[8px] border bg-white px-3 py-1.5 text-[13px] leading-[18px] ${clase}`}>
+      {children}
+    </button>
+  );
+}
+
+// ─── Productos y zonas ───
+
+type FilaProducto = { nombre: string; precio: string; alias: string };
+type FilaZona = { nombre: string; taxa: string; sinEntrega: boolean; alias: string };
+
+function EditorCatalogo() {
+  const { moneda } = useNegocio();
+  const [activo, setActivo] = useState<boolean | null>(null);
+  const [productos, setProductos] = useState<FilaProducto[]>([]);
+  const [zonas, setZonas] = useState<FilaZona[]>([]);
+  const [mensaje, setMensaje] = useState("");
+  const [abierto, setAbierto] = useState(false);
+
+  useEffect(() => {
+    pedir<{ catalogo: CatalogoEntregas; activo: boolean }>("/api/entregas/catalogo")
+      .then(({ catalogo, activo: a }) => {
+        setActivo(a);
+        setAbierto(!a);
+        setProductos(catalogo.productos.map((p) => ({ nombre: p.nombre, precio: String(p.precio), alias: p.alias.join(", ") })));
+        setZonas(catalogo.zonas.map((z) => ({ nombre: z.nombre, taxa: z.taxa === null ? "" : String(z.taxa), sinEntrega: z.taxa === null, alias: z.alias.join(", ") })));
+      })
+      .catch((e) => setMensaje(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  const lista = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+
+  const guardar = async () => {
+    const catalogo: CatalogoEntregas = {
+      productos: productos.filter((p) => p.nombre.trim()).map((p) => ({ nombre: p.nombre.trim(), precio: Number(p.precio), alias: lista(p.alias) })),
+      zonas: zonas.filter((z) => z.nombre.trim()).map((z) => ({ nombre: z.nombre.trim(), taxa: z.sinEntrega ? null : Number(z.taxa || 0), alias: lista(z.alias) })),
+      zonaGratisPorDefecto: null,
+    };
+    try {
+      await pedir("/api/entregas/catalogo", { method: "PUT", body: JSON.stringify({ catalogo }) });
+      setActivo(true);
+      setMensaje("Guardado. O assistente já marca entregas com estes preços e taxas.");
+    } catch (e) {
+      setMensaje(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const campo = "min-w-0 rounded-[8px] border border-linea px-2.5 py-1.5 text-[14px]";
+
+  return (
+    <details open={abierto} onToggle={(ev) => setAbierto((ev.target as HTMLDetailsElement).open)} className="rounded-[12px] border border-linea bg-white">
+      <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">
+        Produtos e zonas de entrega{" "}
+        {activo !== null && (
+          <span className={`ml-2 rounded-full px-2 py-0.5 text-[12px] ${activo ? "bg-ok/12 text-ok-texto" : "bg-atencion/15 text-atencion-texto"}`}>
+            {activo ? "Ativo" : "Ainda não ativo"}
+          </span>
+        )}
+      </summary>
+      <div className="flex flex-col gap-5 border-t border-linea px-4 py-4">
+        {!activo && (
+          <p className="text-[13px] leading-[18px] text-secundario">
+            Revê os produtos e as taxas e carrega em «Guardar e ativar». A partir daí o assistente marca entregas (dia, hora e local escolhidos pelo cliente) em vez de propor horários da agenda.
+          </p>
+        )}
+
+        <div className="flex flex-col gap-2">
+          <p className="text-[13px] font-medium">Produtos (preço em {moneda === "AOA" ? "Kz" : moneda})</p>
+          {productos.map((p, i) => (
+            <div key={i} className="flex flex-wrap gap-2">
+              <input className={`${campo} flex-1`} value={p.nombre} placeholder="Nome" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} />
+              <input className={`${campo} w-28`} inputMode="numeric" value={p.precio} placeholder="Preço" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, precio: ev.target.value.replace(/\D/g, "") } : x)))} />
+              <input className={`${campo} flex-1`} value={p.alias} placeholder="Outros nomes, separados por vírgula" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, alias: ev.target.value } : x)))} />
+              <Boton tono="mal" onClick={() => setProductos(productos.filter((_, j) => j !== i))}>Tirar</Boton>
+            </div>
+          ))}
+          <div>
+            <Boton onClick={() => setProductos([...productos, { nombre: "", precio: "", alias: "" }])}>+ Produto</Boton>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <p className="text-[13px] font-medium">Zonas e taxa de entrega (0 = grátis)</p>
+          {zonas.map((z, i) => (
+            <div key={i} className="flex flex-wrap items-center gap-2">
+              <input className={`${campo} flex-1`} value={z.nombre} placeholder="Zona" onChange={(ev) => setZonas(zonas.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} />
+              <input
+                className={`${campo} w-28`}
+                inputMode="numeric"
+                disabled={z.sinEntrega}
+                value={z.sinEntrega ? "" : z.taxa}
+                placeholder="Taxa"
+                onChange={(ev) => setZonas(zonas.map((x, j) => (j === i ? { ...x, taxa: ev.target.value.replace(/\D/g, "") } : x)))}
+              />
+              <label className="flex items-center gap-1.5 text-[13px]">
+                <input type="checkbox" checked={z.sinEntrega} onChange={(ev) => setZonas(zonas.map((x, j) => (j === i ? { ...x, sinEntrega: ev.target.checked } : x)))} />
+                Não entregamos
+              </label>
+              <input className={`${campo} flex-1`} value={z.alias} placeholder="Outros nomes" onChange={(ev) => setZonas(zonas.map((x, j) => (j === i ? { ...x, alias: ev.target.value } : x)))} />
+              <Boton tono="mal" onClick={() => setZonas(zonas.filter((_, j) => j !== i))}>Tirar</Boton>
+            </div>
+          ))}
+          <div>
+            <Boton onClick={() => setZonas([...zonas, { nombre: "", taxa: "0", sinEntrega: false, alias: "" }])}>+ Zona</Boton>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => void guardar()} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white">
+            {activo ? "Guardar" : "Guardar e ativar"}
+          </button>
+          {mensaje && <p className="text-[13px] text-secundario">{mensaje}</p>}
+        </div>
+      </div>
+    </details>
+  );
+}

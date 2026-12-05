@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
+import { CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Truck, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -23,6 +23,7 @@ import { PuestaEnMarcha } from "./puesta-en-marcha";
 import { ProveedorSistema } from "./sistema";
 import { desbloquearSonido, sonar, useSilencio } from "./sonido";
 import { VistaAgenda } from "./vista-agenda";
+import { VistaEntregas } from "./vista-entregas";
 import { VistaConfiguracion } from "./vista-configuracion";
 import { VistaHoy } from "./vista-hoy";
 import { VistaLeads } from "./vista-leads";
@@ -248,6 +249,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     { id: "hoy", nombre: "Hoy", Icono: Sun },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
     { id: "agenda", nombre: "Agenda", Icono: CalendarDays },
+    { id: "entregas", nombre: "Entregas", Icono: Truck },
     { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
   ];
   const tituloVista = secciones.find((s) => s.id === vista)?.nombre ?? "Hoy";
@@ -563,6 +565,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             {lista && vista === "hoy" && <VistaHoy bd={bd} ahora={momento} filas={filas} llegadas={llegadas} refrescar={refrescar} />}
             {vistaDeLeads}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
+            {lista && vista === "entregas" && <VistaEntregas bd={bd} ahora={momento} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}
           </div>
         </div>
@@ -579,7 +582,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       )}
 
       <Avisos aviso={aviso} abrir={abrirCliente} cerrar={() => setAviso(null)} />
-      {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "configuracion"} abrir={abrirCliente} />}
+      {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "entregas" || vista === "configuracion"} abrir={abrirCliente} />}
       <Conversacion
         lead={lead}
         escribiendo={!!lead && !!bd.escribiendo?.includes(lead.id)}
