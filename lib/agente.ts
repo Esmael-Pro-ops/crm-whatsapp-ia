@@ -1,4 +1,4 @@
-import { anthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
+import type { AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
 import { isStepCount, tool, ToolLoopAgent, type LanguageModel, type LanguageModelUsage } from "ai";
 import { z } from "zod";
 import {
@@ -22,6 +22,7 @@ import {
 import { CONFIG_AGENTE_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
+import { modeloDeIA } from "./proveedor-ia";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
@@ -195,7 +196,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   const disponibles = () => fichas.filter((f) => f.disponible).map((f) => `${f.ref} · ${f.descripcion}`);
 
   const agente = new ToolLoopAgent({
-    model: entrada.modelo ?? anthropic(idModelo),
+    model: entrada.modelo ?? modeloDeIA(idModelo),
     instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio)}`,
     stopWhen: isStepCount(MAXIMO_PASOS),
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.

@@ -8,6 +8,7 @@ import { ZONA } from "./agenda";
 import type { EstadoConexiones, EstadoFila, FilaConexion, PasoPuesta, Puesta } from "./api-tipos";
 import { contarEjemplos, contarLeads, hayMensajeRealDeCliente } from "./bd";
 import { comprobarClaveClaude, terminaEn } from "./claves";
+import { modeloOpenAI, proveedorIA } from "./proveedor-ia";
 import { MODELOS, modeloEfectivo, telefonoComercial, type ConfiguracionResuelta, type IdModelo } from "./configuracion";
 import { configuracionActiva, configuracionParaPintar } from "./configuracion-servidor";
 import { explicar, explicarBd, type ErrorExplicado } from "./errores";
@@ -268,8 +269,10 @@ async function calcularPuesta(): Promise<Puesta> {
   }
   const modelo = p.bd?.modelo ?? "claude-haiku-5-5";
 
-  let claude = !!env("ANTHROPIC_API_KEY");
-  if (claude) {
+  // Con OpenAI basta con su clave: no se pregunta a Claude.
+  const conOpenAI = proveedorIA() === "openai";
+  let claude = conOpenAI ? !!env("OPENAI_API_KEY") : !!env("ANTHROPIC_API_KEY");
+  if (claude && !conOpenAI) {
     const r = sinEsperar("claude", claveClaude(modelo), preguntarClaude(modelo), vidaClaude);
     claude = !(r && !r.ok && r.error.codigo === "claude.clave");
   }
@@ -334,6 +337,11 @@ function etiquetaModelo(modelo: IdModelo): string {
 
 async function filaClaude(config: ConfiguracionResuelta, refrescar: boolean): Promise<Fila> {
   const nombre = "Claude (tu asistente)";
+  if (proveedorIA() === "openai") {
+    const nombreOpenAI = "OpenAI (tu asistente)";
+    if (!env("OPENAI_API_KEY")) return fila("claude", nombreOpenAI, "error", "Falta la clave de OpenAI");
+    return fila("claude", nombreOpenAI, "ok", `Contesta con OpenAI ${modeloOpenAI(modeloEfectivo(config.sistema, process.env.MODELO))}`);
+  }
   if (!env("ANTHROPIC_API_KEY")) return fila("claude", nombre, "error", "Falta la clave de Claude", arreglarPaso("claude"));
   const modelo = modeloEfectivo(config.sistema, process.env.MODELO);
   const r = await comprobar("claude", claveClaude(modelo), preguntarClaude(modelo), vidaClaude, refrescar);
