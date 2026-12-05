@@ -304,6 +304,8 @@ export interface RevisionRespuesta {
   informacion?: string;
   /** Toda la rejilla, cuando ver_huecos o reservar_visita devolvieron una nota en este intento. */
   horasExtra?: string[];
+  /** Importes calculados por el código en este intento (entregas): precio, tasa y total. */
+  importesExtra?: number[];
   moneda?: Moneda;
   vocabulario?: Vocabulario;
 }
@@ -320,7 +322,11 @@ export function revisarRespuesta(r: RevisionRespuesta): string | null {
   }
   // 2. Importes que no salen de las instrucciones ni del cliente.
   const delCliente = `${r.textoCliente ?? ""} ${r.historialCliente ?? ""}`;
-  const importesValidos = new Set([...importesCitados(instrucciones, r.moneda), ...importesCitados(delCliente, r.moneda)]);
+  const importesValidos = new Set([
+    ...importesCitados(instrucciones, r.moneda),
+    ...importesCitados(delCliente, r.moneda),
+    ...(r.importesExtra ?? []),
+  ]);
   const importe = importesCitados(r.texto, r.moneda).find((i) => !importesValidos.has(i));
   if (importe !== undefined) {
     const cifra = !r.moneda || r.moneda === "EUR" ? `${importe} €` : formatoImporte(importe, r.moneda);

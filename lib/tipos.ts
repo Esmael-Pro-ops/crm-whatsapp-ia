@@ -1,3 +1,4 @@
+import type { Entrega } from "./entregas";
 // Tipos compartidos entre el servidor y el navegador. Sin dependencias de Node.
 
 import type { Moneda } from "./regional";
@@ -205,7 +206,9 @@ export type Mutacion =
   | { t: "etapa"; leadId: string; ts: number; a: "asistente" | "persona" | "spam" | "no-spam"; motivo?: string; anularCita?: boolean }
   | { t: "borrar"; leadId: string; ts: number }
   | { t: "actividad"; leadId: string; id: string; texto: string; ts: number }   // línea de historial; id idempotente
-  | { t: "respuesta"; leadId: string; ms: number };                             // msPrimeraRespuesta, solo si aún no tiene
+  | { t: "respuesta"; leadId: string; ms: number }                              // msPrimeraRespuesta, solo si aún no tiene
+  | { t: "pedido"; entrega: Entrega }                                            // entrega a domicilio nueva o corregida
+  | { t: "pedidoCancelar"; leadId: string; ts: number; motivo?: string };                             // msPrimeraRespuesta, solo si aún no tiene
 
 export interface ReferidoMeta { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string }
 

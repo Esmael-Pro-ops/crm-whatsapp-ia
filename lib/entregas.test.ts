@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { buscarZona, calcularEntrega, CATALOGO_POR_DEFECTO, horaValida, importesDeCalculo, revisarCatalogo, revisarDia } from "./entregas";
+import { importesCitados } from "./guion";
+
+describe("zonas", () => {
+  it("reconoce las zonas con o sin acentos y dentro de una frase", () => {
+    expect(buscarZona("No bairro da Graça, perto do mercado")?.nombre).toBe("Graça");
+    expect(buscarZona("moro no lubito")?.nombre).toBe("Lobito");
+    expect(buscarZona("Bela Vista")?.taxa).toBe(700);
+    expect(buscarZona("Baía Farta")?.taxa).toBeNull();
+    expect(buscarZona("na cidade de Benguela")?.taxa).toBe(0);
+    expect(buscarZona("Huambo")).toBeNull();
+  });
+});
+
+describe("calcularEntrega", () => {
+  it("Benguela es gratis", () => {
+    const r = calcularEntrega({ producto: "sabão preto", cantidad: 2, local: "Benguela, perto da escola" });
+    expect(r).toMatchObject({ ok: true, subtotal: 12000, taxa: 0, total: 12000, zona: "Benguela (cidade)" });
+  });
+
+  it("suma la tasa de la zona", () => {
+    expect(calcularEntrega({ producto: "sabao", cantidad: 1, local: "Lobito" })).toMatchObject({ ok: true, taxa: 3000, total: 9000 });
+    expect(calcularEntrega({ producto: "sabao", cantidad: 1, local: "Catumbela" })).toMatchObject({ ok: true, taxa: 1000, total: 7000 });
+    expect(calcularEntrega({ producto: "sabao", cantidad: 3, local: "Miramar" })).toMatchObject({ ok: true, taxa: 700, total: 18700 });
+  });
+
+  it("sin local, sin tasa y por confirmar", () => {
+    expect(calcularEntrega({ producto: "sabão preto", cantidad: 1 })).toMatchObject({ ok: true, total: 6000, localPorConfirmar: true, zona: null });
+  });
+
+  it("no entrega en Baía Farta y propone zonas gratis", () => {
+    const r = calcularEntrega({ producto: "sabão preto", cantidad: 1, local: "Baía Farta" });
+    expect(r).toMatchObject({ ok: false, motivo: "sin_entrega", zona: "Baía Farta" });
+    if (!r.ok && r.motivo === "sin_entrega") expect(r.zonasGratis).toContain("Benguela (cidade)");
+  });
+
+  it("no inventa la tasa de una zona que no está en la tabla", () => {
+    expect(calcularEntrega({ producto: "sabão preto", cantidad: 1, local: "Huambo" })).toMatchObject({ ok: false, motivo: "zona_desconocida" });
+  });
+
+  it("con un solo producto, lo entiende aunque lo llamen de otra forma", () => {
+    expect(calcularEntrega({ producto: "o produto", cantidad: 1, local: "Benguela" })).toMatchObject({ ok: true, producto: "Sabão preto" });
+  });
+
+  it("cantidad no válida", () => {
+    expect(calcularEntrega({ producto: "sabão", cantidad: 0, local: "Benguela" })).toMatchObject({ ok: false, motivo: "cantidad_invalida" });
+  });
+
+  it("los importes del cálculo, para el validador", () => {
+    expect(importesDeCalculo(calcularEntrega({ producto: "sabão", cantidad: 1, local: "Lobito" }))).toEqual([6000, 6000, 3000, 9000]);
+  });
+});
+
+describe("días, horas y catálogo", () => {
+  it("revisa el día", () => {
+    expect(revisarDia("2026-12-07", "2026-12-05")).toBe("");
+    expect(revisarDia("2026-12-04", "2026-12-05")).not.toBe("");
+    expect(revisarDia("segunda", "2026-12-05")).not.toBe("");
+  });
+
+  it("revisa la hora", () => {
+    expect(horaValida("15:00")).toBe(true);
+    expect(horaValida("")).toBe(true);
+    expect(horaValida("25:00")).toBe(false);
+  });
+
+  it("el catálogo por defecto es válido y uno roto no", () => {
+    expect(revisarCatalogo(CATALOGO_POR_DEFECTO)).toBeNull();
+    expect(revisarCatalogo({ productos: [{ nombre: "", alias: [], precio: 1 }], zonas: [] })).not.toBeNull();
+  });
+});
+
+describe("importes en kwanzas", () => {
+  it("el validador lee los importes en Kz", () => {
+    expect(importesCitados("O total fica 9.000 Kz", "AOA")).toEqual([9000]);
+    expect(importesCitados("custa 6 000 Kz", "AOA")).toEqual([6000]);
+    expect(importesCitados("são 6000 kwanzas", "AOA")).toEqual([6000]);
+  });
+});

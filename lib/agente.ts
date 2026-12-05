@@ -6,6 +6,7 @@ import {
   buscarHuecos,
   buscarOfrecido,
   encaja,
+  fechaEn,
   huecoLibre,
   juntarOfrecidos,
   leerFichas,
@@ -23,6 +24,7 @@ import { CONFIG_AGENTE_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
 import { modeloDeIA } from "./proveedor-ia";
+import { calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, horaValida, importesDeCalculo, revisarDia } from "./entregas";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
@@ -53,6 +55,10 @@ export interface EntradaAgente {
   idModelo?: string;
   /** Se llama tras cada intento. Si falla, no cambia lo que contesta el asistente. */
   alIntento?: (i: InfoIntento) => void;
+  /** Con catálogo de entregas, el asistente marca entregas a domicilio en vez de ofrecer huecos. */
+  catalogoEntregas?: CatalogoEntregas;
+  /** La entrega que ya tiene marcada este cliente, si la tiene. */
+  pedidoActivo?: EntregaDomicilio | null;
 }
 
 export interface SalidaAgente {
@@ -75,7 +81,15 @@ function del(s: Sustantivo): string {
   return el === "el" ? "del" : `de ${el}`;
 }
 
-function contexto(cfg: ConfigAgente, lead: Lead, ofrecidos: Hueco[], fichas: Ficha[], ahora: Date, recordatorio?: string): string {
+function contexto(
+  cfg: ConfigAgente,
+  lead: Lead,
+  ofrecidos: Hueco[],
+  fichas: Ficha[],
+  ahora: Date,
+  recordatorio?: string,
+  entregas?: { pedido: EntregaDomicilio | null },
+): string {
   const v = cfg.vocabulario;
   const cita = v.cita;
   const fc = formas(cita);
@@ -92,6 +106,23 @@ function contexto(cfg: ConfigAgente, lead: Lead, ofrecidos: Hueco[], fichas: Fic
     `- Estado del lead: ${nombresInternos(v)[lead.estado]}.`,
     `- Datos ya guardados: ${datos || "ninguno"}. No los vuelvas a preguntar.`,
   ];
+  if (entregas) {
+    const p = entregas.pedido;
+    lineas.push(
+      p
+        ? `- Entrega já marcada: ${p.cantidad}× ${p.producto}, dia ${p.dia}${p.hora ? ` às ${p.hora}` : ""}, ${p.local || "local por confirmar"}, total ${p.total}.`
+        : "- Ainda não tem nenhuma entrega marcada.",
+      "",
+      "## Como funcionam as entregas",
+      "- Não há horários fixos: o cliente escolhe o dia e a hora. Converte «segunda-feira», «amanhã» etc. para AAAA-MM-DD a partir da data de hoje.",
+      "- Antes de dizer qualquer preço, taxa ou total, usa calcular_entrega. Diz os valores exatamente como ela os devolve.",
+      "- Se houver taxa de entrega, diz o valor e o total e pergunta se o cliente aceita. Só depois de ele aceitar usa agendar_entrega com aceitou_taxa=true.",
+      "- Se o cliente não souber ou não quiser dizer o local, marca na mesma sem local: a equipa liga-lhe no dia para combinar.",
+      "- Usa agendar_entrega antes de confirmar a entrega. Depois confirma o resumo: produto, quantidade, total, dia, hora e local.",
+      "- Para mudar o dia, a hora ou o local, usa agendar_entrega outra vez. Para anular, usa cancelar_entrega.",
+      "- Nunca uses o nome do perfil de WhatsApp como se fosse o nome que o cliente te disse.",
+    );
+  }
   if (ofrecidos.length > 0) {
     lineas.push(`- Huecos que ya le has ofrecido: ${ofrecidos.map((h) => `${h.texto} (${h.id})`).join(" · ")}.`);
   }
@@ -101,12 +132,16 @@ function contexto(cfg: ConfigAgente, lead: Lead, ofrecidos: Hueco[], fichas: Fic
     "## Cómo funciona este canal",
     "- Lo que escribas al final se envía tal cual por WhatsApp: un solo párrafo de texto, sin markdown, sin listas y sin saltos de línea.",
     "- Pide a la vez todas las herramientas que necesites en un mismo paso y luego escribe la respuesta.",
-    `- Antes de ofrecer huecos, pregunta lo que falte de tu lista «Qué preguntas», una cosa por mensaje, aunque ya se cumpla la condición de «${seccionCita}». Si el cliente no sabe algo, no insistas.`,
-    "- Excepción: lo marcado «solo si no ha quedado claro» no lo preguntes nunca; pasa directamente a ofrecer los huecos.",
-    `- Cuando se cumpla la condición de «${seccionCita}», usa ver_huecos sin parámetros y ofrece los dos huecos en ese mismo mensaje. No preguntes antes qué día o franja prefiere.`,
-    "- Si el cliente elige uno de los huecos ofrecidos («el primero», «el del viernes»), usa reservar_visita con su identificador antes de confirmar.",
-    "- Solo si el cliente pide otro día, otra hora o mañana/tarde, usa ver_huecos con eso (día en formato AAAA-MM-DD) y ofrece lo que devuelva. Nunca reserves algo que no te haya devuelto.",
-    `- Si ya tiene ${cita.singular} y ${fc.lo} quiere cambiar, cuando elija ${fc.el} ${fc.adj("nuev")} usa reservar_visita: el sistema anula ${fc.el} anterior, así que nunca quedan dos. Confirma ${fc.el} ${fc.adj("nuev")} y dile que ${fc.el} anterior queda ${fc.adj("anulad")}. Si solo quiere anular${fc.lo}, usa cancelar_visita.`,
+    ...(entregas
+      ? []
+      : [
+          `- Antes de ofrecer huecos, pregunta lo que falte de tu lista «Qué preguntas», una cosa por mensaje, aunque ya se cumpla la condición de «${seccionCita}». Si el cliente no sabe algo, no insistas.`,
+          "- Excepción: lo marcado «solo si no ha quedado claro» no lo preguntes nunca; pasa directamente a ofrecer los huecos.",
+          `- Cuando se cumpla la condición de «${seccionCita}», usa ver_huecos sin parámetros y ofrece los dos huecos en ese mismo mensaje. No preguntes antes qué día o franja prefiere.`,
+          "- Si el cliente elige uno de los huecos ofrecidos («el primero», «el del viernes»), usa reservar_visita con su identificador antes de confirmar.",
+          "- Solo si el cliente pide otro día, otra hora o mañana/tarde, usa ver_huecos con eso (día en formato AAAA-MM-DD) y ofrece lo que devuelva. Nunca reserves algo que no te haya devuelto.",
+          `- Si ya tiene ${cita.singular} y ${fc.lo} quiere cambiar, cuando elija ${fc.el} ${fc.adj("nuev")} usa reservar_visita: el sistema anula ${fc.el} anterior, así que nunca quedan dos. Confirma ${fc.el} ${fc.adj("nuev")} y dile que ${fc.el} anterior queda ${fc.adj("anulad")}. Si solo quiere anular${fc.lo}, usa cancelar_visita.`,
+        ]),
     "- Si se da alguna situación de «Pasar a una persona» de tus instrucciones, usa pasar_a_persona en ese mismo mensaje, sin preguntarle si quiere: decirlo sin la herramienta no avisa a nadie. Pedir hablar con una persona o estar molesto cuenta siempre. Ese mensaje es el último que escribes: despídete sin hacerle más preguntas.",
     "- Las notas de voz te llegan transcritas, con «[nota de voz]» delante. Contesta por escrito con normalidad y, si algo no se entiende, pregunta solo eso.",
     "- Si el mensaje es claramente publicidad, una oferta comercial, una estafa o un envío masivo que no tiene nada que ver con nosotros, usa marcar_spam y contesta una sola frase educada de despedida. Ante la duda, trátalo como un cliente.",
@@ -163,6 +198,10 @@ interface Intento extends SalidaAgente {
   validas: Hueco[];
   /** ver_huecos o reservar_visita devolvieron una nota: puede citar cualquier hora de la rejilla. */
   notaDevuelta: boolean;
+  /** Importes que ha calculado el código (precio, tasa, total): se pueden citar. */
+  importesExtra: number[];
+  /** Horas de entrega que ha guardado el código: se pueden citar. */
+  horasExtra: string[];
 }
 
 async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<Intento> {
@@ -187,6 +226,10 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   let spam = false;
   let notaDevuelta = false;
   let persona: string | undefined;
+  const catalogoEntregas = entrada.catalogoEntregas;
+  let pedido = entrada.pedidoActivo ?? null;
+  const importesExtra: number[] = pedido ? [pedido.precio, pedido.subtotal, pedido.taxa, pedido.total].filter((n) => n > 0) : [];
+  const horasExtra: string[] = pedido?.hora ? [pedido.hora] : [];
 
   const ofrecer = (huecos: Hueco[]): Hueco[] => {
     ofrecidos = juntarOfrecidos(huecos, ofrecidos);
@@ -197,7 +240,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
 
   const agente = new ToolLoopAgent({
     model: entrada.modelo ?? modeloDeIA(idModelo),
-    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio)}`,
+    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido } : undefined)}`,
     stopWhen: isStepCount(MAXIMO_PASOS),
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.
     prepareStep: ({ stepNumber }) => (stepNumber === MAXIMO_PASOS - 1 ? { toolChoice: "none" } : {}),
@@ -206,6 +249,12 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
     maxOutputTokens: 4000,
     providerOptions: { anthropic: opcionesDelModelo(idModelo) },
     tools: {
+      ...(catalogoEntregas ? herramientasEntregas() : herramientasHuecos()),
+      ...herramientasComunes(),
+    },
+  });
+  function herramientasHuecos() {
+    return {
       ver_huecos: tool({
         description: `Devuelve huecos de ${cita.singular} reales y libres. Sin parámetros, los dos de siempre. Si el cliente pide un día, una hora o mañana/tarde, pásalo y devuelve los que cumplan. Ofrécelos tal cual, sin cambiar días ni horas.`,
         inputSchema: z.object({
@@ -296,6 +345,106 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           return { ok: true, anulada: anulada.texto };
         },
       }),
+    };
+  }
+  function herramientasEntregas() {
+    const cat = catalogoEntregas as CatalogoEntregas;
+    const hoy = fechaEn(ahora, cfg.calendario.zona).fecha;
+    return {
+      calcular_entrega: tool({
+        description:
+          "Calcula o total de uma entrega: preço do produto, taxa da zona e total. Usa-a antes de dizer qualquer valor ao cliente. Se ainda não souber o local, chama-a sem local.",
+        inputSchema: z.object({
+          produto: z.string().describe("O produto que o cliente quer"),
+          quantidade: z.number().int().describe("Quantas unidades"),
+          local: z.string().optional().describe("O bairro ou a localidade da entrega, tal como o cliente disse"),
+        }),
+        execute: async ({ produto, quantidade, local }) => {
+          const r = calcularEntrega({ producto: produto, cantidad: quantidade, local }, cat);
+          importesExtra.push(...importesDeCalculo(r));
+          if (r.ok) return { ok: true, produto: r.producto, quantidade: r.cantidad, preco: r.precio, subtotal: r.subtotal, zona: r.zona, taxa: r.taxa, total: r.total, local_por_confirmar: r.localPorConfirmar };
+          if (r.motivo === "sin_entrega") return { ok: false, motivo: `Não entregamos em ${r.zona}. Propõe levantar numa zona grátis: ${r.zonasGratis.join(", ")}. Se não der, usa pasar_a_persona.` };
+          if (r.motivo === "zona_desconocida") return { ok: false, motivo: `Esse local não está na tabela de zonas. Não inventes a taxa: pergunta se fica numa destas zonas (${r.zonas.join(", ")}) ou usa pasar_a_persona.` };
+          if (r.motivo === "producto_desconocido") return { ok: false, motivo: `Esse produto não existe. Os produtos são: ${r.productos.join(", ")}.` };
+          return { ok: false, motivo: "Quantidade inválida." };
+        },
+      }),
+      agendar_entrega: tool({
+        description:
+          "Marca a entrega quando o cliente já disse o produto, a quantidade, o dia e, se possível, a hora e o local. Se houver taxa, só depois de o cliente a aceitar. Se ele já tinha uma entrega marcada, esta substitui a anterior.",
+        inputSchema: z.object({
+          produto: z.string(),
+          quantidade: z.number().int(),
+          dia: z.string().describe("Dia da entrega, no formato AAAA-MM-DD"),
+          hora: z.string().optional().describe("Hora da entrega, no formato HH:MM, se o cliente a disse"),
+          local: z.string().optional().describe("Local da entrega (bairro e referência), se o cliente o disse"),
+          aceitou_taxa: z.boolean().describe("true se o cliente aceitou a taxa de entrega, ou se não há taxa"),
+        }),
+        execute: async ({ produto, quantidade, dia, hora, local, aceitou_taxa }) => {
+          const r = calcularEntrega({ producto: produto, cantidad: quantidade, local }, cat);
+          importesExtra.push(...importesDeCalculo(r));
+          if (!r.ok) return { ok: false, motivo: "Não é possível marcar: usa primeiro calcular_entrega e segue o que ela disser." };
+          const erroDia = revisarDia(dia, hoy);
+          if (erroDia) return { ok: false, motivo: `${erroDia} Hoje é ${hoy}.` };
+          const h = (hora ?? "").trim();
+          if (!horaValida(h)) return { ok: false, motivo: "A hora tem de ir no formato HH:MM." };
+          if (r.taxa > 0 && !aceitou_taxa) {
+            return { ok: false, motivo: `Primeiro confirma com o cliente a taxa de entrega de ${r.taxa} (total ${r.total}). Só marca depois de ele aceitar.`, taxa: r.taxa, total: r.total };
+          }
+          const ts = ahora.getTime();
+          const nova: EntregaDomicilio = {
+            id: pedido?.id ?? `${lead.id}:${ts}`,
+            leadId: lead.id,
+            nombre: lead.nombre,
+            telefono: lead.telefono,
+            producto: r.producto,
+            cantidad: r.cantidad,
+            precio: r.precio,
+            subtotal: r.subtotal,
+            zona: r.zona,
+            taxa: r.taxa,
+            total: r.total,
+            dia,
+            hora: h,
+            local: (local ?? "").trim(),
+            localPorConfirmar: r.localPorConfirmar,
+            estado: "agendada",
+            motivo: null,
+            pagamento: null,
+            audio: null,
+            creadoEn: pedido?.creadoEn ?? ts,
+            actualizadoEn: ts,
+          };
+          const anterior = pedido;
+          pedido = nova;
+          reservo = true;
+          if (h) horasExtra.push(h);
+          mutaciones.push({ t: "pedido", entrega: nova });
+          mutaciones.push({ t: "estado", leadId: lead.id, estado: "visita", ts });
+          eventos.push(
+            `${anterior ? "Entrega alterada" : "Entrega marcada"}: ${lead.nombre}, ${dia}${h ? ` ${h}` : ""}, ${r.cantidad}× ${r.producto}, total ${r.total}${r.localPorConfirmar ? " (local por confirmar)" : ""}`,
+          );
+          return { ok: true, dia, hora: h || null, total: r.total, taxa: r.taxa, local_por_confirmar: r.localPorConfirmar };
+        },
+      }),
+      cancelar_entrega: tool({
+        description: "Cancela a entrega que o cliente tem marcada, sem marcar outra. Para mudar o dia ou a hora usa agendar_entrega.",
+        inputSchema: z.object({ motivo: z.string().optional() }),
+        execute: async ({ motivo }) => {
+          if (!pedido) return { ok: false, motivo: "Não tem nenhuma entrega marcada." };
+          const ts = ahora.getTime();
+          pedido = null;
+          cancelo = true;
+          mutaciones.push({ t: "pedidoCancelar", leadId: lead.id, ts, motivo: motivo || undefined });
+          mutaciones.push({ t: "estado", leadId: lead.id, estado: "conversacion", ts });
+          eventos.push(`Entrega cancelada: ${lead.nombre}`);
+          return { ok: true };
+        },
+      }),
+    };
+  }
+  function herramientasComunes() {
+    return {
       guardar_dato: tool({
         description: cfg.pistaDatos.descripcion,
         inputSchema: z.object({
@@ -330,8 +479,8 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           return { ok: true };
         },
       }),
-    },
-  });
+    };
+  }
 
   const resultado = await agente.generate({
     messages: normalizarHistorial(lead.mensajes),
@@ -349,9 +498,9 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   if (spam && persona !== undefined) {
     const sinPase = mutaciones.filter((m) => !(m.t === "estado" && m.estado === "persona"));
     const sinAviso = eventos.filter((e) => !e.startsWith("⚠ PASADO A PERSONA"));
-    return { texto, mutaciones: sinPase, eventos: sinAviso, uso, reservo, cancelo, pasoAPersona: true, spam, validas, notaDevuelta };
+    return { texto, mutaciones: sinPase, eventos: sinAviso, uso, reservo, cancelo, pasoAPersona: true, spam, validas, notaDevuelta, importesExtra, horasExtra };
   }
-  return { texto, mutaciones, eventos, persona, uso, reservo, cancelo, pasoAPersona: persona !== undefined, spam, validas, notaDevuelta };
+  return { texto, mutaciones, eventos, persona, uso, reservo, cancelo, pasoAPersona: persona !== undefined, spam, validas, notaDevuelta, importesExtra, horasExtra };
 }
 
 /** Un error de después de llamar al modelo lleva lo que ha gastado esa llamada. */
@@ -426,7 +575,8 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
           historialCliente: textoDelCliente(entrada.lead),
           instrucciones: entrada.instrucciones,
           informacion,
-          horasExtra: salida.notaDevuelta ? todasLasHoras(cfg.calendario) : [],
+          horasExtra: [...(salida.notaDevuelta ? todasLasHoras(cfg.calendario) : []), ...salida.horasExtra],
+          importesExtra: salida.importesExtra,
           moneda: cfg.moneda,
           vocabulario: cfg.vocabulario,
         }) ??

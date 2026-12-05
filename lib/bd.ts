@@ -13,6 +13,14 @@ import { type Conexion, type Consultas, conectar } from "./conexion";
 import { avisarCambio } from "./eventos";
 import { log, recortar } from "./log";
 import { esEjemplo, NOMBRE_ETAPA } from "./negocio";
+import {
+  CATALOGO_POR_DEFECTO,
+  type CatalogoEntregas,
+  type Entrega as EntregaDomicilio,
+  type EstadoEntregaDomicilio,
+  type Pagamento,
+  revisarCatalogo,
+} from "./entregas";
 import { formatoImporte } from "./regional";
 import { crearSemilla, OPCIONES_POR_DEFECTO } from "./semilla";
 import type { OpcionesSemilla, SemillaGenerada } from "./semillas/tipos";
@@ -146,9 +154,36 @@ const ESQUEMA = [
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS logos jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS ejemplos_de text",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS instrucciones jsonb NOT NULL DEFAULT '{}'",
+  // Entregas a domicilio (E.I Store): una fila por pedido, con el total ya calculado por el código.
+  `CREATE TABLE IF NOT EXISTS entregas_domicilio (
+    id text PRIMARY KEY,
+    lead_id text NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    nombre text NOT NULL,
+    telefono text NOT NULL,
+    producto text NOT NULL,
+    cantidad integer NOT NULL,
+    precio integer NOT NULL,
+    subtotal integer NOT NULL,
+    zona text,
+    taxa integer NOT NULL,
+    total integer NOT NULL,
+    dia text NOT NULL,
+    hora text NOT NULL,
+    local text NOT NULL,
+    local_por_confirmar boolean NOT NULL,
+    estado text NOT NULL CHECK (estado IN ('agendada', 'em_rota', 'entregue', 'remarcada', 'cancelada', 'imprevisto')),
+    motivo text,
+    pagamento text CHECK (pagamento IN ('tpa', 'dinheiro', 'transferencia')),
+    audio text,
+    creado_en bigint NOT NULL,
+    actualizado_en bigint NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_dia ON entregas_domicilio (dia, hora)",
+  "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_lead ON entregas_domicilio (lead_id)",
+  "CREATE TABLE IF NOT EXISTS catalogo_entregas (id integer PRIMARY KEY CHECK (id = 1), catalogo jsonb NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1052,7 +1087,7 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
     return;
   }
 
-  const leadId = m.t === "reserva" ? m.reserva.leadId : m.leadId;
+  const leadId = m.t === "reserva" ? m.reserva.leadId : m.t === "pedido" ? m.entrega.leadId : m.leadId;
   if (lote.borrados.has(leadId)) return;
   if (!lote.bloqueados.has(leadId)) {
     const [lead] = await c.filas("SELECT id FROM leads WHERE id = $1 FOR UPDATE", [leadId]);
@@ -1061,6 +1096,18 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
     lote.bloqueados.add(leadId);
   }
 
+  if (m.t === "pedido") {
+    await guardarPedido(c, m.entrega);
+    return;
+  }
+  if (m.t === "pedidoCancelar") {
+    const n = await c.ejecutar(
+      "UPDATE entregas_domicilio SET estado = 'cancelada', motivo = $1, actualizado_en = $2 WHERE lead_id = $3 AND estado = 'agendada'",
+      [m.motivo ?? "Cancelada pelo cliente", m.ts, leadId],
+    );
+    if (n > 0) await registrarActividad(c, leadId, `pedido-cancelado-${leadId}-${m.ts}`, "Entrega cancelada", m.ts);
+    return;
+  }
   if (m.t === "mensaje") {
     if (await insertarMensaje(c, leadId, m.mensaje)) {
       await c.ejecutar("UPDATE leads SET actualizado_en = $1 WHERE id = $2", [m.mensaje.ts, leadId]);
@@ -1143,6 +1190,181 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
   } else if (m.t === "respuesta") {
     await c.ejecutar("UPDATE leads SET ms_primera_respuesta = $1 WHERE id = $2 AND ms_primera_respuesta IS NULL", [m.ms, leadId]);
   }
+}
+
+// ---- Entregas a domicilio ----
+
+interface FilaEntregaDomicilio {
+  id: string;
+  lead_id: string;
+  nombre: string;
+  telefono: string;
+  producto: string;
+  cantidad: number;
+  precio: number;
+  subtotal: number;
+  zona: string | null;
+  taxa: number;
+  total: number;
+  dia: string;
+  hora: string;
+  local: string;
+  local_por_confirmar: boolean;
+  estado: EstadoEntregaDomicilio;
+  motivo: string | null;
+  pagamento: Pagamento | null;
+  audio: string | null;
+  creado_en: string | number;
+  actualizado_en: string | number;
+}
+
+function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
+  return {
+    id: f.id,
+    leadId: f.lead_id,
+    nombre: f.nombre,
+    telefono: f.telefono,
+    producto: f.producto,
+    cantidad: f.cantidad,
+    precio: f.precio,
+    subtotal: f.subtotal,
+    zona: f.zona,
+    taxa: f.taxa,
+    total: f.total,
+    dia: f.dia,
+    hora: f.hora,
+    local: f.local,
+    localPorConfirmar: f.local_por_confirmar,
+    estado: f.estado,
+    motivo: f.motivo,
+    pagamento: f.pagamento,
+    audio: f.audio,
+    creadoEn: Number(f.creado_en),
+    actualizadoEn: Number(f.actualizado_en),
+  };
+}
+
+/** Un pedido nuevo o el mismo pedido corregido. Solo hay un pedido «agendada» por cliente: el nuevo sustituye al anterior. */
+async function guardarPedido(c: Consultas, e: EntregaDomicilio): Promise<void> {
+  const [antes] = await c.filas<{ id: string }>("SELECT id FROM entregas_domicilio WHERE id = $1", [e.id]);
+  if (!antes) {
+    await c.ejecutar(
+      "UPDATE entregas_domicilio SET estado = 'cancelada', motivo = 'Substituída por outra marcação', actualizado_en = $1 WHERE lead_id = $2 AND estado = 'agendada'",
+      [e.actualizadoEn, e.leadId],
+    );
+  }
+  await c.ejecutar(
+    `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
+       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+     ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio,
+       subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa, total = EXCLUDED.total, dia = EXCLUDED.dia,
+       hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
+       motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en`,
+    [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
+      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn],
+  );
+  if (!antes) {
+    const total = formatoImporte(e.total, "AOA");
+    const texto = `Entrega marcada · ${e.dia}${e.hora ? ` ${e.hora}` : ""} · ${e.cantidad}× ${e.producto} · ${total}${e.localPorConfirmar ? " · local por confirmar" : ""}`;
+    await registrarActividad(c, e.leadId, `pedido-${e.id}`, texto, e.creadoEn);
+  }
+}
+
+/** Las entregas, de un día o de un intervalo (AAAA-MM-DD, ambos incluidos). Sin filtro, las de los últimos 60 días en adelante. */
+export async function leerEntregasDomicilio(f: { dia?: string; desde?: string; hasta?: string; leadId?: string } = {}): Promise<EntregaDomicilio[]> {
+  const condiciones: string[] = [];
+  const valores: unknown[] = [];
+  if (f.dia) {
+    valores.push(f.dia);
+    condiciones.push(`dia = $${valores.length}`);
+  }
+  if (f.desde) {
+    valores.push(f.desde);
+    condiciones.push(`dia >= $${valores.length}`);
+  }
+  if (f.hasta) {
+    valores.push(f.hasta);
+    condiciones.push(`dia <= $${valores.length}`);
+  }
+  if (f.leadId) {
+    valores.push(f.leadId);
+    condiciones.push(`lead_id = $${valores.length}`);
+  }
+  const donde = condiciones.length ? `WHERE ${condiciones.join(" AND ")}` : "";
+  const resultado = await filas<FilaEntregaDomicilio>(`SELECT * FROM entregas_domicilio ${donde} ORDER BY dia, hora, creado_en`, valores);
+  return resultado.map(aEntregaDomicilio);
+}
+
+export async function leerEntregaDomicilio(id: string): Promise<EntregaDomicilio | null> {
+  const [f] = await filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1", [id]);
+  return f ? aEntregaDomicilio(f) : null;
+}
+
+/** El pedido «agendada» de un cliente, si lo tiene. */
+export async function leerPedidoActivo(leadId: string): Promise<EntregaDomicilio | null> {
+  const [f] = await filas<FilaEntregaDomicilio>(
+    "SELECT * FROM entregas_domicilio WHERE lead_id = $1 AND estado = 'agendada' ORDER BY creado_en DESC LIMIT 1",
+    [leadId],
+  );
+  return f ? aEntregaDomicilio(f) : null;
+}
+
+/** Cambios que hacen el equipo o el entregador. Devuelve la entrega como queda, o null si no existe. */
+export async function editarEntregaDomicilio(
+  id: string,
+  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "total" | "localPorConfirmar">>,
+  ts = Date.now(),
+): Promise<EntregaDomicilio | null> {
+  const columnas: Record<string, string> = {
+    estado: "estado", motivo: "motivo", pagamento: "pagamento", audio: "audio", dia: "dia", hora: "hora", local: "local",
+    zona: "zona", taxa: "taxa", total: "total", localPorConfirmar: "local_por_confirmar",
+  };
+  const sets: string[] = [];
+  const valores: unknown[] = [];
+  for (const [clave, valor] of Object.entries(cambios)) {
+    if (valor === undefined || !columnas[clave]) continue;
+    valores.push(valor);
+    sets.push(`${columnas[clave]} = $${valores.length}`);
+  }
+  let resultado: EntregaDomicilio | null = null;
+  await transaccion(async (c) => {
+    valores.push(ts);
+    const actualizado = `actualizado_en = $${valores.length}`;
+    valores.push(id);
+    const [f] = await c.filas<FilaEntregaDomicilio>(
+      `UPDATE entregas_domicilio SET ${[...sets, actualizado].join(", ")} WHERE id = $${valores.length} RETURNING *`,
+      valores,
+    );
+    if (!f) return;
+    resultado = aEntregaDomicilio(f);
+    if (cambios.estado) {
+      const texto = `Entrega: ${cambios.estado}${cambios.motivo ? ` · ${cambios.motivo}` : ""}`;
+      await registrarActividad(c, f.lead_id, `pedido-${id}-${ts}`, texto, ts);
+    }
+  });
+  if (resultado) avisarCambio("leads");
+  return resultado;
+}
+
+/** El catálogo si las entregas a domicilio están activas (hay uno guardado); si no, null y el asistente ofrece huecos. */
+export async function leerCatalogoEntregasActivo(): Promise<CatalogoEntregas | null> {
+  const [f] = await filas<{ catalogo: CatalogoEntregas }>("SELECT catalogo FROM catalogo_entregas WHERE id = 1");
+  return f && revisarCatalogo(f.catalogo) === null ? f.catalogo : null;
+}
+
+export async function leerCatalogoEntregas(): Promise<CatalogoEntregas> {
+  const [f] = await filas<{ catalogo: CatalogoEntregas }>("SELECT catalogo FROM catalogo_entregas WHERE id = 1");
+  return f && revisarCatalogo(f.catalogo) === null ? f.catalogo : CATALOGO_POR_DEFECTO;
+}
+
+export async function guardarCatalogoEntregas(cat: CatalogoEntregas): Promise<void> {
+  const error = revisarCatalogo(cat);
+  if (error) throw new Error(error);
+  await ejecutar(
+    "INSERT INTO catalogo_entregas (id, catalogo) VALUES (1, $1::text::jsonb) ON CONFLICT (id) DO UPDATE SET catalogo = EXCLUDED.catalogo",
+    [json(cat)],
+  );
 }
 
 /** Aplica los cambios juntos o ninguno. Es idempotente: repetir un lote no duplica nada. */

@@ -5,6 +5,7 @@ import type { LanguageModel } from "ai";
 import type { EntradaAgente, InfoIntento } from "./agente";
 import { componerInstrucciones, configAgenteDe, modeloEfectivo, type ConfiguracionResuelta } from "./configuracion";
 import type { Perfil } from "./perfil";
+import type { CatalogoEntregas, Entrega } from "./entregas";
 import type { Lead, Reserva } from "./tipos";
 
 export interface ParamsEntrada {
@@ -17,6 +18,8 @@ export interface ParamsEntrada {
   idModelo?: string;
   alIntento?: (i: InfoIntento) => void;
   modelo?: LanguageModel;
+  catalogoEntregas?: CatalogoEntregas | null;
+  pedidoActivo?: Entrega | null;
 }
 
 export function entradaParaAgente(p: ParamsEntrada): EntradaAgente {
@@ -30,5 +33,6 @@ export function entradaParaAgente(p: ParamsEntrada): EntradaAgente {
     config: configAgenteDe(p.config),
     idModelo: p.idModelo ?? modeloEfectivo(p.config.sistema, process.env.MODELO),
     ...(p.alIntento ? { alIntento: p.alIntento } : {}),
+    ...(p.catalogoEntregas ? { catalogoEntregas: p.catalogoEntregas, pedidoActivo: p.pedidoActivo ?? null } : {}),
   };
 }

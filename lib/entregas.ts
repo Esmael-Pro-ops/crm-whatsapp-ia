@@ -1,0 +1,196 @@
+// Entregas a domicilio: productos, zonas con tasa y el cálculo del total. Lo decide el código, no el
+// modelo: el asistente pregunta, la herramienta calcula y devuelve los importes exactos. Puro: lo
+// usan el servidor y el navegador.
+
+export interface ProductoEntrega {
+  nombre: string;
+  /** Otras formas en que lo escribe el cliente. */
+  alias: string[];
+  /** Precio por unidad, en la moneda del negocio. */
+  precio: number;
+}
+
+export interface ZonaEntrega {
+  nombre: string;
+  alias: string[];
+  /** Tasa adicional. 0 = gratis; null = no se entrega allí. */
+  taxa: number | null;
+}
+
+export interface CatalogoEntregas {
+  productos: ProductoEntrega[];
+  zonas: ZonaEntrega[];
+  /** Zona por defecto cuando el sitio no coincide con ninguna: null = hay que confirmarla con una persona. */
+  zonaGratisPorDefecto: string | null;
+}
+
+/** Lo de la E.I Store en Benguela. Se cambia desde el panel. */
+export const CATALOGO_POR_DEFECTO: CatalogoEntregas = {
+  productos: [{ nombre: "Sabão preto", alias: ["sabao preto", "sabão", "sabao", "sabonete preto"], precio: 6000 }],
+  zonas: [
+    { nombre: "Benguela (cidade)", alias: ["benguela", "cidade de benguela", "centro"], taxa: 0 },
+    { nombre: "Lobito", alias: ["lobito", "lubito"], taxa: 3000 },
+    { nombre: "Catumbela", alias: ["catumbela"], taxa: 1000 },
+    { nombre: "Graça", alias: ["graca", "graça"], taxa: 700 },
+    { nombre: "Piadeira", alias: ["piadeira"], taxa: 700 },
+    { nombre: "Bela Vista", alias: ["bela vista"], taxa: 700 },
+    { nombre: "Miramar", alias: ["miramar"], taxa: 700 },
+    { nombre: "Baía Farta", alias: ["baia farta", "baía farta", "bahia farta", "bahia"], taxa: null },
+  ],
+  zonaGratisPorDefecto: null,
+};
+
+export const ESTADOS_ENTREGA = ["agendada", "em_rota", "entregue", "remarcada", "cancelada", "imprevisto"] as const;
+export type EstadoEntregaDomicilio = (typeof ESTADOS_ENTREGA)[number];
+
+export const PAGAMENTOS = ["tpa", "dinheiro", "transferencia"] as const;
+export type Pagamento = (typeof PAGAMENTOS)[number];
+
+export interface Entrega {
+  id: string;
+  leadId: string;
+  nombre: string;
+  telefono: string;
+  producto: string;
+  cantidad: number;
+  precio: number;
+  subtotal: number;
+  zona: string | null;
+  taxa: number;
+  total: number;
+  /** AAAA-MM-DD */
+  dia: string;
+  /** HH:MM, o "" si no la ha dicho. */
+  hora: string;
+  local: string;
+  localPorConfirmar: boolean;
+  estado: EstadoEntregaDomicilio;
+  motivo: string | null;
+  pagamento: Pagamento | null;
+  /** Nombre del archivo de audio del entregador, si lo hay. */
+  audio: string | null;
+  creadoEn: number;
+  actualizadoEn: number;
+}
+
+/** Sin mayúsculas, sin acentos y con un solo espacio. */
+export function normalizarTexto(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function contiene(texto: string, frase: string): boolean {
+  const t = ` ${normalizarTexto(texto)} `;
+  const f = normalizarTexto(frase);
+  return f.length > 0 && t.includes(` ${f} `);
+}
+
+/** La zona que nombra el texto. Gana el alias más largo («bela vista» antes que «vista»). */
+export function buscarZona(texto: string, cat: CatalogoEntregas = CATALOGO_POR_DEFECTO): ZonaEntrega | null {
+  let mejor: { zona: ZonaEntrega; largo: number } | null = null;
+  for (const zona of cat.zonas) {
+    for (const alias of [zona.nombre, ...zona.alias]) {
+      const largo = normalizarTexto(alias).length;
+      if (contiene(texto, alias) && (!mejor || largo > mejor.largo)) mejor = { zona, largo };
+    }
+  }
+  return mejor?.zona ?? null;
+}
+
+export function buscarProducto(texto: string, cat: CatalogoEntregas = CATALOGO_POR_DEFECTO): ProductoEntrega | null {
+  let mejor: { p: ProductoEntrega; largo: number } | null = null;
+  for (const p of cat.productos) {
+    for (const alias of [p.nombre, ...p.alias]) {
+      const largo = normalizarTexto(alias).length;
+      if (contiene(texto, alias) && (!mejor || largo > mejor.largo)) mejor = { p, largo };
+    }
+  }
+  if (mejor) return mejor.p;
+  return cat.productos.length === 1 && !texto.trim() ? cat.productos[0] : null;
+}
+
+export type ResultadoCalculo =
+  | { ok: true; producto: string; cantidad: number; precio: number; subtotal: number; zona: string | null; taxa: number; total: number; localPorConfirmar: boolean }
+  | { ok: false; motivo: "producto_desconocido"; productos: string[] }
+  | { ok: false; motivo: "cantidad_invalida" }
+  | { ok: false; motivo: "sin_entrega"; zona: string; zonasGratis: string[] }
+  | { ok: false; motivo: "zona_desconocida"; zonas: string[] };
+
+/**
+ * El total de una entrega. Sin local, el total va sin tasa y queda «local por confirmar». Con un
+ * local que no está en la tabla, no se inventa nada: zona_desconocida.
+ */
+export function calcularEntrega(
+  p: { producto: string; cantidad: number; local?: string },
+  cat: CatalogoEntregas = CATALOGO_POR_DEFECTO,
+): ResultadoCalculo {
+  const producto = buscarProducto(p.producto, cat) ?? (cat.productos.length === 1 ? cat.productos[0] : null);
+  if (!producto) return { ok: false, motivo: "producto_desconocido", productos: cat.productos.map((x) => x.nombre) };
+  const cantidad = Math.trunc(Number(p.cantidad));
+  if (!Number.isFinite(cantidad) || cantidad < 1 || cantidad > 1000) return { ok: false, motivo: "cantidad_invalida" };
+  const subtotal = producto.precio * cantidad;
+  const local = (p.local ?? "").trim();
+  if (!local) {
+    return { ok: true, producto: producto.nombre, cantidad, precio: producto.precio, subtotal, zona: null, taxa: 0, total: subtotal, localPorConfirmar: true };
+  }
+  const zona = buscarZona(local, cat) ?? (cat.zonaGratisPorDefecto ? cat.zonas.find((z) => z.nombre === cat.zonaGratisPorDefecto) ?? null : null);
+  if (!zona) return { ok: false, motivo: "zona_desconocida", zonas: cat.zonas.filter((z) => z.taxa !== null).map((z) => z.nombre) };
+  if (zona.taxa === null) {
+    return { ok: false, motivo: "sin_entrega", zona: zona.nombre, zonasGratis: cat.zonas.filter((z) => z.taxa === 0).map((z) => z.nombre) };
+  }
+  return {
+    ok: true,
+    producto: producto.nombre,
+    cantidad,
+    precio: producto.precio,
+    subtotal,
+    zona: zona.nombre,
+    taxa: zona.taxa,
+    total: subtotal + zona.taxa,
+    localPorConfirmar: false,
+  };
+}
+
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** "" si el día es válido y no ha pasado; si no, el motivo. `hoy` en AAAA-MM-DD, en la zona del negocio. */
+export function revisarDia(dia: string, hoy: string): string {
+  if (!DIA.test(dia) || Number.isNaN(Date.parse(`${dia}T00:00:00Z`))) return "El día tiene que ir en formato AAAA-MM-DD.";
+  if (dia < hoy) return "Ese día ya ha pasado.";
+  return "";
+}
+
+export function horaValida(hora: string): boolean {
+  return hora === "" || HORA.test(hora);
+}
+
+/** Revisa un catálogo que llega del panel. Devuelve el error o null. */
+export function revisarCatalogo(c: unknown): string | null {
+  if (!c || typeof c !== "object") return "Falta el catálogo";
+  const cat = c as Partial<CatalogoEntregas>;
+  if (!Array.isArray(cat.productos) || !Array.isArray(cat.zonas)) return "Faltan los productos o las zonas";
+  if (cat.productos.length > 100 || cat.zonas.length > 200) return "Demasiadas filas";
+  for (const p of cat.productos) {
+    if (!p || typeof p.nombre !== "string" || !p.nombre.trim() || p.nombre.length > 80) return "Un producto no tiene nombre";
+    if (!Number.isInteger(p.precio) || p.precio < 0 || p.precio > 1_000_000_000) return `Precio no válido en ${p.nombre}`;
+    if (!Array.isArray(p.alias) || p.alias.some((a) => typeof a !== "string" || a.length > 80)) return `Alias no válidos en ${p.nombre}`;
+  }
+  for (const z of cat.zonas) {
+    if (!z || typeof z.nombre !== "string" || !z.nombre.trim() || z.nombre.length > 80) return "Una zona no tiene nombre";
+    if (z.taxa !== null && (!Number.isInteger(z.taxa) || z.taxa < 0 || z.taxa > 1_000_000_000)) return `Tasa no válida en ${z.nombre}`;
+    if (!Array.isArray(z.alias) || z.alias.some((a) => typeof a !== "string" || a.length > 80)) return `Alias no válidos en ${z.nombre}`;
+  }
+  if (cat.zonaGratisPorDefecto != null && typeof cat.zonaGratisPorDefecto !== "string") return "Zona por defecto no válida";
+  return null;
+}
+
+/** Los importes que salen de un cálculo: el validador los acepta en la respuesta. */
+export function importesDeCalculo(r: ResultadoCalculo): number[] {
+  if (!r.ok) return [];
+  return [r.precio, r.subtotal, r.taxa, r.total].filter((n) => n > 0);
+}

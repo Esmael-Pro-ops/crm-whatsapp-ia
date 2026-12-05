@@ -1,7 +1,7 @@
 import { ejecutarAgente, type SalidaAgente } from "./agente";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
-import { guardarMutaciones, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, mensajesDeClientesDesde } from "./bd";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -262,7 +262,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         log(`${soloAudios ? "Audio que no se ha podido entender" : "Mensaje que no es texto"} de ${lead.nombre}: se le pide otra vez`);
       } else {
         try {
-          salida = await ejecutarAgente(entradaParaAgente({ perfil, config, lead, reservas, senal }));
+          const catalogoEntregas = await leerCatalogoEntregasActivo();
+          const pedidoActivo = catalogoEntregas ? await leerPedidoActivo(lead.id) : null;
+          salida = await ejecutarAgente(entradaParaAgente({ perfil, config, lead, reservas, senal, catalogoEntregas, pedidoActivo }));
           texto = salida.texto;
         } catch (error) {
           if (senal.aborted) return;

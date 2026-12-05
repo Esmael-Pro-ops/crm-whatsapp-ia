@@ -1,0 +1,48 @@
+import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio } from "@/lib/bd";
+import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+
+/** El equipo cambia una entrega: desenlace, motivo, pago, día, hora o local. */
+export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const c = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!c) return Response.json({ ok: false, error: "Falta el cuerpo" }, { status: 400 });
+  const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};
+  if (c.estado !== undefined) {
+    if (!ESTADOS_ENTREGA.includes(c.estado as EstadoEntregaDomicilio)) return Response.json({ ok: false, error: "Estado no válido" }, { status: 400 });
+    cambios.estado = c.estado as EstadoEntregaDomicilio;
+  }
+  if (c.pagamento !== undefined) {
+    if (c.pagamento !== null && !PAGAMENTOS.includes(c.pagamento as Pagamento)) return Response.json({ ok: false, error: "Pago no válido" }, { status: 400 });
+    cambios.pagamento = c.pagamento as Pagamento | null;
+  }
+  if (c.motivo !== undefined) {
+    if (c.motivo !== null && (typeof c.motivo !== "string" || c.motivo.length > 500)) return Response.json({ ok: false, error: "Motivo no válido" }, { status: 400 });
+    cambios.motivo = (c.motivo as string | null) || null;
+  }
+  if (c.dia !== undefined) {
+    if (typeof c.dia !== "string" || !DIA.test(c.dia)) return Response.json({ ok: false, error: "Día no válido" }, { status: 400 });
+    cambios.dia = c.dia;
+  }
+  if (c.hora !== undefined) {
+    if (typeof c.hora !== "string" || !horaValida(c.hora)) return Response.json({ ok: false, error: "Hora no válida" }, { status: 400 });
+    cambios.hora = c.hora;
+  }
+  if (c.local !== undefined) {
+    if (typeof c.local !== "string" || c.local.length > 300) return Response.json({ ok: false, error: "Local no válido" }, { status: 400 });
+    cambios.local = c.local;
+    // Con el local, el código vuelve a calcular la zona, la tasa y el total.
+    const actual = await leerEntregaDomicilio(id);
+    if (!actual) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    const r = calcularEntrega({ producto: actual.producto, cantidad: actual.cantidad, local: c.local }, await leerCatalogoEntregas());
+    if (!r.ok) {
+      const error = r.motivo === "sin_entrega" ? `No se entrega en ${r.zona}` : r.motivo === "zona_desconocida" ? "Ese local no está en la tabla de zonas" : "No se puede calcular";
+      return Response.json({ ok: false, error }, { status: 400 });
+    }
+    Object.assign(cambios, { zona: r.zona, taxa: r.taxa, total: r.total, localPorConfirmar: r.localPorConfirmar });
+  }
+  const entrega = await editarEntregaDomicilio(id, cambios);
+  if (!entrega) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+  return Response.json({ ok: true, entrega });
+}

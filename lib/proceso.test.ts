@@ -19,7 +19,7 @@ function aplicar(m: Mutacion): void {
     bd.leads.set(m.lead.id, structuredClone(m.lead));
     return;
   }
-  const leadId = m.t === "reserva" ? m.reserva.leadId : m.leadId;
+  const leadId = m.t === "reserva" ? m.reserva.leadId : m.t === "pedido" ? m.entrega.leadId : m.leadId;
   const lead = bd.leads.get(leadId);
   if (!lead) return;
   if (m.t === "mensaje" && !lead.mensajes.some((x) => x.id === m.mensaje.id)) lead.mensajes.push(structuredClone(m.mensaje));
@@ -46,6 +46,8 @@ vi.mock("./bd", () => ({
     return lead ? structuredClone(lead) : undefined;
   }),
   leerReservas: vi.fn(async () => []),
+  leerCatalogoEntregasActivo: vi.fn(async () => null),
+  leerPedidoActivo: vi.fn(async () => null),
   mensajesDeClientesDesde: vi.fn(async () =>
     [...bd.leads.values()].flatMap((l) => l.mensajes.filter((m) => m.de === "cliente").map((m) => ({ telefono: l.telefono, texto: m.texto, ts: m.ts }))),
   ),
