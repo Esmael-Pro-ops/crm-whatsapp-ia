@@ -191,9 +191,19 @@ const ESQUEMA = [
     datos bytea NOT NULL,
     creado_en bigint NOT NULL
   )`,
+  // Avisos en el móvil (Web Push): las claves VAPID se crean solas la primera vez, y cada aparato
+  // que activa los avisos deja aquí su suscripción, del equipo o de un entregador.
+  "CREATE TABLE IF NOT EXISTS push_claves (id integer PRIMARY KEY CHECK (id = 1), publica text NOT NULL, privada text NOT NULL, resumo_dia text)",
+  `CREATE TABLE IF NOT EXISTS push_suscripciones (
+    endpoint text PRIMARY KEY,
+    destino text NOT NULL CHECK (destino IN ('equipo', 'entregador')),
+    entregador_id text REFERENCES entregadores(id) ON DELETE CASCADE,
+    datos jsonb NOT NULL,
+    creado_en bigint NOT NULL
+  )`,
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1461,12 +1471,82 @@ export async function guardarCatalogoEntregas(cat: CatalogoEntregas): Promise<vo
 /** Aplica los cambios juntos o ninguno. Es idempotente: repetir un lote no duplica nada. */
 export async function guardarMutaciones(mutaciones: Mutacion[]): Promise<void> {
   const lote: EstadoLote = { bloqueados: new Set(), borrados: new Set() };
+  // Para los avisos en el móvil: qué clientes y qué entregas son nuevos (se mira antes de guardar).
+  const gancho = (globalThis as unknown as { __crmAvisosPush?: GanchoPush }).__crmAvisosPush;
+  let previos: { leads: Set<string>; entregas: Set<string> } | null = null;
+  if (gancho) {
+    const idsLeads = mutaciones.flatMap((m) => (m.t === "lead" ? [m.lead.id] : []));
+    const idsEntregas = mutaciones.flatMap((m) => (m.t === "pedido" ? [m.entrega.id] : []));
+    previos = { leads: new Set(), entregas: new Set() };
+    if (idsLeads.length) {
+      for (const f of await filas<{ id: string }>("SELECT id FROM leads WHERE id = ANY($1::text[])", [idsLeads])) previos.leads.add(f.id);
+    }
+    if (idsEntregas.length) {
+      for (const f of await filas<{ id: string }>("SELECT id FROM entregas_domicilio WHERE id = ANY($1::text[])", [idsEntregas])) previos.entregas.add(f.id);
+    }
+  }
   await transaccion(async (c) => {
     for (const m of mutaciones) await aplicar(c, m, lote);
   });
   // Sin nombre ni teléfono: de ese cliente no queda nada, tampoco en el registro.
   for (let i = 0; i < lote.borrados.size; i++) log("Cliente borrado a petición");
   if (mutaciones.length) avisarCambio("leads");
+  if (gancho && previos) void gancho(mutaciones, previos).catch(() => {});
+}
+
+/** Lo registra lib/push.ts al arrancar el servidor; en las pruebas no hay gancho y no se avisa a nadie. */
+export type GanchoPush = (mutaciones: Mutacion[], previos: { leads: Set<string>; entregas: Set<string> }) => Promise<void>;
+
+// ---- Avisos en el móvil (Web Push) ----
+
+export interface SuscripcionPush {
+  endpoint: string;
+  destino: "equipo" | "entregador";
+  entregadorId: string | null;
+  datos: { endpoint: string; keys: { p256dh: string; auth: string } };
+}
+
+export async function leerClavesPush(): Promise<{ publica: string; privada: string; resumoDia: string | null } | null> {
+  const [f] = await filas<{ publica: string; privada: string; resumo_dia: string | null }>("SELECT publica, privada, resumo_dia FROM push_claves WHERE id = 1");
+  return f ? { publica: f.publica, privada: f.privada, resumoDia: f.resumo_dia } : null;
+}
+
+/** Guarda las claves si aún no hay; si otro proceso se adelantó, ganan las suyas. Devuelve las que quedan. */
+export async function guardarClavesPush(publica: string, privada: string): Promise<{ publica: string; privada: string }> {
+  await ejecutar("INSERT INTO push_claves (id, publica, privada) VALUES (1, $1, $2) ON CONFLICT (id) DO NOTHING", [publica, privada]);
+  const c = await leerClavesPush();
+  return c ?? { publica, privada };
+}
+
+/** Marca el día del resumen de la mañana. Devuelve false si ya estaba marcado (otro proceso lo envió). */
+export async function marcarResumoDiaPush(dia: string): Promise<boolean> {
+  const n = await ejecutar("UPDATE push_claves SET resumo_dia = $1 WHERE id = 1 AND (resumo_dia IS NULL OR resumo_dia <> $1)", [dia]);
+  return n > 0;
+}
+
+export async function guardarSuscripcionPush(s: SuscripcionPush, ts = Date.now()): Promise<void> {
+  await ejecutar(
+    `INSERT INTO push_suscripciones (endpoint, destino, entregador_id, datos, creado_en) VALUES ($1, $2, $3, $4::text::jsonb, $5)
+     ON CONFLICT (endpoint) DO UPDATE SET destino = EXCLUDED.destino, entregador_id = EXCLUDED.entregador_id, datos = EXCLUDED.datos`,
+    [s.endpoint, s.destino, s.entregadorId, json(s.datos), ts],
+  );
+}
+
+export async function borrarSuscripcionPush(endpoint: string): Promise<void> {
+  await ejecutar("DELETE FROM push_suscripciones WHERE endpoint = $1", [endpoint]);
+}
+
+export async function leerSuscripcionesPush(destino?: "equipo" | "entregador"): Promise<SuscripcionPush[]> {
+  const r = await filas<{ endpoint: string; destino: "equipo" | "entregador"; entregador_id: string | null; datos: SuscripcionPush["datos"] | string }>(
+    destino ? "SELECT * FROM push_suscripciones WHERE destino = $1" : "SELECT * FROM push_suscripciones",
+    destino ? [destino] : [],
+  );
+  return r.map((f) => ({
+    endpoint: f.endpoint,
+    destino: f.destino,
+    entregadorId: f.entregador_id,
+    datos: typeof f.datos === "string" ? JSON.parse(f.datos) : f.datos,
+  }));
 }
 
 /** Lo que Meta dice de cada mensaje enviado. Solo avanza: un «entregado» que llega tras «leído» no cuenta. */

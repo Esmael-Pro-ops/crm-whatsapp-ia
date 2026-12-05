@@ -6,7 +6,13 @@ import { configuracionParaPintar } from "@/lib/configuracion-servidor";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = { title: "Entregas", robots: { index: false, follow: false } };
+export const metadata: Metadata = {
+  title: "Entregas",
+  robots: { index: false, follow: false },
+  manifest: "/entregador.webmanifest",
+  appleWebApp: { capable: true, title: "Entregas", statusBarStyle: "default" },
+  icons: { apple: "/icones/entregador-192.png" },
+};
 
 export default async function Entregador() {
   const c = await configuracionParaPintar();

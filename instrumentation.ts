@@ -106,6 +106,13 @@ export async function register() {
       }
     }
     if (process.env.BD_LOCAL) return; // pruebas: nada
+    // Avisos en el móvil: al guardar un cliente, una entrega o un «precisa de ti», y el resumen de la mañana.
+    try {
+      const { arrancarAvisosPush } = await import("./lib/push");
+      arrancarAvisosPush();
+    } catch (error) {
+      avisoRojo(`No se han podido preparar los avisos al móvil: ${error instanceof Error ? error.name : "error"}`);
+    }
     // Modo prueba (WhatsApp por QR, solo en local): si está elegido y preparado, su puente vuelve a
     // arrancar con el CRM. Nunca impide que el servidor arranque.
     if (!dominio) {

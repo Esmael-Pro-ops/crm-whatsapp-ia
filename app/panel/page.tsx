@@ -9,6 +9,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const c = await configuracionParaPintar();
   return {
     title: c.negocio.nombre,
+    manifest: "/panel.webmanifest",
+    appleWebApp: { capable: true, title: c.negocio.nombre, statusBarStyle: "default" },
     description: "Contesta a tus clientes por WhatsApp en segundos, les da cita y te avisa cuando te toca a ti.",
   };
 }

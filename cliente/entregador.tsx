@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, LogOut, MapPin, Mic, Phone, Square } from "l
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Entrega, Pagamento } from "@/lib/entregas";
 import { formatoImporte, type Moneda } from "@/lib/regional";
+import { CartaoAvisosEntregador } from "./avisos-movil";
 
 // La app del entregador, en el móvil: su código, las entregas del día y el desenlace de cada una,
 // con un audio si hace falta. Botones grandes, el total a cobrar bien visible.
@@ -129,6 +130,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
   return (
     <main className="min-h-dvh bg-fondo pb-10">
       {cabecalho}
+      <CartaoAvisosEntregador />
       <div className="flex items-center gap-2 px-4 pt-4">
         <button type="button" aria-label="Dia anterior" onClick={() => setDia(sumarDias(dados.dia, -1))} className="cursor-pointer rounded-[10px] border border-linea bg-white p-3">
           <ChevronLeft className="size-5" aria-hidden />

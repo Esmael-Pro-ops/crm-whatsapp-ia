@@ -23,6 +23,7 @@ import { PuestaEnMarcha } from "./puesta-en-marcha";
 import { ProveedorSistema } from "./sistema";
 import { desbloquearSonido, sonar, useSilencio } from "./sonido";
 import { VistaAgenda } from "./vista-agenda";
+import { BotaoAvisosPainel } from "./avisos-movil";
 import { VistaEntregas } from "./vista-entregas";
 import { VistaVendas } from "./vista-vendas";
 import { VistaConfiguracion } from "./vista-configuracion";
@@ -429,6 +430,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
         <div className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3">
           <LineaEstado bd={bd} />
+          <BotaoAvisosPainel />
           <button
             type="button"
             onClick={() => setSilencio(!silencio)}
@@ -524,6 +526,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
                   Ver tu web
                 </a>
                 <LineaEstado bd={bd} />
+                <BotaoAvisosPainel grande />
                 <button
                   type="button"
                   onClick={() => setSilencio(!silencio)}

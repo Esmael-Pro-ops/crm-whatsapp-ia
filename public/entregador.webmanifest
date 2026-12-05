@@ -1,0 +1,16 @@
+{
+  "name": "E.I Store · Entregas",
+  "short_name": "Entregas",
+  "description": "As entregas do dia para o entregador da E.I Store.",
+  "id": "/entregador",
+  "start_url": "/entregador",
+  "scope": "/entregador",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#102040",
+  "lang": "pt-AO",
+  "icons": [
+    { "src": "/icones/entregador-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icones/entregador-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

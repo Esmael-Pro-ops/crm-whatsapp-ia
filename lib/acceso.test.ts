@@ -326,6 +326,10 @@ describe("la lista pública es exactamente la de I21", () => {
       "POST /api/sesion",
       "GET /entregador",
       "* /api/entregador/*",
+      "GET /sw.js",
+      "GET /panel.webmanifest",
+      "GET /entregador.webmanifest",
+      "GET /icones/*",
     ]);
   });
 });

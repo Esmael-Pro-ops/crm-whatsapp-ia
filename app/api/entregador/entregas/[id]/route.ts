@@ -1,6 +1,7 @@
 import { editarEntregaDomicilio, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
 import { entregadorDePeticion, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
 import { type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { avisarDesfecho } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (c.remarcarPara !== undefined) {
     if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Escolhe o novo dia" }, { status: 400 });
     const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo, Date.now(), entregador.nombre);
+    if (nova) void avisarDesfecho({ ...actual, motivo }, entregador.nombre, c.remarcarPara).catch(() => {});
     return Response.json({ ok: true, entrega: nova });
   }
 
@@ -35,5 +37,6 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return Response.json({ ok: false, error: "Escreve o motivo (ou grava um áudio e escreve uma palavra)" }, { status: 400 });
   }
   const entrega = await editarEntregaDomicilio(id, { estado, entregador: entregador.nombre, ...(pagamento ? { pagamento } : {}), ...(motivo ? { motivo } : {}) });
+  if (entrega) void avisarDesfecho(entrega, entregador.nombre).catch(() => {});
   return Response.json({ ok: true, entrega });
 }

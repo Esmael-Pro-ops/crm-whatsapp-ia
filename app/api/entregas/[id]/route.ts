@@ -1,4 +1,5 @@
 import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
+import { avisarCambioAoEntregador } from "@/lib/push";
 import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -13,6 +14,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const motivo = typeof c.motivo === "string" && c.motivo.trim() ? c.motivo.trim().slice(0, 500) : null;
     const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo);
     if (!nova) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    void avisarCambioAoEntregador(nova, "Entrega remarcada").catch(() => {});
     return Response.json({ ok: true, entrega: nova });
   }
   const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};
@@ -51,5 +53,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   }
   const entrega = await editarEntregaDomicilio(id, cambios);
   if (!entrega) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+  // El entregador se entera si le cambian el día, la hora o el sitio, o si se anula.
+  if ((c.dia !== undefined || c.hora !== undefined || c.local !== undefined) && entrega.estado === "agendada") {
+    void avisarCambioAoEntregador(entrega, c.local !== undefined ? "Local confirmado" : "Entrega alterada").catch(() => {});
+  } else if (cambios.estado === "cancelada") {
+    void avisarCambioAoEntregador(entrega, "Entrega cancelada").catch(() => {});
+  }
   return Response.json({ ok: true, entrega });
 }

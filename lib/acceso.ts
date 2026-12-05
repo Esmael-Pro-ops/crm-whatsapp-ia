@@ -88,6 +88,11 @@ export const RUTAS_PUBLICAS_SERVIDOR: readonly string[] = [
   // El entregador: la página enseña su propia entrada y cada ruta comprueba su cookie.
   "GET /entregador",
   "* /api/entregador/*",
+  // La app en el móvil: el service worker de los avisos, los manifiestos y los iconos (nada con datos).
+  "GET /sw.js",
+  "GET /panel.webmanifest",
+  "GET /entregador.webmanifest",
+  "GET /icones/*",
 ];
 
 interface ReglaPublica {

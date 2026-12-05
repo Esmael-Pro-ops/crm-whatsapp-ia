@@ -642,6 +642,10 @@ describe("I21: la lista pública es exactamente la acordada", () => {
       "POST /api/sesion",
       "GET /entregador",
       "* /api/entregador/*",
+      "GET /sw.js",
+      "GET /panel.webmanifest",
+      "GET /entregador.webmanifest",
+      "GET /icones/*",
     ]);
   });
 });
