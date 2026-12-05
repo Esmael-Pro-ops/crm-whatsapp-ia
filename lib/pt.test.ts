@@ -31,5 +31,7 @@ describe("el panel en portugués", () => {
     expect(fechaPt("mar 3, 10:00")).toBe("ter 3, 10:00");
     expect(fechaPt("3 mar 2025, 10:00")).toBe("3 mar 2025, 10:00");
     expect(fechaPt("viernes 5 dic a las 17:00")).toBe("sexta 5 dez às 17:00");
+    expect(fechaPt("mié 2, 21:30")).toBe("qua 2, 21:30");
+    expect(fechaPt("lunes 7 dic a las 10:00 o martes 8 dic a las 17:00")).toBe("segunda 7 dez às 10:00 ou terça 8 dez às 17:00");
   });
 });

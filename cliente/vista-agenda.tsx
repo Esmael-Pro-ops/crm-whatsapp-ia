@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
+import { fechaPt } from "@/lib/pt";
 import { diasDeAgenda, fechaEn, lunesDe, momentoDeHueco, sumarDias, textoDia, textoDiasCabecera } from "@/lib/agenda";
 import type { Bd, Reserva } from "@/lib/tipos";
 import { cap, nombreDePila } from "@/lib/vocabulario";
@@ -65,7 +66,7 @@ export function VistaAgenda({ bd, ahora, abrir }: { bd: Bd; ahora: Date; abrir?:
                 <div key={lunes} className="border-linea [&+&]:border-t">
                   <div className="grid gap-1 border-b border-linea bg-lienzo px-2 py-2" style={columnas}>
                     {delaSemana.map((dia) => {
-                      const [nombre, numero, mes] = textoDia(dia).split(" ");
+                      const [nombre, numero, mes] = fechaPt(textoDia(dia)).split(" ");
                       const esHoy = dia === hoy;
                       const abierto = porDia.has(dia);
                       return (
@@ -84,7 +85,7 @@ export function VistaAgenda({ bd, ahora, abrir }: { bd: Bd; ahora: Date; abrir?:
                   {conCitas ? (
                     <div className="grid gap-1 px-2 py-2" style={columnas}>
                       {delaSemana.map((dia) => (
-                        <ul key={dia} aria-label={textoDia(dia)} className="flex min-w-0 flex-col gap-1">
+                        <ul key={dia} aria-label={fechaPt(textoDia(dia))} className="flex min-w-0 flex-col gap-1">
                           {(porDia.get(dia) ?? []).map((r) => {
                             const pasada = momentoDeHueco(r.huecoId, zona) < t;
                             return (
@@ -121,7 +122,7 @@ export function VistaAgenda({ bd, ahora, abrir }: { bd: Bd; ahora: Date; abrir?:
                 <li key={dia} className="flex flex-col gap-1.5">
                   <h2 className="px-1 text-[13px] leading-[18px] font-medium text-secundario">
                     {prefijo}
-                    {textoDia(dia)}
+                    {fechaPt(textoDia(dia))}
                   </h2>
                   {delDia.length === 0 ? (
                     <p className="rounded-[12px] border border-linea bg-white px-4 py-3 text-[14px] leading-5 text-secundario">{frases.sinCitasHoy}</p>

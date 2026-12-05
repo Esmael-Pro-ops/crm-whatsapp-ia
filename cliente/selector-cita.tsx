@@ -9,7 +9,7 @@ import { ventana24h } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Hueco, Lead } from "@/lib/tipos";
 import { cap } from "@/lib/vocabulario";
-import { concordarPt as concordar } from "@/lib/pt";
+import { concordarPt as concordar, fechaPt } from "@/lib/pt";
 import { confirmar } from "./confirmaciones";
 import { desfaseServidor } from "./datos";
 import { useNegocio } from "./negocio";
@@ -216,7 +216,7 @@ export function SelectorCita({ lead, accion, cerrar, refrescar }: {
             {tituloTexto}
           </h2>
           <p className="mt-0.5 text-[13px] leading-[18px] text-secundario break-words">{lead.nombre}</p>
-          {accion === "cambiar" && lead.visita && <p className="mt-2 text-[14px] leading-5">Agora: {lead.visita.texto}</p>}
+          {accion === "cambiar" && lead.visita && <p className="mt-2 text-[14px] leading-5">Agora: {fechaPt(lead.visita.texto)}</p>}
         </div>
 
         {huecos === null ? (

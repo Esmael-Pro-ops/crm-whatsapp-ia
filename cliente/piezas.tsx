@@ -164,6 +164,6 @@ export { resumenDatos } from "@/lib/vocabulario";
 /** «ahora» o «hace 3 min»: el mismo redondeo que Hoy y las tarjetas (`duracion`). */
 export function haceCuanto(ts: number, ahora: Date): string {
   const ms = ahora.getTime() - ts;
-  if (Math.round(ms / 60_000) < 1) return "ahora";
+  if (Math.round(ms / 60_000) < 1) return "agora";
   return `há ${duracion(ms)}`;
 }

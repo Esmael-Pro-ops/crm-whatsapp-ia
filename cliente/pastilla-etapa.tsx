@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { momentoDeHueco } from "@/lib/agenda";
 import type { Lead } from "@/lib/tipos";
 import { cap, type Tono } from "@/lib/vocabulario";
-import { formasPt as formas, concordarPt as concordar } from "@/lib/pt";
+import { formasPt as formas, concordarPt as concordar, fechaPt } from "@/lib/pt";
 import { abrirCierre } from "./cierre";
 import { confirmar } from "./confirmaciones";
 import { cambiarEtapa, cerrarVisita, desfaseServidor } from "./datos";
@@ -247,8 +247,8 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
                 {pregunta === "devolver"
                   ? "O teu assistente volta a responder-lhe."
                   : pregunta === "anular"
-                    ? `Anular ${formas(sustantivo).el} ${cita} de ${lead.visita?.texto ?? ""}? O horário fica livre.`
-                    : `Anula-se a ${cita} de ${lead.visita?.texto ?? ""} e o horário fica livre.`}
+                    ? `Anular ${formas(sustantivo).el} ${cita} de ${fechaPt(lead.visita?.texto ?? "")}? O horário fica livre.`
+                    : `Anula-se a ${cita} de ${fechaPt(lead.visita?.texto ?? "")} e o horário fica livre.`}
               </p>
               {error && (
                 <p role="alert" className="mt-2 text-[12px] leading-4 text-error-texto">

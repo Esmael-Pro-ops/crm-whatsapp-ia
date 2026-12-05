@@ -1,7 +1,7 @@
 "use client";
 
 import { BellOff, CalendarDays, X } from "lucide-react";
-import { traducirServidor } from "@/lib/pt";
+import { traducirServidor, fechaPt } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { EstadoLlegada } from "@/lib/api-tipos";
@@ -234,7 +234,7 @@ function LineaViva(p: {
     return (
       <p className={`${linea} text-atencion-texto`}>
         <span className={DOS_LINEAS}>
-          {lead.motivoPersona || "Pediu para falar contigo"}
+          {traducirServidor(lead.motivoPersona || "Pediu para falar contigo")}
           {espera !== null && sinCorte(` · Sem resposta · ${duracion(t - espera)}`)}
         </span>
       </p>
@@ -289,7 +289,7 @@ function LineaViva(p: {
   // 6. La cita: próxima en verde; pasada y sin cerrar, en gris con «¿Cómo fue?».
   if (lead.visita) {
     const momento = momentoDeHueco(lead.visita.id, zona);
-    const cuando = Number.isFinite(momento) ? formato.corta(momento) : lead.visita.texto;
+    const cuando = Number.isFinite(momento) ? formato.corta(momento) : fechaPt(lead.visita.texto);
     const Cita = cap(cfg.vocabulario.cita.singular);
     if (!(momento < t)) {
       return (
@@ -392,7 +392,7 @@ function Tarjeta(p: {
             </p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
-              <span className="text-[12px] leading-4 text-secundario tabular-nums">{lead ? formato.corta(lead.actualizadoEn) : "ahora"}</span>
+              <span className="text-[12px] leading-4 text-secundario tabular-nums">{lead ? formato.corta(lead.actualizadoEn) : "agora"}</span>
               <span className="flex items-center gap-1.5 text-secundario">
                 {ejemplo && <ChipEjemplo />}
                 {lead?.silenciadoEn && (

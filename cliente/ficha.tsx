@@ -8,7 +8,7 @@ import { textoFuente, vinoDeLaWeb } from "@/lib/fuente";
 import { visitaSinCerrar } from "@/lib/hilo";
 import { LARGO_FICHA, MAXIMO_DATOS, revisarCambiosFicha } from "@/lib/negocio";
 import type { CambiosFicha, Lead, Tarea } from "@/lib/tipos";
-import { traducirServidor } from "@/lib/pt";
+import { traducirServidor, fechaPt } from "@/lib/pt";
 import { etiquetaCampo, etiquetarActividad, resumenDatos, valorCampo } from "@/lib/vocabulario";
 import { abrirCierre } from "./cierre";
 import { confirmar } from "./confirmaciones";
@@ -107,7 +107,7 @@ function Resumen({ lead, ahora }: { lead: Lead; ahora: number }) {
     siguiente = null;
   } else if (lead.estado === "persona") {
     // Con «Te toca», el motivo va primero aunque haya pedido que no le escribamos (p. ej., que borres sus datos).
-    siguiente = { texto: lead.motivoPersona || "Pediu para falar contigo", clase: "text-atencion-texto" };
+    siguiente = { texto: traducirServidor(lead.motivoPersona || "Pediu para falar contigo"), clase: "text-atencion-texto" };
   } else if (lead.silenciadoEn) {
     siguiente = { texto: "Pediu para não lhe escrevermos", clase: "text-secundario" };
   } else if (lead.visita) {
@@ -614,7 +614,7 @@ function Notas({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
     await refrescar();
   };
 
-  const textoFecha = (f: string) => (f === hoy ? "Hoje" : f === manana ? "Amanhã" : textoDia(f).split(" ").slice(1).join(" "));
+  const textoFecha = (f: string) => (f === hoy ? "Hoje" : f === manana ? "Amanhã" : fechaPt(textoDia(f).split(" ").slice(1).join(" ")));
 
   const filaTarea = (t: Tarea) => (
     <li key={t.id} className="flex items-start gap-2.5 py-1.5">
