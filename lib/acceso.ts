@@ -131,7 +131,11 @@ function decidirServidor(p: PeticionAcceso, dominio: string, sesionValida?: (coo
 
   // 4. Escrituras: desde el propio dominio por https y en JSON.
   if (esEscritura(p.metodo)) {
-    if (p.origen !== `https://${dominio}`) return PROHIBIDO;
+    // Codespaces: el túnel de GitHub cambia Origin por https://localhost:PUERTO. Se acepta solo si
+    // el navegador dice same-origin (una web ajena no puede fingirlo) y el host reenviado es el dominio.
+    const origenOk =
+      p.origen === `https://${dominio}` || (p.sitio === "same-origin" && reenviado === dominio && !!p.origen && origenLocal(p.origen));
+    if (!origenOk) return PROHIBIDO;
     if (!esJson(p.tipo)) return SIN_JSON;
   }
 

@@ -359,3 +359,27 @@ describe("proxy.ts en modo servidor (el adaptador)", () => {
     expect(proxy(peticionServidor("/")).headers.get("x-middleware-next")).toBe("1");
   });
 });
+
+describe("modo servidor detrás del túnel de Codespaces", () => {
+  const dominio = "crm.prueba.test";
+  const base: PeticionAcceso = {
+    ruta: "/api/sesion",
+    consulta: "",
+    metodo: "POST",
+    host: dominio,
+    reenviado: dominio,
+    sitio: "same-origin",
+    origen: "https://localhost:3000",
+    tipo: "application/json",
+    cookie: null,
+  };
+  it("acepta el Origin que pone el túnel si el navegador dice same-origin", () => {
+    expect(decidirAcceso(base, { dominio }).tipo).toBe("pasa");
+  });
+  it("lo rechaza si viene de otra web o sin el host reenviado", () => {
+    expect(decidirAcceso({ ...base, sitio: "cross-site" }, { dominio }).tipo).toBe("respuesta");
+    expect(decidirAcceso({ ...base, sitio: null }, { dominio }).tipo).toBe("respuesta");
+    expect(decidirAcceso({ ...base, reenviado: null }, { dominio }).tipo).toBe("respuesta");
+    expect(decidirAcceso({ ...base, origen: "https://evil.example" }, { dominio }).tipo).toBe("respuesta");
+  });
+});
