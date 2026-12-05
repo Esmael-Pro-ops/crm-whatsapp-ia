@@ -181,9 +181,18 @@ const ESQUEMA = [
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_dia ON entregas_domicilio (dia, hora)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_lead ON entregas_domicilio (lead_id)",
   "CREATE TABLE IF NOT EXISTS catalogo_entregas (id integer PRIMARY KEY CHECK (id = 1), catalogo jsonb NOT NULL)",
+  // Los entregadores entran con su código en /entregador; solo se guarda el hash.
+  "CREATE TABLE IF NOT EXISTS entregadores (id text PRIMARY KEY, nombre text NOT NULL, hash text NOT NULL, creado_en bigint NOT NULL)",
+  // El audio que graba el entregador al cerrar una entrega.
+  `CREATE TABLE IF NOT EXISTS audios_entrega (
+    entrega_id text PRIMARY KEY REFERENCES entregas_domicilio(id) ON DELETE CASCADE,
+    mime text NOT NULL,
+    datos bytea NOT NULL,
+    creado_en bigint NOT NULL
+  )`,
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1351,6 +1360,79 @@ export async function editarEntregaDomicilio(
 export async function leerCatalogoEntregasActivo(): Promise<CatalogoEntregas | null> {
   const [f] = await filas<{ catalogo: CatalogoEntregas }>("SELECT catalogo FROM catalogo_entregas WHERE id = 1");
   return f && revisarCatalogo(f.catalogo) === null ? f.catalogo : null;
+}
+
+/**
+ * Remarcar: la entrega queda «remarcada» en su día (no se pierde la historia) y sale otra igual,
+ * «agendada», en el día nuevo. Devuelve la nueva, o null si la original no existe.
+ */
+export async function remarcarEntregaDomicilio(id: string, dia: string, motivo: string | null, ts = Date.now()): Promise<EntregaDomicilio | null> {
+  let nueva: EntregaDomicilio | null = null;
+  await transaccion(async (c) => {
+    const [f] = await c.filas<FilaEntregaDomicilio>(
+      "UPDATE entregas_domicilio SET estado = 'remarcada', motivo = $1, actualizado_en = $2 WHERE id = $3 RETURNING *",
+      [motivo ?? `Remarcada para ${dia}`, ts, id],
+    );
+    if (!f) return;
+    const antes = aEntregaDomicilio(f);
+    nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, creadoEn: ts, actualizadoEn: ts };
+    await c.ejecutar(
+      `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
+         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'agendada', NULL, NULL, NULL, $16, $16)`,
+      [nueva.id, nueva.leadId, nueva.nombre, nueva.telefono, nueva.producto, nueva.cantidad, nueva.precio, nueva.subtotal, nueva.zona, nueva.taxa,
+        nueva.total, nueva.dia, nueva.hora, nueva.local, nueva.localPorConfirmar, ts],
+    );
+    await registrarActividad(c, antes.leadId, `pedido-${id}-remarcada-${ts}`, `Entrega remarcada de ${antes.dia} para ${dia}${motivo ? ` · ${motivo}` : ""}`, ts);
+  });
+  if (nueva) avisarCambio("leads");
+  return nueva;
+}
+
+// ---- Entregadores y audios ----
+
+export interface Entregador {
+  id: string;
+  nombre: string;
+  hash: string;
+  creadoEn: number;
+}
+
+export async function leerEntregadores(): Promise<Entregador[]> {
+  const r = await filas<{ id: string; nombre: string; hash: string; creado_en: string | number }>("SELECT * FROM entregadores ORDER BY creado_en");
+  return r.map((f) => ({ id: f.id, nombre: f.nombre, hash: f.hash, creadoEn: Number(f.creado_en) }));
+}
+
+export async function guardarEntregador(e: Entregador): Promise<void> {
+  await ejecutar(
+    "INSERT INTO entregadores (id, nombre, hash, creado_en) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre, hash = EXCLUDED.hash",
+    [e.id, e.nombre, e.hash, e.creadoEn],
+  );
+}
+
+export async function borrarEntregador(id: string): Promise<boolean> {
+  return (await ejecutar("DELETE FROM entregadores WHERE id = $1", [id])) > 0;
+}
+
+export async function guardarAudioEntrega(entregaId: string, mime: string, datos: Uint8Array, ts = Date.now()): Promise<boolean> {
+  let ok = false;
+  await transaccion(async (c) => {
+    const n = await c.ejecutar("UPDATE entregas_domicilio SET audio = $1, actualizado_en = $2 WHERE id = $3", [String(ts), ts, entregaId]);
+    if (n === 0) return;
+    await c.ejecutar(
+      `INSERT INTO audios_entrega (entrega_id, mime, datos, creado_en) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (entrega_id) DO UPDATE SET mime = EXCLUDED.mime, datos = EXCLUDED.datos, creado_en = EXCLUDED.creado_en`,
+      [entregaId, mime, datos, ts],
+    );
+    ok = true;
+  });
+  if (ok) avisarCambio("leads");
+  return ok;
+}
+
+export async function leerAudioEntrega(entregaId: string): Promise<{ mime: string; datos: Uint8Array } | null> {
+  const [f] = await filas<{ mime: string; datos: Uint8Array }>("SELECT mime, datos FROM audios_entrega WHERE entrega_id = $1", [entregaId]);
+  return f ? { mime: f.mime, datos: new Uint8Array(f.datos) } : null;
 }
 
 export async function leerCatalogoEntregas(): Promise<CatalogoEntregas> {

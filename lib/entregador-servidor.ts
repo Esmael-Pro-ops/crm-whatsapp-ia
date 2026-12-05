@@ -1,0 +1,28 @@
+import { type Entregador, leerEntregadores } from "./bd";
+import { COOKIE_ENTREGADOR, entregadorDeCookie, leerCookie } from "./sesion-entregador";
+
+/** El entregador que hace la petición, o null. Las rutas de /api/entregador/* lo piden siempre. */
+export async function entregadorDePeticion(request: Request): Promise<Entregador | null> {
+  const valor = leerCookie(request.headers.get("cookie"), COOKIE_ENTREGADOR);
+  if (!valor) return null;
+  return entregadorDeCookie(valor, await leerEntregadores(), Date.now());
+}
+
+export const SIN_ENTREGADOR = () =>
+  Response.json({ ok: false, error: "Entra com o teu código", codigo: "entregador" }, { status: 401, headers: { "Cache-Control": "no-store" } });
+
+/** El audio llega en JSON (el proxy solo deja escribir en JSON): {mime, datos en base64}. Hasta 4 MB. */
+export function leerAudioDeCuerpo(c: unknown): { mime: string; datos: Uint8Array } | string {
+  const cuerpo = c as { mime?: unknown; datos?: unknown } | null;
+  if (!cuerpo || typeof cuerpo.mime !== "string" || typeof cuerpo.datos !== "string") return "Falta o áudio";
+  const mime = cuerpo.mime.split(";")[0].trim().toLowerCase();
+  if (!/^audio\/[a-z0-9.+-]{1,30}$/.test(mime)) return "Formato de áudio não suportado";
+  if (cuerpo.datos.length > 5_600_000) return "O áudio é demasiado longo (máximo uns 4 minutos)";
+  const datos = new Uint8Array(Buffer.from(cuerpo.datos, "base64"));
+  if (datos.length === 0) return "O áudio está vazio";
+  return { mime, datos };
+}
+
+export function respuestaAudio(a: { mime: string; datos: Uint8Array }): Response {
+  return new Response(Buffer.from(a.datos), { headers: { "Content-Type": a.mime, "Cache-Control": "private, no-store" } });
+}

@@ -1,4 +1,4 @@
-import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio } from "@/lib/bd";
+import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
 import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
@@ -8,6 +8,13 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const { id } = await ctx.params;
   const c = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!c) return Response.json({ ok: false, error: "Falta el cuerpo" }, { status: 400 });
+  if (c.remarcarPara !== undefined) {
+    if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Día no válido" }, { status: 400 });
+    const motivo = typeof c.motivo === "string" && c.motivo.trim() ? c.motivo.trim().slice(0, 500) : null;
+    const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo);
+    if (!nova) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    return Response.json({ ok: true, entrega: nova });
+  }
   const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};
   if (c.estado !== undefined) {
     if (!ESTADOS_ENTREGA.includes(c.estado as EstadoEntregaDomicilio)) return Response.json({ ok: false, error: "Estado no válido" }, { status: 400 });

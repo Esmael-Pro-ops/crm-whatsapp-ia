@@ -324,6 +324,8 @@ describe("la lista pública es exactamente la de I21", () => {
       "GET /api/estado?solo=firma",
       "GET /entrar",
       "POST /api/sesion",
+      "GET /entregador",
+      "* /api/entregador/*",
     ]);
   });
 });

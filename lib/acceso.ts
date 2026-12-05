@@ -85,6 +85,9 @@ export const RUTAS_PUBLICAS_SERVIDOR: readonly string[] = [
   "GET /api/estado?solo=firma",
   "GET /entrar",
   "POST /api/sesion",
+  // El entregador: la página enseña su propia entrada y cada ruta comprueba su cookie.
+  "GET /entregador",
+  "* /api/entregador/*",
 ];
 
 interface ReglaPublica {

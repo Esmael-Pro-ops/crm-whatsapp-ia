@@ -1,0 +1,406 @@
+"use client";
+
+import { ChevronLeft, ChevronRight, LogOut, MapPin, Mic, Phone, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Entrega, Pagamento } from "@/lib/entregas";
+import { formatoImporte, type Moneda } from "@/lib/regional";
+
+// La app del entregador, en el móvil: su código, las entregas del día y el desenlace de cada una,
+// con un audio si hace falta. Botones grandes, el total a cobrar bien visible.
+
+const PAGAMENTOS: { id: Pagamento; texto: string }[] = [
+  { id: "tpa", texto: "TPA" },
+  { id: "dinheiro", texto: "Dinheiro" },
+  { id: "transferencia", texto: "Transferência" },
+];
+
+const ESTADO_TEXTO: Record<Entrega["estado"], string> = {
+  agendada: "Por entregar",
+  em_rota: "A caminho",
+  entregue: "Entregue",
+  remarcada: "Remarcada",
+  cancelada: "Cancelada",
+  imprevisto: "Imprevisto",
+};
+
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+function sumarDias(dia: string, n: number): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function textoDia(dia: string): string {
+  const d = new Date(`${dia}T12:00:00Z`);
+  return `${DIAS[d.getUTCDay()]}, ${d.getUTCDate()} ${MESES[d.getUTCMonth()]}`;
+}
+
+async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { ...init, headers: { "content-type": "application/json", ...init?.headers }, cache: "no-store" });
+  const cuerpo = (await r.json().catch(() => null)) as (T & { ok?: boolean; error?: string; codigo?: string }) | null;
+  if (r.status === 401 && cuerpo?.codigo === "entregador") throw new SemSessao();
+  if (!r.ok || !cuerpo || cuerpo.ok === false) throw new Error(cuerpo?.error ?? `Erro ${r.status}`);
+  return cuerpo;
+}
+
+class SemSessao extends Error {}
+
+interface Dados {
+  dia: string;
+  hoy: string;
+  entregador: string;
+  moneda: Moneda;
+  entregas: Entrega[];
+}
+
+export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: string | null }) {
+  const [dados, setDados] = useState<Dados | null>(null);
+  const [semSessao, setSemSessao] = useState(false);
+  const [dia, setDia] = useState<string | null>(null);
+  const [erro, setErro] = useState("");
+
+  const carregar = useCallback(async () => {
+    try {
+      const d = await pedir<Dados>(`/api/entregador/entregas${dia ? `?dia=${dia}` : ""}`);
+      setDados(d);
+      setSemSessao(false);
+      setErro("");
+    } catch (e) {
+      if (e instanceof SemSessao) setSemSessao(true);
+      else setErro(e instanceof Error ? e.message : String(e));
+    }
+  }, [dia]);
+
+  useEffect(() => {
+    void carregar();
+    const t = setInterval(() => void carregar(), 30_000);
+    return () => clearInterval(t);
+  }, [carregar]);
+
+  const cabecalho = (
+    <header className="flex items-center gap-3 border-b border-linea bg-white px-4 py-3">
+      {logoUrl && <img src={logoUrl} alt="" className="size-9 rounded-[8px] object-cover" />}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[16px] font-medium">{negocio}</p>
+        <p className="text-[13px] text-secundario">{dados && !semSessao ? `Entregas · ${dados.entregador}` : "Entregas"}</p>
+      </div>
+      {dados && !semSessao && (
+        <button
+          type="button"
+          aria-label="Sair"
+          onClick={async () => {
+            await fetch("/api/entregador/sesion", { method: "DELETE", headers: { "content-type": "application/json" } });
+            setDados(null);
+            setSemSessao(true);
+          }}
+          className="cursor-pointer rounded-[8px] p-2 text-secundario hover:bg-fondo"
+        >
+          <LogOut className="size-5" aria-hidden />
+        </button>
+      )}
+    </header>
+  );
+
+  if (semSessao) {
+    return (
+      <main className="min-h-dvh bg-fondo">
+        {cabecalho}
+        <Entrar entrou={() => void carregar()} />
+      </main>
+    );
+  }
+
+  if (!dados) {
+    return (
+      <main className="min-h-dvh bg-fondo">
+        {cabecalho}
+        <p className="p-6 text-[15px] text-secundario">{erro || "A carregar…"}</p>
+      </main>
+    );
+  }
+
+  const kz = (n: number) => formatoImporte(n, dados.moneda);
+  const porFazer = dados.entregas.filter((e) => e.estado === "agendada" || e.estado === "em_rota");
+  const feitas = dados.entregas.filter((e) => !(e.estado === "agendada" || e.estado === "em_rota"));
+  const cobrado = dados.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
+
+  return (
+    <main className="min-h-dvh bg-fondo pb-10">
+      {cabecalho}
+      <div className="flex items-center gap-2 px-4 pt-4">
+        <button type="button" aria-label="Dia anterior" onClick={() => setDia(sumarDias(dados.dia, -1))} className="cursor-pointer rounded-[10px] border border-linea bg-white p-3">
+          <ChevronLeft className="size-5" aria-hidden />
+        </button>
+        <p className="flex-1 text-center text-[17px] font-medium">
+          {dados.dia === dados.hoy ? "Hoje · " : dados.dia === sumarDias(dados.hoy, 1) ? "Amanhã · " : ""}
+          {textoDia(dados.dia)}
+        </p>
+        <button type="button" aria-label="Dia seguinte" onClick={() => setDia(sumarDias(dados.dia, 1))} className="cursor-pointer rounded-[10px] border border-linea bg-white p-3">
+          <ChevronRight className="size-5" aria-hidden />
+        </button>
+      </div>
+      <p className="px-4 pt-2 text-center text-[14px] text-secundario">
+        {porFazer.length} por entregar · {kz(cobrado)} cobrado
+      </p>
+      {erro && <p className="mx-4 mt-3 rounded-[10px] bg-error/10 px-3 py-2 text-[14px] text-error">{erro}</p>}
+
+      <ul className="flex flex-col gap-3 px-4 pt-4">
+        {dados.entregas.length === 0 && <li className="rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Sem entregas neste dia.</li>}
+        {[...porFazer, ...feitas].map((e) => (
+          <Cartao key={e.id} e={e} kz={kz} hoy={dados.hoy} mudou={carregar} erro={setErro} />
+        ))}
+      </ul>
+    </main>
+  );
+}
+
+function Entrar({ entrou }: { entrou: () => void }) {
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState("");
+  return (
+    <form
+      className="mx-auto flex max-w-sm flex-col gap-3 px-4 pt-10"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        setErro("");
+        try {
+          await pedir("/api/entregador/sesion", { method: "POST", body: JSON.stringify({ codigo }) });
+          entrou();
+        } catch (e) {
+          setErro(e instanceof Error ? e.message : String(e));
+        }
+      }}
+    >
+      <p className="text-[20px] font-medium">Entrar</p>
+      <label className="flex flex-col gap-1 text-[14px]">
+        O teu código de entregador
+        <input
+          value={codigo}
+          onChange={(ev) => setCodigo(ev.target.value)}
+          autoCapitalize="characters"
+          autoComplete="off"
+          className="rounded-[10px] border border-linea bg-white px-3 py-3 text-[18px] tracking-widest uppercase"
+        />
+      </label>
+      {erro && <p className="text-[14px] text-error">{erro}</p>}
+      <button type="submit" className="cursor-pointer rounded-[10px] bg-tinta px-4 py-3 text-[16px] font-medium text-white">
+        Entrar
+      </button>
+    </form>
+  );
+}
+
+function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => string; hoy: string; mudou: () => Promise<void>; erro: (s: string) => void }) {
+  const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou">(null);
+  const [motivo, setMotivo] = useState("");
+  const [novoDia, setNovoDia] = useState(sumarDias(hoy, 1));
+  const aberta = e.estado === "agendada" || e.estado === "em_rota";
+
+  const enviar = async (corpo: Record<string, unknown>) => {
+    try {
+      await pedir(`/api/entregador/entregas/${encodeURIComponent(e.id)}`, { method: "PATCH", body: JSON.stringify(corpo) });
+      setPainel(null);
+      setMotivo("");
+      await mudou();
+    } catch (x) {
+      erro(x instanceof Error ? x.message : String(x));
+    }
+  };
+
+  const botao = "cursor-pointer rounded-[10px] px-3 py-3 text-[15px] font-medium";
+
+  return (
+    <li className={`flex flex-col gap-3 rounded-[14px] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${aberta ? "" : "opacity-70"}`}>
+      <div className="flex items-baseline gap-2">
+        <span className="text-[18px] font-medium tabular-nums">{e.hora || "--:--"}</span>
+        <span className="min-w-0 flex-1 truncate text-[17px] font-medium">{e.nombre}</span>
+        <span className="rounded-full bg-fondo px-2 py-0.5 text-[12px]">{ESTADO_TEXTO[e.estado]}</span>
+      </div>
+
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[15px]">
+          {e.cantidad}× {e.producto}
+        </span>
+        <span className="text-right">
+          <span className="block text-[12px] text-secundario">Cobrar</span>
+          <span className="text-[22px] font-medium tabular-nums">{kz(e.total)}</span>
+        </span>
+      </div>
+      {e.taxa > 0 && (
+        <p className="-mt-2 text-right text-[12px] text-secundario">
+          {kz(e.subtotal)} + taxa {kz(e.taxa)}
+        </p>
+      )}
+
+      <p className="text-[15px]">
+        {e.localPorConfirmar ? (
+          <span className="rounded-full bg-atencion/15 px-2 py-0.5 text-atencion-texto">Local por confirmar: liga ao cliente</span>
+        ) : (
+          <>
+            {e.local}
+            {e.zona ? ` · ${e.zona}` : ""}
+          </>
+        )}
+      </p>
+
+      <div className="grid grid-cols-2 gap-2">
+        <a href={`tel:+${e.telefono}`} className={`${botao} flex items-center justify-center gap-2 border border-linea`}>
+          <Phone className="size-5" aria-hidden /> Ligar
+        </a>
+        {e.localPorConfirmar ? (
+          <span className={`${botao} flex items-center justify-center gap-2 border border-linea text-secundario`}>
+            <MapPin className="size-5" aria-hidden /> Sem local
+          </span>
+        ) : (
+          <a
+            href={`https://www.google.com/maps/search/${encodeURIComponent(`${e.local} ${e.zona ?? ""} Angola`)}`}
+            target="_blank"
+            rel="noreferrer"
+            className={`${botao} flex items-center justify-center gap-2 border border-linea`}
+          >
+            <MapPin className="size-5" aria-hidden /> Mapa
+          </a>
+        )}
+      </div>
+
+      {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
+      {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
+
+      <Audio entregaId={e.id} temAudio={!!e.audio} mudou={mudou} erro={erro} />
+
+      {aberta && painel === null && (
+        <div className="grid grid-cols-2 gap-2">
+          {e.estado === "agendada" && (
+            <button type="button" onClick={() => void enviar({ estado: "em_rota" })} className={`${botao} col-span-2 border border-linea`}>
+              Saí para entregar
+            </button>
+          )}
+          <button type="button" onClick={() => setPainel("entregue")} className={`${botao} col-span-2 bg-ok text-white`}>
+            Entregue
+          </button>
+          <button type="button" onClick={() => setPainel("remarcar")} className={`${botao} border border-linea`}>
+            Remarcar
+          </button>
+          <button type="button" onClick={() => setPainel("falhou")} className={`${botao} border border-error/40 text-error`}>
+            Não deu
+          </button>
+        </div>
+      )}
+
+      {painel === "entregue" && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[15px] font-medium">Como pagou {kz(e.total)}?</p>
+          <div className="grid grid-cols-3 gap-2">
+            {PAGAMENTOS.map((p) => (
+              <button key={p.id} type="button" onClick={() => void enviar({ estado: "entregue", pagamento: p.id })} className={`${botao} bg-ok text-white`}>
+                {p.texto}
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => setPainel(null)} className={`${botao} text-secundario`}>
+            Voltar
+          </button>
+        </div>
+      )}
+
+      {painel === "remarcar" && (
+        <div className="flex flex-col gap-2">
+          <label className="flex flex-col gap-1 text-[14px]">
+            Novo dia combinado com o cliente
+            <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+          </label>
+          <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (opcional)" className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setPainel(null)} className={`${botao} text-secundario`}>
+              Voltar
+            </button>
+            <button type="button" onClick={() => void enviar({ remarcarPara: novoDia, motivo })} className={`${botao} bg-tinta text-white`}>
+              Remarcar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {painel === "falhou" && (
+        <div className="flex flex-col gap-2">
+          <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="O que aconteceu? (ex.: não atendeu)" className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => void enviar({ estado: "cancelada", motivo })} className={`${botao} border border-error/40 text-error`}>
+              Cancelou
+            </button>
+            <button type="button" onClick={() => void enviar({ estado: "imprevisto", motivo })} className={`${botao} border border-error/40 text-error`}>
+              Imprevisto
+            </button>
+          </div>
+          <button type="button" onClick={() => setPainel(null)} className={`${botao} text-secundario`}>
+            Voltar
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Grabar y escuchar el audio de una entrega. El audio va en base64 dentro de JSON. */
+function Audio({ entregaId, temAudio, mudou, erro }: { entregaId: string; temAudio: boolean; mudou: () => Promise<void>; erro: (s: string) => void }) {
+  const [aGravar, setAGravar] = useState(false);
+  const [aEnviar, setAEnviar] = useState(false);
+  const gravador = useRef<MediaRecorder | null>(null);
+  const pedacos = useRef<Blob[]>([]);
+  const url = `/api/entregador/entregas/${encodeURIComponent(entregaId)}/audio`;
+
+  const comecar = async () => {
+    try {
+      const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const g = new MediaRecorder(fluxo);
+      pedacos.current = [];
+      g.ondataavailable = (ev) => ev.data.size > 0 && pedacos.current.push(ev.data);
+      g.onstop = async () => {
+        fluxo.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(pedacos.current, { type: g.mimeType || "audio/webm" });
+        setAEnviar(true);
+        try {
+          const b64 = await new Promise<string>((ok, falha) => {
+            const leitor = new FileReader();
+            leitor.onload = () => ok(String(leitor.result).split(",")[1] ?? "");
+            leitor.onerror = () => falha(leitor.error);
+            leitor.readAsDataURL(blob);
+          });
+          await pedir(url, { method: "POST", body: JSON.stringify({ mime: blob.type || "audio/webm", datos: b64 }) });
+          await mudou();
+        } catch (x) {
+          erro(x instanceof Error ? x.message : String(x));
+        } finally {
+          setAEnviar(false);
+        }
+      };
+      gravador.current = g;
+      g.start();
+      setAGravar(true);
+    } catch {
+      erro("Não foi possível usar o microfone. Dá permissão ao navegador.");
+    }
+  };
+
+  const parar = () => {
+    gravador.current?.stop();
+    setAGravar(false);
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      {temAudio && !aGravar && <audio controls preload="none" src={`${url}?v=${Date.now()}`} className="w-full" />}
+      <button
+        type="button"
+        disabled={aEnviar}
+        onClick={() => (aGravar ? parar() : void comecar())}
+        className={`flex cursor-pointer items-center justify-center gap-2 rounded-[10px] px-3 py-3 text-[15px] font-medium ${aGravar ? "bg-error text-white" : "border border-linea"}`}
+      >
+        {aGravar ? <Square className="size-5" aria-hidden /> : <Mic className="size-5" aria-hidden />}
+        {aEnviar ? "A enviar o áudio…" : aGravar ? "Parar e enviar" : temAudio ? "Gravar outro áudio" : "Gravar áudio"}
+      </button>
+    </div>
+  );
+}

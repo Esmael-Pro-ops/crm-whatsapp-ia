@@ -556,9 +556,11 @@ function peticionServidor(metodo: string, ruta: string, consulta = ""): Peticion
 }
 
 /** Lo único que pasa sin sesión entre las rutas de app/ (I21): método y ruta; «*» es cualquier método. */
-const PUBLICAS_DE_LA_APP = new Set(["GET /", "HEAD /", "GET /entrar", "HEAD /entrar", "POST /lead", "* /webhook", "* /api/whatsapp/webhook", "GET /api/logo", "POST /api/sesion"]);
+const PUBLICAS_DE_LA_APP = new Set(["GET /", "HEAD /", "GET /entrar", "HEAD /entrar", "POST /lead", "* /webhook", "* /api/whatsapp/webhook", "GET /api/logo", "POST /api/sesion", "GET /entregador", "HEAD /entregador"]);
 
-const esPublicaDeLaApp = (r: { metodo: string; ruta: string }) => PUBLICAS_DE_LA_APP.has(`${r.metodo} ${r.ruta}`) || PUBLICAS_DE_LA_APP.has(`* ${r.ruta}`);
+// Las rutas del entregador pasan sin la sesión del panel: cada una comprueba la cookie del entregador.
+const esPublicaDeLaApp = (r: { metodo: string; ruta: string }) =>
+  PUBLICAS_DE_LA_APP.has(`${r.metodo} ${r.ruta}`) || PUBLICAS_DE_LA_APP.has(`* ${r.ruta}`) || r.ruta.startsWith("/api/entregador/");
 
 const RESPUESTA_SIN_SESION: DecisionAcceso = {
   tipo: "respuesta",
@@ -638,6 +640,8 @@ describe("I21: la lista pública es exactamente la acordada", () => {
       "GET /api/estado?solo=firma",
       "GET /entrar",
       "POST /api/sesion",
+      "GET /entregador",
+      "* /api/entregador/*",
     ]);
   });
 });

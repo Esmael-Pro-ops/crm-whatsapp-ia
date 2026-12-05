@@ -138,6 +138,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         </ul>
       )}
 
+      <Entregadores />
       <EditorCatalogo />
     </section>
   );
@@ -197,6 +198,8 @@ function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string
         {e.motivo && <span>Motivo: {e.motivo}</span>}
       </div>
 
+      {e.audio && <audio controls preload="none" src={`/api/entregas/${encodeURIComponent(e.id)}/audio?v=${e.audio}`} className="w-full max-w-md" />}
+
       {e.localPorConfirmar && aberta && (
         <form
           className="flex flex-wrap gap-2"
@@ -232,8 +235,8 @@ function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string
             <Boton
               onClick={async () => {
                 if (!novoDia) return;
-                // Remarcar: esta entrega queda «remarcada» y pasa al día nuevo como agendada.
-                await cambiar(e.id, { dia: novoDia, estado: "agendada", motivo: motivo || `Remarcada de ${e.dia}` });
+                // Remarcar: esta queda «remarcada» en su día y sale otra igual, agendada, en el nuevo.
+                await cambiar(e.id, { remarcarPara: novoDia, motivo: motivo || null });
               }}
             >
               Remarcar para este dia
@@ -338,6 +341,85 @@ function NovaEntrega({ dia, criada }: { dia: string; criada: (e: Entrega) => Pro
         </button>
       </div>
     </form>
+  );
+}
+
+// ─── Entregadores ───
+
+function Entregadores() {
+  const [lista, setLista] = useState<{ id: string; nombre: string }[] | null>(null);
+  const [nome, setNome] = useState("");
+  const [codigo, setCodigo] = useState("");
+  const [msg, setMsg] = useState("");
+  const endereco = typeof window === "undefined" ? "/entregador" : `${window.location.origin}/entregador`;
+
+  const carregar = useCallback(async () => {
+    try {
+      const r = await pedir<{ entregadores: { id: string; nombre: string }[] }>("/api/entregas/entregadores");
+      setLista(r.entregadores);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+  useEffect(() => {
+    void carregar();
+  }, [carregar]);
+
+  const campo = "min-w-0 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]";
+
+  return (
+    <details className="rounded-[12px] border border-linea bg-white">
+      <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">
+        Entregadores {lista && <span className="ml-2 text-[13px] font-normal text-secundario">{lista.length}</span>}
+      </summary>
+      <div className="flex flex-col gap-4 border-t border-linea px-4 py-4">
+        <p className="text-[13px] leading-[18px] text-secundario">
+          O entregador abre <span className="font-medium text-tinta">{endereco}</span> no telemóvel e entra com o código que lhe deres. Só vê as entregas do dia; não vê o resto do CRM.
+        </p>
+        {lista && lista.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {lista.map((e) => (
+              <li key={e.id} className="flex items-center gap-3 text-[14px]">
+                <span className="flex-1">{e.nombre}</span>
+                <Boton
+                  tono="mal"
+                  onClick={async () => {
+                    if (!window.confirm(`Tirar o acesso a ${e.nombre}?`)) return;
+                    await pedir(`/api/entregas/entregadores?id=${encodeURIComponent(e.id)}`, { method: "DELETE" }).catch(() => {});
+                    await carregar();
+                  }}
+                >
+                  Tirar acesso
+                </Boton>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={async (ev) => {
+            ev.preventDefault();
+            setMsg("");
+            try {
+              await pedir("/api/entregas/entregadores", { method: "POST", body: JSON.stringify({ nombre: nome, codigo }) });
+              setMsg(`Pronto. Dá ao ${nome} o código ${codigo.toUpperCase()} e o endereço acima.`);
+              setNome("");
+              setCodigo("");
+              await carregar();
+            } catch (e) {
+              setMsg(e instanceof Error ? e.message : String(e));
+            }
+          }}
+        >
+          <input className={`${campo} flex-1`} required placeholder="Nome do entregador" value={nome} onChange={(ev) => setNome(ev.target.value)} />
+          <input className={`${campo} flex-1 uppercase`} required placeholder="Código (6 a 32 letras ou números)" value={codigo} onChange={(ev) => setCodigo(ev.target.value)} />
+          <button type="submit" className="cursor-pointer rounded-[8px] bg-tinta px-4 py-1.5 text-[14px] font-medium text-white">
+            Dar acesso
+          </button>
+        </form>
+        {msg && <p className="text-[13px] text-secundario">{msg}</p>}
+      </div>
+    </details>
   );
 }
 
