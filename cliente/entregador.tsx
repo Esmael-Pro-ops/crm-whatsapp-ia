@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, LogOut, MapPin, Mic, Phone, Square } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, LogOut, MapPin, Mic, Phone, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Entrega, Pagamento } from "@/lib/entregas";
 import { formatoImporte, type Moneda } from "@/lib/regional";
@@ -217,7 +217,10 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
     <li className={`flex flex-col gap-3 rounded-[14px] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${aberta ? "" : "opacity-70"}`}>
       <div className="flex items-baseline gap-2">
         <span className="text-[18px] font-medium tabular-nums">{e.hora || "--:--"}</span>
-        <span className="min-w-0 flex-1 truncate text-[17px] font-medium">{e.nombre}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[17px] font-medium">{e.nombre}</span>
+          <span className="block text-[13px] text-secundario tabular-nums">+{e.telefono}</span>
+        </span>
         <span className="rounded-full bg-fondo px-2 py-0.5 text-[12px]">{ESTADO_TEXTO[e.estado]}</span>
       </div>
 
@@ -236,7 +239,19 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
         </p>
       )}
 
-      <p className="text-[15px]">
+      <p className="flex items-center gap-2 text-[15px]">
+        <Clock className="size-5 shrink-0 text-secundario" aria-hidden />
+        {e.hora ? (
+          <span>
+            Hora marcada: <strong className="text-[17px] tabular-nums">{e.hora}</strong>
+          </span>
+        ) : (
+          <span className="rounded-full bg-atencion/15 px-2 py-0.5 text-atencion-texto">Hora a combinar com o cliente</span>
+        )}
+      </p>
+
+      <p className="flex items-center gap-2 text-[15px]">
+        <MapPin className="size-5 shrink-0 text-secundario" aria-hidden />
         {e.localPorConfirmar ? (
           <span className="rounded-full bg-atencion/15 px-2 py-0.5 text-atencion-texto">Local por confirmar: liga ao cliente</span>
         ) : (
@@ -248,7 +263,12 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
       </p>
 
       <div className="grid grid-cols-2 gap-2">
-        <a href={`tel:+${e.telefono}`} className={`${botao} flex items-center justify-center gap-2 border border-linea`}>
+        {/* tel: abre o marcador do telemóvel com o número já escrito; o Android pergunta o SIM (Unitel ou Africell). */}
+        <a
+          href={`tel:+${e.telefono}`}
+          aria-label={`Ligar para ${e.nombre}, +${e.telefono}`}
+          className={`${botao} flex items-center justify-center gap-2 bg-ok text-white`}
+        >
           <Phone className="size-5" aria-hidden /> Ligar
         </a>
         {e.localPorConfirmar ? (
