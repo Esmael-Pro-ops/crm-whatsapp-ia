@@ -136,6 +136,7 @@ describe("enmascararTelefono", () => {
 
 describe("PAISES", () => {
   const TABLA: [string, string, string, Moneda, string, number, string?][] = [
+    ["AO", "Angola", "Africa/Luanda", "AOA", "244", 9],
     ["ES", "España (península y Baleares)", "Europe/Madrid", "EUR", "34", 9],
     ["ES-CN", "España (Canarias)", "Atlantic/Canary", "EUR", "34", 9],
     ["MX", "México", "America/Mexico_City", "MXN", "52", 10],
@@ -159,10 +160,10 @@ describe("PAISES", () => {
     ["VE", "Venezuela", "America/Caracas", "USD", "58", 10],
   ];
 
-  it("22 filas con ids únicos y «Otro» al final", () => {
-    expect(PAISES).toHaveLength(22);
-    expect(new Set(PAISES.map((p) => p.id)).size).toBe(22);
-    expect(PAISES[21]).toEqual({ id: "OTRO", nombre: "Otro", zona: "Europe/Madrid", moneda: "EUR", prefijo: "", digitos: 0 });
+  it("23 filas con ids únicos y «Otro» al final", () => {
+    expect(PAISES).toHaveLength(23);
+    expect(new Set(PAISES.map((p) => p.id)).size).toBe(23);
+    expect(PAISES[22]).toEqual({ id: "OTRO", nombre: "Otro", zona: "Europe/Madrid", moneda: "EUR", prefijo: "", digitos: 0 });
   });
 
   it("los valores de la tabla, con zona y moneda conocidas", () => {
@@ -176,7 +177,7 @@ describe("PAISES", () => {
   });
 
   it("cada país formatea un número suyo", () => {
-    for (const p of PAISES.slice(0, 21)) {
+    for (const p of PAISES.slice(0, 22)) {
       const nacional = (p.movil ?? "") + "2".repeat(p.digitos);
       const numero = normalizarTelefono(nacional, p.prefijo);
       expect(numero).toBe(`${p.prefijo}${nacional}`);
@@ -194,7 +195,7 @@ describe("dinero", () => {
   });
 
   it("todas las monedas, sin decimales y sin lanzar", () => {
-    expect(CODIGOS).toHaveLength(15);
+    expect(CODIGOS).toHaveLength(16);
     for (const m of CODIGOS) {
       const texto = formatoImporte(1234.56, m);
       expect(texto).not.toMatch(/[.,]\d{2}(?!\d)/);

@@ -2,7 +2,7 @@
 
 // ---- Monedas y países ----
 
-export type Moneda = "EUR" | "USD" | "MXN" | "COP" | "ARS" | "CLP" | "PEN" | "UYU" | "PYG" | "BOB" | "GTQ" | "HNL" | "NIO" | "CRC" | "DOP";
+export type Moneda = "EUR" | "USD" | "MXN" | "COP" | "ARS" | "CLP" | "PEN" | "UYU" | "PYG" | "BOB" | "GTQ" | "HNL" | "NIO" | "CRC" | "DOP" | "AOA";
 export interface DatosMoneda { locale: string; nombre: string; simbolos: string[]; palabras: string[]; maximo: number; factorEjemplo: number; redondeo: number }
 
 /** `maximo` < 2^31: leads.presupuesto es integer. Los factores solo escalan los importes de ejemplo. */
@@ -22,12 +22,14 @@ export const MONEDAS: Record<Moneda, DatosMoneda> = {
   NIO: { locale: "es-NI", nombre: "córdobas", simbolos: ["C$"], palabras: ["córdobas", "cordobas", "nio"], maximo: 37_000_000, factorEjemplo: 37, redondeo: 1_000 },
   CRC: { locale: "es-CR", nombre: "colones", simbolos: ["₡"], palabras: ["colones", "crc"], maximo: 550_000_000, factorEjemplo: 550, redondeo: 10_000 },
   DOP: { locale: "es-DO", nombre: "pesos", simbolos: ["RD$", "$"], palabras: ["pesos", "dop"], maximo: 60_000_000, factorEjemplo: 60, redondeo: 1_000 },
+  AOA: { locale: "pt-AO", nombre: "kwanzas", simbolos: ["Kz", "AOA"], palabras: ["kwanzas", "kwanza", "kz", "aoa"], maximo: 1_000_000_000, factorEjemplo: 900, redondeo: 10_000 },
 };
 
 export interface Regional { pais: string; moneda: Moneda; prefijo: string } // "ES", "EUR", "34"
 export interface Pais { id: string; nombre: string; zona: string; moneda: Moneda; prefijo: string; digitos: number; movil?: string }
 
 export const PAISES: Pais[] = [
+  { id: "AO", nombre: "Angola", zona: "Africa/Luanda", moneda: "AOA", prefijo: "244", digitos: 9 },
   { id: "ES", nombre: "España (península y Baleares)", zona: "Europe/Madrid", moneda: "EUR", prefijo: "34", digitos: 9 },
   { id: "ES-CN", nombre: "España (Canarias)", zona: "Atlantic/Canary", moneda: "EUR", prefijo: "34", digitos: 9 },
   { id: "MX", nombre: "México", zona: "America/Mexico_City", moneda: "MXN", prefijo: "52", digitos: 10 },
@@ -59,7 +61,7 @@ export const REGIONAL_POR_DEFECTO: Regional = { pais: "ES", moneda: "EUR", prefi
 /** Largo del número nacional de cada prefijo (sin el «9» de los móviles de Argentina). */
 const LARGO_NACIONAL: Record<string, number> = {
   "34": 9, "52": 10, "57": 10, "54": 10, "56": 9, "51": 9, "593": 9, "1": 10, "598": 8, "595": 9,
-  "591": 8, "502": 8, "503": 8, "504": 8, "505": 8, "506": 8, "507": 8, "58": 10,
+  "591": 8, "502": 8, "503": 8, "504": 8, "505": 8, "506": 8, "507": 8, "58": 10, "244": 9,
 };
 
 /** Prefijos cuyo número nacional se puede escribir con un «0» delante, que se quita. */

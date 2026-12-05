@@ -33,6 +33,7 @@ export const REGLAS_POR_DEFECTO: Readonly<ReglasAgenda> = Object.freeze({
 });
 
 export const ZONAS_HORARIAS: { id: string; ciudad: string }[] = [
+  { id: "Africa/Luanda", ciudad: "Luanda" },
   { id: "Europe/Madrid", ciudad: "Madrid" },
   { id: "Atlantic/Canary", ciudad: "Canarias" },
   { id: "America/Mexico_City", ciudad: "Ciudad de México" },
