@@ -64,10 +64,10 @@ export function ClaveGuardada(p: { terminaEn: string; cambiar: () => void; etiqu
     <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1">
       <span className="inline-flex items-center gap-2 text-[14px] leading-5 text-tinta">
         <Check aria-hidden className="size-4 text-ok-texto" strokeWidth={2.25} />
-        Guardada · termina en <span className="font-mono text-[13px]">{terminacion(p.terminaEn)}</span>
+        Guardada · termina em <span className="font-mono text-[13px]">{terminacion(p.terminaEn)}</span>
       </span>
-      <button type="button" onClick={p.cambiar} aria-label={`Cambiar ${p.etiqueta.toLowerCase()}`} className={ESTILOS.botonTexto}>
-        Cambiar
+      <button type="button" onClick={p.cambiar} aria-label={`Mudar ${p.etiqueta.toLowerCase()}`} className={ESTILOS.botonTexto}>
+        Mudar
       </button>
     </div>
   );
@@ -167,13 +167,13 @@ export function CampoClave(p: { nombre: NombreClave; etiqueta: string; ayuda?: s
               // Otro valor: ya no es «Reintentar» con el de antes.
               if (reintentar) setReintentar(false);
             }}
-            placeholder="Pega aquí tu clave"
+            placeholder="Cola aqui a tua chave"
             aria-invalid={error !== null}
             aria-describedby={[p.ayuda ? idAyuda : null, error ? idError : null].filter(Boolean).join(" ") || undefined}
             className={`${ESTILOS.campo} min-w-0 flex-1 font-mono placeholder:font-sans`}
           />
           <button type="submit" disabled={!valor.trim() || enviando || !leida} className={ESTILOS.boton}>
-            {enviando ? "Comprobando…" : reintentar ? "Reintentar" : "Guardar"}
+            {enviando ? "A verificar…" : reintentar ? "Tentar de novo" : "Guardar"}
           </button>
         </form>
       )}

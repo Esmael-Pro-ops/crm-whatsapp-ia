@@ -16,8 +16,8 @@ export type IdSeccion = "galeria" | "estudio" | "proceso";
 /** Las secciones que se pintan, en orden y numeradas desde «02 /» (la primera pantalla es «01 /»). */
 export function seccionesVisibles(p: Portada): { id: IdSeccion; nombre: string; numero: string }[] {
   const visibles: { id: IdSeccion; nombre: string }[] = [];
-  if (p.galeria && p.galeria.tarjetas.length > 0) visibles.push({ id: "galeria", nombre: "Galería" });
-  if (p.estudio) visibles.push({ id: "estudio", nombre: "Estudio" });
+  if (p.galeria && p.galeria.tarjetas.length > 0) visibles.push({ id: "galeria", nombre: "Galeria" });
+  if (p.estudio) visibles.push({ id: "estudio", nombre: "Estúdio" });
   visibles.push({ id: "proceso", nombre: p.proceso.titular });
   return visibles.map((s, i) => ({ ...s, numero: `${String(i + 2).padStart(2, "0")} /` }));
 }
@@ -52,7 +52,7 @@ const ESTILO_TITULAR = "mt-4 text-[clamp(40px,5vw,72px)] leading-[0.95] font-lig
 /** Los enlaces a las secciones que hay; «Contacto» va aparte, a la derecha. */
 export function MenuSecciones({ portada, className, enlace }: { portada: Portada; className: string; enlace: string }) {
   return (
-    <nav aria-label="Secciones" className={className}>
+    <nav aria-label="Secções" className={className}>
       {seccionesVisibles(portada).map(({ id, nombre }) => (
         <a key={id} href={`#${id}`} className={enlace}>
           {nombre}
@@ -86,7 +86,7 @@ function Galeria({ galeria, numero }: { galeria: NonNullable<Portada["galeria"]>
     <section id="galeria" className={ESTILO_SECCION}>
       <div className="relative">
         <header className="mb-10 lg:absolute lg:top-0 lg:left-0 lg:mb-0 lg:w-[calc((100%-3rem)/3)]">
-          <p className="etiqueta-mono text-tinta/70">{numero} Galería</p>
+          <p className="etiqueta-mono text-tinta/70">{numero} Galeria</p>
           <h2 className={ESTILO_TITULAR}>{galeria.titular}</h2>
         </header>
 
@@ -138,7 +138,7 @@ function Estudio({ estudio, numero }: { estudio: NonNullable<Portada["estudio"]>
     <section id="estudio" className={ESTILO_SECCION}>
       <div className="grid gap-x-6 gap-y-10 lg:grid-cols-12">
         <header className="lg:col-span-5">
-          <p className="etiqueta-mono text-tinta/70">{numero} Estudio</p>
+          <p className="etiqueta-mono text-tinta/70">{numero} Estúdio</p>
           <h2 className={ESTILO_TITULAR}>{estudio.titular}</h2>
         </header>
 
@@ -168,9 +168,9 @@ const INSTANTE_EJEMPLO = new Date("2026-11-02T09:00:00Z");
 
 /** Lo que pone donde la portada dice {opciones}, según los huecos que ofrecería el asistente. */
 export function textoOpciones(huecos: number): string {
-  if (huecos >= 2) return "uno de los dos huecos que te ofrecemos";
-  if (huecos === 1) return "el hueco que te ofrecemos";
-  return "un hueco";
+  if (huecos >= 2) return "um dos dois horários que te propomos";
+  if (huecos === 1) return "o horário que te propomos";
+  return "um horário";
 }
 
 /** Quita «… o el {dia2} a las {hora2}»: desde « o » hasta justo después de {hora2} (o de {dia2} si no le sigue {hora2}). */
@@ -222,12 +222,12 @@ export function lineasEjemplo(ejemplo: Portada["proceso"]["ejemplo"], huecos: Hu
  * presenta y hace la misma pregunta que la bienvenida.
  */
 export function inicioEjemplo(config: ConfiguracionResuelta): MensajeEjemplo[] {
-  if (config.web.entrada !== "whatsapp") return [{ de: "agente", texto: textoPlantilla("Laura", config.negocio.nombre, config.plantilla.texto) }];
+  if (config.web.entrada !== "whatsapp") return [{ de: "agente", texto: textoPlantilla("Ana", config.negocio.nombre, config.plantilla.texto) }];
   const presentacion = config.agente.frases.presentacion.replaceAll("{negocio}", config.negocio.nombre);
-  const pregunta = [...config.plantilla.texto.matchAll(/¿[^¿?]*\?/g)].at(-1)?.[0] ?? "¿En qué te puedo ayudar?";
+  const pregunta = [...config.plantilla.texto.matchAll(/¿[^¿?]*\?/g)].at(-1)?.[0] ?? "Em que te posso ajudar?";
   return [
     { de: "cliente", texto: mensajeWeb(config) },
-    { de: "agente", texto: `¡Hola! ${presentacion} ${pregunta}` },
+    { de: "agente", texto: `Olá! ${presentacion} ${pregunta}` },
   ];
 }
 
@@ -256,7 +256,7 @@ function Proceso({ config, numero, enlace }: { config: ConfiguracionResuelta; nu
 
       <div className="relative flex flex-col gap-12 lg:flex-row lg:items-end lg:justify-between">
         <div className="min-w-0 flex-1">
-          <p className="etiqueta-mono opacity-85">{numero} Proceso</p>
+          <p className="etiqueta-mono opacity-85">{numero} Processo</p>
           <h2 className={ESTILO_TITULAR}>{proceso.titular}</h2>
 
           <ol className="mt-10 border-b border-white/20 lg:mt-12">
@@ -281,7 +281,7 @@ function Proceso({ config, numero, enlace }: { config: ConfiguracionResuelta; nu
         </div>
 
         <div className="cristal-formulario w-full p-6 lg:w-[380px] lg:shrink-0">
-          <p className="etiqueta-mono mb-4 opacity-85">Conversación de ejemplo</p>
+          <p className="etiqueta-mono mb-4 opacity-85">Conversa de exemplo</p>
           <ConversacionEjemplo mensajes={conversacion} />
         </div>
       </div>
@@ -297,7 +297,7 @@ function Proceso({ config, numero, enlace }: { config: ConfiguracionResuelta; nu
               rel="noopener noreferrer"
               className="text-[13px] underline decoration-white/40 underline-offset-4 opacity-85 transition-opacity duration-200 ease-out hover:opacity-100"
             >
-              Política de privacidad
+              Política de privacidade
             </a>
           )}
         </span>

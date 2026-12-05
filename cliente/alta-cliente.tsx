@@ -82,7 +82,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
   }, [prellenado]);
 
   const cuerpo = estadoApp?.configuracion.plantilla.texto ?? CUERPOS_CONOCIDOS[cfg.plantilla.nombre] ?? CUERPO_GENERAL;
-  const bienvenida = textoPlantilla(nombre.trim() || "tu cliente", cfg.negocio.nombre, cuerpo);
+  const bienvenida = textoPlantilla(nombre.trim() || "o teu cliente", cfg.negocio.nombre, cuerpo);
   const ejemploMovil = prefijo === "34" ? "+34 612 345 678" : `+${prefijo} …`;
 
   const alPulsar = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -121,7 +121,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
     setEnviando(false);
     if (r.ok) {
       cerrarAlta();
-      confirmar(r.enviado ? "Añadido: le hemos enviado tu mensaje de bienvenida" : "Añadido");
+      confirmar(r.enviado ? "Adicionado: enviámos-lhe a tua mensagem de boas-vindas" : "Adicionado");
       return;
     }
     setError({ texto: r.error, campo: r.campo, leadId: r.leadId });
@@ -159,7 +159,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
           <div className="flex flex-col gap-4 px-6 pt-4 pb-5 max-sm:px-5">
             <div>
               <label htmlFor={`${id}-nombre`} className="mb-1.5 block text-[13px] leading-[18px] font-medium">
-                Nombre
+                Nome
               </label>
               <input
                 ref={campoNombre}
@@ -181,7 +181,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
 
             <div>
               <label htmlFor={`${id}-movil`} className="mb-1.5 block text-[13px] leading-[18px] font-medium">
-                Móvil
+                Telemóvel
               </label>
               <input
                 ref={campoMovil}
@@ -207,7 +207,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
 
             <div>
               <label htmlFor={`${id}-quiere`} className="mb-1.5 block text-[13px] leading-[18px] font-medium">
-                Qué quiere <span className="font-normal text-secundario">(opcional)</span>
+                O que quer <span className="font-normal text-secundario">(opcional)</span>
               </label>
               <input
                 id={`${id}-quiere`}
@@ -227,11 +227,11 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
                   onChange={(e) => setPermiso(e.target.checked)}
                   className="mt-0.5 size-4 shrink-0 cursor-pointer accent-tinta"
                 />
-                Me ha dado permiso para escribirle por WhatsApp
+                Deu-me autorização para lhe escrever pelo WhatsApp
               </label>
               {permiso && (
                 <p className="mt-2 ml-[26px] rounded-[8px] bg-lienzo px-3 py-2 text-[13px] leading-[18px] text-secundario">
-                  Le llegará tu mensaje de bienvenida: «{bienvenida}»
+                  Vai receber a tua mensagem de boas-vindas: «{bienvenida}»
                 </p>
               )}
             </div>
@@ -250,7 +250,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
                   }}
                   className="cursor-pointer font-medium text-tinta underline underline-offset-2 hover:no-underline max-lg:-my-3 max-lg:py-3"
                 >
-                  Abrir su ficha
+                  Abrir a ficha
                 </button>
               )}
             </div>
@@ -271,7 +271,7 @@ function Dialogo({ prellenado }: { prellenado: Prellenado }) {
               disabled={enviando}
               className="h-9 min-w-[96px] cursor-pointer rounded-[8px] bg-tinta max-lg:min-h-11 px-4 text-[14px] font-medium text-white transition-opacity duration-150 ease-out hover:opacity-90 disabled:cursor-default disabled:opacity-60"
             >
-              {enviando ? "Añadiendo…" : "Añadir"}
+              {enviando ? "A adicionar…" : "Adicionar"}
             </button>
           </div>
         </form>

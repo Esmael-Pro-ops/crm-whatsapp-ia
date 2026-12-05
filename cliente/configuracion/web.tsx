@@ -15,8 +15,8 @@ import type { PropsBloque } from "./negocio";
 // aprobado por Meta; con el formulario escribes tú primero y sí hace falta.
 
 const OPCIONES: { valor: EntradaWeb; texto: string }[] = [
-  { valor: "whatsapp", texto: "Botón de WhatsApp (recomendado)" },
-  { valor: "formulario", texto: "Formulario" },
+  { valor: "whatsapp", texto: "Botão de WhatsApp (recomendado)" },
+  { valor: "formulario", texto: "Formulário" },
 ];
 
 export function BloqueWeb(p: PropsBloque): JSX.Element {
@@ -26,7 +26,7 @@ export function BloqueWeb(p: PropsBloque): JSX.Element {
       {p.datos.activa.web.entrada === "whatsapp" && <Mensaje {...p} />}
       <div className="py-4">
         <a href="/" target="_blank" rel="noopener noreferrer" className={`${ENLACE} inline-flex items-center gap-1.5`}>
-          Ver tu web
+          Ver o teu site
           <ExternalLink aria-hidden className="size-3.5" strokeWidth={2} />
         </a>
       </div>
@@ -54,7 +54,7 @@ function Entrada({ datos, recargar }: PropsBloque): JSX.Element {
   };
 
   return (
-    <Fila etiqueta="Cómo te escriben desde tu web" idEtiqueta={idEtiqueta} g={g}>
+    <Fila etiqueta="Como te escrevem a partir do teu site" idEtiqueta={idEtiqueta} g={g}>
       <div role="radiogroup" aria-labelledby={idEtiqueta} className="flex flex-col gap-1">
         {OPCIONES.map((o) => (
           <label key={o.valor} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[14px] leading-5 text-tinta max-lg:min-h-11">
@@ -71,13 +71,13 @@ function Entrada({ datos, recargar }: PropsBloque): JSX.Element {
         ))}
       </div>
       {elegida === "formulario" && prueba && (
-        <Ayuda className="mt-2">{NO_DISPONIBLE_EN_PRUEBA}: el formulario necesita WhatsApp oficial. En modo prueba usa el botón de WhatsApp.</Ayuda>
+        <Ayuda className="mt-2">{NO_DISPONIBLE_EN_PRUEBA}: o formulário precisa do WhatsApp oficial. Em modo de teste usa o botão de WhatsApp.</Ayuda>
       )}
       {elegida === "formulario" && !prueba && (
         <Ayuda className="mt-2">
-          El formulario necesita un mensaje aprobado por Meta para escribir tú primero.{" "}
+          O formulário precisa de uma mensagem aprovada pela Meta para escreveres tu primeiro.{" "}
           <button type="button" onClick={() => irA("configuracion", { bloque: "whatsapp" })} className={ENLACE}>
-            Ir a Conexiones
+            Ir a Ligações
           </button>
         </Ayuda>
       )}
@@ -95,7 +95,7 @@ function Mensaje({ datos, recargar }: PropsBloque): JSX.Element {
   const vista = mensajeWeb({ web: { entrada: "whatsapp", mensaje: texto.trim() || guardado }, negocio: datos.activa.negocio });
 
   return (
-    <Fila etiqueta="Mensaje que se escribe solo" para={id} g={g} sinError>
+    <Fila etiqueta="Mensagem que se escreve sozinha" para={id} g={g} sinError>
       <CampoTexto
         id={id}
         idAyuda={idAyuda}
@@ -111,9 +111,9 @@ function Mensaje({ datos, recargar }: PropsBloque): JSX.Element {
       />
       <ErrorCampo id={g.idError} error={g.error} />
       <Ayuda id={idAyuda} className="mt-2">
-        Al pulsar el botón se abre WhatsApp con: «{vista}»
+        Ao carregar no botão, abre-se o WhatsApp com: «{vista}»
       </Ayuda>
-      <Ayuda className="mt-1">Puedes poner {"{negocio}"} y se cambia por el nombre de tu negocio.</Ayuda>
+      <Ayuda className="mt-1">Podes pôr {"{negocio}"} e é substituído pelo nome do teu negócio.</Ayuda>
     </Fila>
   );
 }

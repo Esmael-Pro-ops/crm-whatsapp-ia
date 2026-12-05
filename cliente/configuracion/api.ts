@@ -8,8 +8,8 @@ import { alCambiarConfiguracion, avisarCambioDeConfiguracion } from "../datos";
 // Lo que Ajustes pide al servidor: la configuración entera y las escrituras que no son un solo campo
 // (el cambio de negocio, el logo, las instrucciones y los cambios de varios campos a la vez).
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
-const LOGO_PESADO = "El logo pesa demasiado: prueba con uno más pequeño";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
+const LOGO_PESADO = "O logótipo é demasiado pesado: experimenta um mais pequeno";
 
 type Datos = Record<string, unknown>;
 type Respuesta = { ok: true; datos: Datos | null } | { ok: false; error: string; datos: Datos | null; status: number | null };
@@ -39,7 +39,7 @@ async function pedir(url: string, cuerpo?: unknown): Promise<Respuesta> {
   const datos = typeof leidos === "object" && leidos !== null && !Array.isArray(leidos) ? (leidos as Datos) : null;
   if (respuesta.status === 401 && datos?.codigo === "sesion") irAEntrar();
   if (!respuesta.ok || datos?.ok === false) {
-    const error = typeof datos?.error === "string" && datos.error ? datos.error : `El servidor respondió ${respuesta.status}`;
+    const error = typeof datos?.error === "string" && datos.error ? datos.error : `O servidor respondeu ${respuesta.status}`;
     return { ok: false, error, datos, status: respuesta.status };
   }
   return { ok: true, datos };
@@ -54,7 +54,7 @@ async function leerConfiguracion(): Promise<{ ok: true; datos: RespuestaConfigur
   const r = await pedir("/api/configuracion");
   if (!r.ok) return { ok: false, error: r.error };
   const id = perfilDe(r.datos);
-  if (!r.datos || id === null) return { ok: false, error: "No se han podido cargar los ajustes." };
+  if (!r.datos || id === null) return { ok: false, error: "Não foi possível carregar as definições." };
   perfilId = id;
   return { ok: true, datos: r.datos as unknown as RespuestaConfiguracion };
 }

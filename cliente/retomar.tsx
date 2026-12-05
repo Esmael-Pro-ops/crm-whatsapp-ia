@@ -44,27 +44,27 @@ export function CajaRetomar({ lead, refrescar }: { lead: Lead; refrescar: () => 
   const prueba = useEstado()?.modoWhatsApp === "prueba";
 
   const texto = escribio
-    ? "Han pasado más de 24 h desde su último mensaje. WhatsApp solo deja escribirle con un mensaje aprobado."
+    ? "Passaram mais de 24 h desde a última mensagem dele. O WhatsApp só deixa escrever-lhe com uma mensagem aprovada."
     : hayMensajes
-      ? "Aún no te ha escrito: WhatsApp solo deja escribirle con un mensaje aprobado."
-      : "Aún no te ha escrito: cuando lo haga, podrás contestarle desde aquí.";
+      ? "Ainda não te escreveu: o WhatsApp só deixa escrever-lhe com uma mensagem aprovada."
+      : "Ainda não te escreveu: quando o fizer, vais poder responder-lhe daqui.";
 
   return (
     <div className="border-t border-linea bg-white px-5 py-3 text-[13px] leading-[18px] max-sm:sticky max-sm:bottom-0 max-sm:z-[1] max-sm:px-4">
-      {enviado && <p className="mb-1.5 font-medium">{`Le has escrito con «${enviado}». Cuando conteste, podrás escribirle.`}</p>}
+      {enviado && <p className="mb-1.5 font-medium">{`Escreveste-lhe com «${enviado}». Quando responder, vais poder escrever-lhe.`}</p>}
       <p className="text-secundario">{texto}</p>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         {hayMensajes && !prueba && (
           <button ref={boton} type="button" onClick={() => setAbierto(true)} className={`${BOTON_CAJA} bg-tinta text-white hover:bg-black`}>
-            Retomar la conversación
+            Retomar a conversa
           </button>
         )}
         {hayMensajes && prueba && (
-          <span className="inline-flex h-9 items-center text-[13px] text-secundario max-sm:h-11">{`Retomar la conversación: ${NO_DISPONIBLE_EN_PRUEBA.toLowerCase()}`}</span>
+          <span className="inline-flex h-9 items-center text-[13px] text-secundario max-sm:h-11">{`Retomar a conversa: ${NO_DISPONIBLE_EN_PRUEBA.toLowerCase()}`}</span>
         )}
         <a href={`tel:+${lead.telefono}`} className={`${BOTON_CAJA} border border-linea bg-white tabular-nums hover:bg-lienzo`}>
           <Phone aria-hidden className="size-3.5" strokeWidth={1.75} />
-          Llámale: {formato.telefono(lead.telefono)}
+          Liga-lhe: {formato.telefono(lead.telefono)}
         </a>
       </div>
       {abierto && (
@@ -171,7 +171,7 @@ function SelectorRetomar({ lead, cerrar, refrescar }: { lead: Lead; cerrar: () =
     const falta = calculadas.pedir.find((n) => !escritas[n]?.trim());
     if (falta !== undefined) {
       setErrorCampo(falta);
-      setError(`Rellena ${falta === 1 ? "el nombre del cliente" : falta === 2 ? "el nombre del negocio" : `el dato ${falta}`}`);
+      setError(`Rellena ${falta === 1 ? "o nome do cliente" : falta === 2 ? "o nome do negócio" : `o dado ${falta}`}`);
       caja.current?.querySelector<HTMLInputElement>(`#${CSS.escape(`${id}-v${falta}`)}`)?.focus();
       return;
     }
@@ -191,7 +191,7 @@ function SelectorRetomar({ lead, cerrar, refrescar }: { lead: Lead; cerrar: () =
       return;
     }
     cerrar();
-    confirmar("Mensaje enviado");
+    confirmar("Mensagem enviada");
     void refrescar();
   };
 
@@ -212,7 +212,7 @@ function SelectorRetomar({ lead, cerrar, refrescar }: { lead: Lead; cerrar: () =
       >
         <div>
           <h2 ref={titulo} id={`${id}-titulo`} tabIndex={-1} className="text-[17px] leading-6 font-medium outline-none">
-            Retomar la conversación
+            Retomar a conversa
           </h2>
           <p className="mt-0.5 text-[13px] leading-[18px] text-secundario break-words">{lead.nombre}</p>
         </div>
@@ -220,13 +220,13 @@ function SelectorRetomar({ lead, cerrar, refrescar }: { lead: Lead; cerrar: () =
         {plantillas === null ? (
           <p className="flex items-center gap-2 text-[13px] leading-[18px] text-secundario">
             <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={1.75} />
-            Mirando tus mensajes aprobados…
+            A ver as tuas mensagens aprovadas…
           </p>
         ) : plantillas.length === 0 ? (
-          !error && <p className="text-[14px] leading-5">No tienes mensajes aprobados en Meta.</p>
+          !error && <p className="text-[14px] leading-5">Não tens mensagens aprovadas na Meta.</p>
         ) : (
           <fieldset className="-mx-1 flex min-h-[140px] min-w-0 flex-col gap-2 overflow-y-auto overscroll-contain px-1 py-0.5">
-            <legend className="sr-only">Mensaje aprobado</legend>
+            <legend className="sr-only">Mensagem aprovada</legend>
             {plantillas.map((p) => {
               const k = clave(p);
               const marcada = k === elegida;
@@ -295,14 +295,14 @@ function SelectorRetomar({ lead, cerrar, refrescar }: { lead: Lead; cerrar: () =
         {plantillas !== null && !plantillas.some((p) => p.nombre === PLANTILLA_RETOMAR.nombre) && (
           <section aria-labelledby={`${id}-sugerido`} className="flex flex-col gap-2 rounded-[12px] bg-lienzo p-3">
             <h3 id={`${id}-sugerido`} className="text-[13px] leading-[18px] font-medium">
-              Mensaje sugerido
+              Mensagem sugerida
             </h3>
             <p className="text-[13px] leading-[18px] break-words">{textoSugerido}</p>
             {sugerida && <EstadoDeMensaje plantilla={sugerida} crear={crearSugerida} />}
           </section>
         )}
 
-        <p className="text-[12px] leading-4 text-secundario">Meta cobra cada mensaje con plantilla</p>
+        <p className="text-[12px] leading-4 text-secundario">A Meta cobra cada mensagem com modelo</p>
 
         {error && (
           <p role="alert" className="text-[13px] leading-[18px] text-error-texto">
@@ -316,7 +316,7 @@ function SelectorRetomar({ lead, cerrar, refrescar }: { lead: Lead; cerrar: () =
           </button>
           <button type="button" onClick={() => void enviar()} disabled={!plantilla || enviando} className={BOTON_PRIMARIO}>
             {enviando && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={1.75} />}
-            {enviando ? "Enviando…" : "Enviar"}
+            {enviando ? "A enviar…" : "Enviar"}
           </button>
         </div>
       </div>

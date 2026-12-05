@@ -51,7 +51,7 @@ export function VistaAgenda({ bd, ahora, abrir }: { bd: Bd; ahora: Date; abrir?:
 
   return (
     <section className="flex flex-col gap-3" aria-label="Agenda">
-      <p className="px-1 text-[13px] leading-[18px] text-secundario">{textoDiasCabecera(cfg.calendario.diasAbiertos)}, dos semanas</p>
+      <p className="px-1 text-[13px] leading-[18px] text-secundario">{textoDiasCabecera(cfg.calendario.diasAbiertos)}, duas semanas</p>
 
       {reservas.length === 0 ? (
         <p className="rounded-[12px] border border-linea bg-white px-6 py-10 text-center text-[14px] leading-5 text-secundario">{frases.citasAparecenAqui}</p>
@@ -107,7 +107,7 @@ export function VistaAgenda({ bd, ahora, abrir }: { bd: Bd; ahora: Date; abrir?:
                       ))}
                     </div>
                   ) : (
-                    <p className="px-3 py-2.5 text-[13px] leading-[18px] text-secundario">Sin {cita.plural} esta semana</p>
+                    <p className="px-3 py-2.5 text-[13px] leading-[18px] text-secundario">Sem {cita.plural} esta semana</p>
                   )}
                 </div>
               );
@@ -116,7 +116,7 @@ export function VistaAgenda({ bd, ahora, abrir }: { bd: Bd; ahora: Date; abrir?:
 
           <ol className="flex flex-col gap-4 lg:hidden">
             {diasEnColumna(porDia, hoy).map(({ dia, reservas: delDia }) => {
-              const prefijo = dia === hoy ? "Hoy · " : dia === sumarDias(hoy, 1) ? "Mañana · " : "";
+              const prefijo = dia === hoy ? "Hoje · " : dia === sumarDias(hoy, 1) ? "Amanhã · " : "";
               return (
                 <li key={dia} className="flex flex-col gap-1.5">
                   <h2 className="px-1 text-[13px] leading-[18px] font-medium text-secundario">

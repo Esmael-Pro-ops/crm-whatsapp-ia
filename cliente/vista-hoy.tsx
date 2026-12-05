@@ -1,13 +1,14 @@
 "use client";
 
 import { ExternalLink, MessageCircle, Zap } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useState, type ReactNode } from "react";
 import type { EstadoLlegada } from "@/lib/api-tipos";
 import { explicar } from "@/lib/errores";
 import { citasHoyYManana, duracion, pendientes, resumenMes, ultimaLlegada, type FilaTeToca } from "@/lib/inicio";
 import { visitaSinCerrar } from "@/lib/hilo";
 import type { Bd } from "@/lib/tipos";
-import { formas } from "@/lib/vocabulario";
+import { formasPt as formas } from "@/lib/pt";
 import { colorMotivo } from "./avisos";
 import { abrirCierre } from "./cierre";
 import { confirmar } from "./confirmaciones";
@@ -33,7 +34,7 @@ function diaCorto(fecha: string): string {
 }
 
 function Ejemplo() {
-  return <span className="shrink-0 rounded-[4px] bg-fondo px-1.5 text-[11px] leading-4 font-normal text-secundario">Ejemplo</span>;
+  return <span className="shrink-0 rounded-[4px] bg-fondo px-1.5 text-[11px] leading-4 font-normal text-secundario">Exemplo</span>;
 }
 
 /** Un bloque de la columna: su título y lo de dentro, en una hoja blanca sin sombra. */
@@ -76,13 +77,13 @@ function Cabecera({ bd, ahora, llegadas }: { bd: Bd; ahora: Date; llegadas: { po
       <div className="flex min-h-12 items-center gap-2 rounded-[12px] border border-linea bg-white px-4 py-3 text-[14px] leading-5 text-error-texto">
         <span aria-hidden className="size-2 shrink-0 rounded-full bg-error" />
         <span className="min-w-0 break-words">
-          <span className="font-medium">{viva.nombre}</span> · No le ha llegado el WhatsApp: {viva.fallo.texto} ·{" "}
+          <span className="font-medium">{viva.nombre}</span> · Não lhe chegou o WhatsApp: {viva.fallo.texto} ·{" "}
           <button
             type="button"
             onClick={() => (paso ? puesta.abrir(paso) : irA("configuracion", { bloque: "whatsapp" }))}
             className="cursor-pointer font-medium underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta max-lg:-my-3 max-lg:py-3"
           >
-            Arreglar
+            Corrigir
           </button>
         </span>
       </div>
@@ -92,12 +93,12 @@ function Cabecera({ bd, ahora, llegadas }: { bd: Bd; ahora: Date; llegadas: { po
   if (viva) {
     const frase =
       viva.canal === "whatsapp"
-        ? "te ha escrito por WhatsApp"
+        ? "escreveu-te pelo WhatsApp"
         : viva.canal === "manual"
-          ? "lo añadiste tú"
+          ? "adicionaste-o tu"
           : cfg.base === "reformas"
-            ? "pide presupuesto desde tu web"
-            : `pide ${formas(cfg.vocabulario.cita).un} ${cfg.vocabulario.cita.singular} desde tu web`;
+            ? "pede orçamento a partir do teu site"
+            : `pede ${formas(cfg.vocabulario.cita).un} ${cfg.vocabulario.cita.singular} a partir do teu site`;
     return (
       <div className="flex min-h-12 items-center gap-2.5 rounded-[12px] border border-linea bg-white px-4 py-3 text-[14px] leading-5">
         <Zap aria-hidden className="size-4 shrink-0 text-marca" strokeWidth={2} />
@@ -116,8 +117,8 @@ function Cabecera({ bd, ahora, llegadas }: { bd: Bd; ahora: Date; llegadas: { po
   const segundos = SEGUNDOS.format(ultima.ms / 1000);
   const texto =
     ultima.canal === "whatsapp"
-      ? `Contestado a ${ultima.nombre} en ${segundos} s`
-      : `WhatsApp enviado a ${ultima.nombre} en ${segundos} s`;
+      ? `Respondido a ${ultima.nombre} em ${segundos} s`
+      : `WhatsApp enviado a ${ultima.nombre} em ${segundos} s`;
   const Icono = ultima.canal === "whatsapp" ? MessageCircle : Zap;
   return (
     <button
@@ -128,7 +129,7 @@ function Cabecera({ bd, ahora, llegadas }: { bd: Bd; ahora: Date; llegadas: { po
       <Icono aria-hidden className="size-4 shrink-0 text-marca" strokeWidth={2} />
       <span className="min-w-0">
         <span className="font-medium">{sinCorte(texto)}</span>
-        <span className="text-secundario"> · hace {sinCorte(duracion(ahora.getTime() - ultima.ts))}</span>
+        <span className="text-secundario"> · há {sinCorte(duracion(ahora.getTime() - ultima.ts))}</span>
       </span>
       {ultima.ejemplo && <Ejemplo />}
     </button>
@@ -142,7 +143,7 @@ const TIEMPO_EN_EL_TEXTO = new Set(["sinContestar", "volvio"]);
 
 /** El motivo sin el tiempo: todas las filas lo enseñan igual, en la columna de la derecha. */
 function motivoSinTiempo(fila: FilaTeToca): string {
-  return TIEMPO_EN_EL_TEXTO.has(fila.motivo) ? fila.texto.split(" · ")[0] : fila.texto;
+  return TIEMPO_EN_EL_TEXTO.has(fila.motivo) ? traducirServidor(fila.texto.split(" · ")[0]) : traducirServidor(fila.texto);
 }
 
 /**
@@ -184,7 +185,7 @@ function TeTocaATi({ bd, ahora, filas }: { bd: Bd; ahora: Date; filas: FilaTeToc
                       {motivoSinTiempo(fila)}
                     </span>
                     <span className="text-right text-[13px] text-secundario tabular-nums whitespace-nowrap max-lg:col-start-2 max-lg:row-start-1">
-                      hace {sinCorte(duracion(ahora.getTime() - fila.desde))}
+                      há {sinCorte(duracion(ahora.getTime() - fila.desde))}
                     </span>
                   </span>
                 </button>
@@ -215,13 +216,13 @@ function Citas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const citas = citasHoyYManana(bd, ahora, zona);
   // Solo los días que tienen alguna; si ninguno tiene, una línea.
   const grupos = [
-    { titulo: "Hoy", filas: citas.filter((c) => c.dia === "hoy") },
-    { titulo: "Mañana", filas: citas.filter((c) => c.dia === "manana") },
+    { titulo: "Hoje", filas: citas.filter((c) => c.dia === "hoy") },
+    { titulo: "Amanhã", filas: citas.filter((c) => c.dia === "manana") },
   ].filter((g) => g.filas.length > 0);
   return (
     <Bloque titulo={frases.citasHoyYManana} id="hoy-citas">
       {grupos.length === 0 ? (
-        <Vacio>Ni hoy ni mañana tienes {cfg.vocabulario.cita.plural}.</Vacio>
+        <Vacio>Nem hoje nem amanhã tens {cfg.vocabulario.cita.plural}.</Vacio>
       ) : (
         grupos.map((g) => (
           <div key={g.titulo} className="flex flex-col [&+&]:mt-1 [&+&]:border-t [&+&]:border-linea [&+&]:pt-1">
@@ -264,14 +265,14 @@ function Pendientes({ bd, ahora, refrescar }: { bd: Bd; ahora: Date; refrescar: 
       confirmar(error, { tono: "error" });
       return;
     }
-    confirmar("Pendiente hecho");
+    confirmar("Pendente feito");
     await refrescar();
   };
 
   return (
-    <Bloque titulo="Pendientes" id="hoy-pendientes">
+    <Bloque titulo="Pendentes" id="hoy-pendientes">
       {filas.length === 0 ? (
-        <Vacio>Nada pendiente para hoy.</Vacio>
+        <Vacio>Nada pendente para hoje.</Vacio>
       ) : (
         <ul className="flex flex-col">
           {filas.map(({ leadId, nombre, tarea, atrasada }) => {
@@ -285,7 +286,7 @@ function Pendientes({ bd, ahora, refrescar }: { bd: Bd; ahora: Date; refrescar: 
                     checked={marcada}
                     disabled={marcada}
                     onChange={() => void hecho(leadId, tarea.id)}
-                    aria-label={`Hecho: ${tarea.texto}`}
+                    aria-label={`Feito: ${tarea.texto}`}
                     className="size-4 shrink-0 cursor-pointer accent-tinta disabled:cursor-default"
                   />
                 </label>
@@ -298,7 +299,7 @@ function Pendientes({ bd, ahora, refrescar }: { bd: Bd; ahora: Date; refrescar: 
                   {nombre}
                 </button>
                 <span className={`w-14 shrink-0 text-right text-[13px] leading-5 tabular-nums ${atrasada ? "text-error-texto" : "text-secundario"}`}>
-                  {atrasada && tarea.vence ? diaCorto(tarea.vence) : "Hoy"}
+                  {atrasada && tarea.vence ? diaCorto(tarea.vence) : "Hoje"}
                 </span>
               </li>
             );
@@ -325,7 +326,7 @@ function LineaMes({ bd, ahora }: { bd: Bd; ahora: Date }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-1">
       <p className="text-[13px] leading-5 text-secundario">{texto}</p>
-      {r.ejemplo && <span className="rounded-[4px] bg-fondo px-1.5 text-[11px] leading-4 text-secundario">Datos de ejemplo</span>}
+      {r.ejemplo && <span className="rounded-[4px] bg-fondo px-1.5 text-[11px] leading-4 text-secundario">Dados de exemplo</span>}
     </div>
   );
 }
@@ -340,10 +341,10 @@ function CrmVacio() {
       <span aria-hidden className="flex size-11 items-center justify-center rounded-full bg-marca text-marca-texto">
         <MessageCircle className="size-5" strokeWidth={2} />
       </span>
-      <h2 className="text-[18px] leading-6 font-medium">Tu asistente está listo</h2>
+      <h2 className="text-[18px] leading-6 font-medium">O teu assistente está pronto</h2>
       {numero && (
         <p className="max-w-full text-[14px] leading-5 break-words text-secundario">
-          Escríbele por WhatsApp:{" "}
+          Escreve-lhe pelo WhatsApp:{" "}
           <a
             href={numero.enlace}
             target="_blank"
@@ -360,9 +361,9 @@ function CrmVacio() {
         rel="noopener"
         className="mt-2 inline-flex h-10 items-center gap-2 max-lg:min-h-11 rounded-[8px] bg-tinta px-4 text-[14px] font-medium text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
       >
-        {conBoton ? "Abrir mi web" : "Abrir mi formulario"}
+        {conBoton ? "Abrir o meu site" : "Abrir o meu formulário"}
         <ExternalLink aria-hidden className="size-4" strokeWidth={1.75} />
-        <span className="sr-only">(se abre en otra pestaña)</span>
+        <span className="sr-only">(abre noutro separador)</span>
       </a>
     </div>
   );
@@ -378,7 +379,7 @@ function PasosPendientes() {
     <p className="flex items-center gap-2 rounded-[12px] border border-atencion/30 bg-atencion/10 px-4 py-2.5 text-[14px] leading-5 text-atencion-texto">
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-atencion" />
       <span className="min-w-0">
-        {n === 1 ? "Falta 1 paso para recibir WhatsApp" : `Faltan ${n} pasos para recibir WhatsApp`} ·{" "}
+        {n === 1 ? "Falta 1 passo para receber WhatsApp" : `Faltam ${n} passos para receber WhatsApp`} ·{" "}
         <button
           type="button"
           onClick={() => puesta.abrir()}

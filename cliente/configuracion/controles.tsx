@@ -125,7 +125,7 @@ export function useGuardado(): Guardado {
 export function EstadoGuardado({ g, className = "" }: { g: Pick<Guardado, "estado">; className?: string }): JSX.Element {
   return (
     <span aria-live="polite" className={`inline-flex h-5 min-w-[78px] shrink-0 items-center justify-end gap-1 text-[12px] leading-4 whitespace-nowrap ${className}`}>
-      {g.estado === "guardando" && <span className="text-secundario">Guardando…</span>}
+      {g.estado === "guardando" && <span className="text-secundario">A guardar…</span>}
       {g.estado === "guardado" && (
         <span className="inline-flex items-center gap-1 font-medium text-ok-texto">
           <Check aria-hidden className="size-3.5" strokeWidth={2.5} />
@@ -492,7 +492,7 @@ export function Chips(p: { items: { clave: string; texto: string }[]; quitar: (c
           <span className={p.mono ? "font-mono tabular-nums" : "tabular-nums"}>{i.texto}</span>
           <button
             type="button"
-            aria-label={`Quitar «${i.texto}»`}
+            aria-label={`Tirar «${i.texto}»`}
             disabled={p.desactivado}
             onClick={() => p.quitar(i.clave)}
             className={`flex size-6 cursor-pointer items-center justify-center rounded-full text-secundario max-lg:size-11 transition-colors duration-150 hover:bg-black/[0.06] hover:text-tinta disabled:cursor-default ${FOCO}`}
@@ -585,7 +585,7 @@ export function Dialogo(p: {
           <h2 id={idTitulo} className="text-[18px] leading-6 font-medium tracking-[-0.01em]">
             {p.titulo}
           </h2>
-          <button type="button" data-cerrar onClick={p.cerrar} aria-label="Cerrar" className={`-mt-1 -mr-2 flex size-8 cursor-pointer max-lg:-mt-2.5 max-lg:-mr-3 max-lg:size-11 items-center justify-center rounded-full text-secundario hover:bg-lienzo hover:text-tinta ${FOCO}`}>
+          <button type="button" data-cerrar onClick={p.cerrar} aria-label="Fechar" className={`-mt-1 -mr-2 flex size-8 cursor-pointer max-lg:-mt-2.5 max-lg:-mr-3 max-lg:size-11 items-center justify-center rounded-full text-secundario hover:bg-lienzo hover:text-tinta ${FOCO}`}>
             <X aria-hidden className="size-[18px]" strokeWidth={1.75} />
           </button>
         </div>

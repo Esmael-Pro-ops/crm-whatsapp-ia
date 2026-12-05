@@ -35,15 +35,15 @@ export interface EstadoLinea {
 const PRIORIDAD: FilaConexion["id"][] = ["acceso", "datos", "whatsapp", "mensajes", "claude"];
 
 const TEXTO_ERROR: Record<FilaConexion["id"], string> = {
-  acceso: "El panel se puede abrir desde internet · Ver",
-  datos: "No llego a tus datos · Arreglar",
-  whatsapp: "WhatsApp no está conectado · Arreglar",
-  mensajes: "WhatsApp no recibe mensajes · Arreglar",
-  claude: "Tu asistente no puede contestar · Arreglar",
+  acceso: "O painel pode abrir-se a partir da internet · Ver",
+  datos: "Não chego aos teus dados · Corrigir",
+  whatsapp: "O WhatsApp não está ligado · Corrigir",
+  mensajes: "O WhatsApp não recebe mensagens · Corrigir",
+  claude: "O teu assistente não consegue responder · Corrigir",
 };
 
 /** La línea ámbar del modo prueba: siempre a la vista mientras WhatsApp va por QR. */
-export const LINEA_MODO_PRUEBA: EstadoLinea = { texto: "Modo prueba (no oficial) · Pasar a oficial", tono: "atencion", accion: { tipo: "oficial" } };
+export const LINEA_MODO_PRUEBA: EstadoLinea = { texto: "Modo de teste (não oficial) · Passar a oficial", tono: "atencion", accion: { tipo: "oficial" } };
 
 /** La primera situación que aplica, de arriba abajo. W22 la usa también en el menú del móvil. */
 export function calcularLinea(p: { puesta: { pendientes: PasoPuesta[]; aplazada: boolean }; conexiones: EstadoConexiones | null; bd: Bd; modoPrueba?: boolean }): EstadoLinea {
@@ -51,7 +51,7 @@ export function calcularLinea(p: { puesta: { pendientes: PasoPuesta[]; aplazada:
   if (aplazada && pendientes.length > 0) {
     const n = pendientes.length;
     return {
-      texto: n === 1 ? "Falta 1 paso para recibir WhatsApp · Seguir" : `Faltan ${n} pasos para recibir WhatsApp · Seguir`,
+      texto: n === 1 ? "Falta 1 passo para receber WhatsApp · Seguir" : `Faltam ${n} passos para receber WhatsApp · Seguir`,
       tono: "atencion",
       accion: { tipo: "puesta" },
     };
@@ -75,13 +75,13 @@ export function calcularLinea(p: { puesta: { pendientes: PasoPuesta[]; aplazada:
   if (sistema?.asistente.activo === false) {
     const n = esperanRespuesta(Object.values(p.bd.leads), sistema.asistente.pausadoEn);
     return {
-      texto: n === 0 ? "Tu asistente está apagado" : `Tu asistente está apagado · ${n} ${n === 1 ? "espera" : "esperan"}`,
+      texto: n === 0 ? "O teu assistente está desligado" : `O teu assistente está desligado · ${n} ${n === 1 ? "à espera" : "à espera"}`,
       tono: "atencion",
       accion: { tipo: "ir", bloque: "asistente" },
     };
   }
 
-  return { texto: "Todo funciona", tono: "ok", accion: { tipo: "ir", bloque: "whatsapp" } };
+  return { texto: "Tudo funciona", tono: "ok", accion: { tipo: "ir", bloque: "whatsapp" } };
 }
 
 /**
@@ -98,7 +98,7 @@ export function useTonoLinea(bd: Bd): { tono: TonoLinea | null; texto: string | 
 }
 
 const PUNTO: Record<TonoLinea, string> = { ok: "bg-ok", atencion: "bg-atencion", error: "bg-error" };
-const VERBOS = new Set(["Seguir", "Arreglar", "Ver", "Pasar a oficial"]);
+const VERBOS = new Set(["Seguir", "Corrigir", "Ver", "Passar a oficial"]);
 
 export function LineaEstado(p: { bd: Bd }): JSX.Element | null {
   const estado = useEstado();

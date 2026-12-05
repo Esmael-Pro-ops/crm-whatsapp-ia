@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: c.negocio.nombre,
     manifest: "/panel.webmanifest",
     appleWebApp: { capable: true, title: c.negocio.nombre, statusBarStyle: "default" },
-    description: "Contesta a tus clientes por WhatsApp en segundos, les da cita y te avisa cuando te toca a ti.",
+    description: "Responde aos teus clientes no WhatsApp em segundos, marca-lhes a entrega e avisa-te quando é a tua vez.",
   };
 }
 

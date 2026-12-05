@@ -8,6 +8,7 @@ import { textoFuente, vinoDeLaWeb } from "@/lib/fuente";
 import { visitaSinCerrar } from "@/lib/hilo";
 import { LARGO_FICHA, MAXIMO_DATOS, revisarCambiosFicha } from "@/lib/negocio";
 import type { CambiosFicha, Lead, Tarea } from "@/lib/tipos";
+import { traducirServidor } from "@/lib/pt";
 import { etiquetaCampo, etiquetarActividad, resumenDatos, valorCampo } from "@/lib/vocabulario";
 import { abrirCierre } from "./cierre";
 import { confirmar } from "./confirmaciones";
@@ -97,18 +98,18 @@ function Propiedad({ etiqueta, children, destello = false }: { etiqueta: string;
 
 function Resumen({ lead, ahora }: { lead: Lead; ahora: number }) {
   const { cfg, frases, formato, zona } = useNegocio();
-  const quiere = resumenDatos(lead, cfg.campos);
+  const quiere = traducirServidor(resumenDatos(lead, cfg.campos));
 
   let siguiente: { texto: string; clase: string } | null = null;
   if (lead.estado === "spam") {
-    siguiente = { texto: `No se le contesta${lead.motivoSpam ? ` · ${lead.motivoSpam}` : ""}`, clase: "text-secundario" };
+    siguiente = { texto: `Não se lhe responde${lead.motivoSpam ? ` · ${lead.motivoSpam}` : ""}`, clase: "text-secundario" };
   } else if (lead.cierre) {
     siguiente = null;
   } else if (lead.estado === "persona") {
     // Con «Te toca», el motivo va primero aunque haya pedido que no le escribamos (p. ej., que borres sus datos).
-    siguiente = { texto: lead.motivoPersona || "Te ha pedido hablar contigo", clase: "text-atencion-texto" };
+    siguiente = { texto: lead.motivoPersona || "Pediu para falar contigo", clase: "text-atencion-texto" };
   } else if (lead.silenciadoEn) {
-    siguiente = { texto: "Ha pedido que no le escribamos", clase: "text-secundario" };
+    siguiente = { texto: "Pediu para não lhe escrevermos", clase: "text-secundario" };
   } else if (lead.visita) {
     const momento = momentoDeHueco(lead.visita.id, zona);
     siguiente =
@@ -116,9 +117,9 @@ function Resumen({ lead, ahora }: { lead: Lead; ahora: number }) {
         ? { texto: `${frases.cita} · ${formato.corta(momento)}`, clase: "text-ok-texto" }
         : { texto: `${frases.citaPasada} · ${formato.corta(momento)}`, clase: "text-secundario" };
   } else if (lead.estado === "conversacion") {
-    siguiente = { texto: "Hablando con tu asistente", clase: "" };
+    siguiente = { texto: "A falar com o teu assistente", clase: "" };
   } else {
-    siguiente = { texto: "Esperando su respuesta", clase: "" };
+    siguiente = { texto: "À espera da resposta dele", clase: "" };
   }
 
   const fila = (etiqueta: string, valor: ReactNode, clase = "") => (
@@ -130,11 +131,11 @@ function Resumen({ lead, ahora }: { lead: Lead; ahora: number }) {
 
   return (
     <dl className="flex flex-col py-1">
-      {fila("Quiere", quiere)}
-      {siguiente && fila("Siguiente", siguiente.texto, siguiente.clase)}
+      {fila("Quer", quiere)}
+      {siguiente && fila("Seguinte", siguiente.texto, siguiente.clase)}
       {lead.presupuesto !== undefined &&
         fila(
-          "Importe",
+          "Valor",
           <span className="tabular-nums">
             <span className="font-medium">{sinCorte(formato.importe(lead.presupuesto))}</span>
             {(lead.cobrado ?? 0) > 0 && <span className="text-secundario"> · cobrado {sinCorte(formato.importe(lead.cobrado ?? 0))}</span>}
@@ -157,7 +158,7 @@ function Cierre({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresc
       const fallo = await cerrarVisita(lead.id, { accion: "reabrir" });
       setOcupado(false);
       if (fallo) return setError(fallo);
-      confirmar("Reabierto");
+      confirmar("Reaberto");
       void refrescar();
     };
     const cuando = lead.cierreEn ? formato.corta(lead.cierreEn) : "";
@@ -167,7 +168,7 @@ function Cierre({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresc
         <p className={`text-[13px] leading-[18px] font-medium ${lead.cierre === "si" ? "text-ok-texto" : "text-secundario"}`}>
           {(lead.cierre === "si"
             ? [frases.haDichoQueSi, formato.importe(lead.presupuesto ?? 0)]
-            : [frases.noSigue, lead.motivoCierre ?? "Otro"]
+            : [frases.noSigue, lead.motivoCierre ?? "Outro"]
           )
             .concat(cuando ? [cuando] : [])
             .map((parte, i) => (
@@ -267,7 +268,7 @@ function cambiosDe(lead: Lead, b: Borrador, conZona: boolean): Record<string, un
     }
     const campo = d.campo.trim();
     if (!campo && !valor) continue;
-    if (!campo) return "Ponle nombre al dato nuevo";
+    if (!campo) return "Dá um nome ao dado novo";
     if (valor) datos.set(campo, valor);
   }
   if (datos.size) cambios.datos = Object.fromEntries(datos);
@@ -341,7 +342,7 @@ function Editar({ lead, salir, refrescar }: { lead: Lead; salir: () => void; ref
 
   return (
     <form onSubmit={guardar} onKeyDown={alPulsar} aria-busy={guardando} className="flex flex-col gap-3 pt-1 pb-4">
-      <Campo id={`${id}-nombre`} etiqueta="Nombre">
+      <Campo id={`${id}-nombre`} etiqueta="Nome">
         <input
           id={`${id}-nombre`}
           value={borrador.nombre}
@@ -421,10 +422,10 @@ function Editar({ lead, salir, refrescar }: { lead: Lead; salir: () => void; ref
       {borrador.datos.map((d, indice) =>
         d.nuevo ? (
           <fieldset key={d.clave} className="flex flex-col gap-1.5">
-            <legend className="mb-1.5 text-[12px] leading-4 text-secundario">Dato nuevo</legend>
+            <legend className="mb-1.5 text-[12px] leading-4 text-secundario">Dado novo</legend>
             <div className="flex gap-1.5">
               <input
-                aria-label="Nombre del dato"
+                aria-label="Nome do dado"
                 placeholder={frases.datoPlaceholder}
                 value={d.campo}
                 onChange={(e) => cambiarDato(d.clave, { campo: e.target.value })}
@@ -433,11 +434,11 @@ function Editar({ lead, salir, refrescar }: { lead: Lead; salir: () => void; ref
                 autoFocus={indice === borrador.datos.length - 1}
                 className={ENTRADA}
               />
-              <Quitar etiqueta="Quitar el dato nuevo" onClick={() => quitarDato(d.clave)} />
+              <Quitar etiqueta="Tirar o dado novo" onClick={() => quitarDato(d.clave)} />
             </div>
             <div className="flex gap-1.5">
               <input
-                aria-label={d.campo.trim() ? `Valor de ${d.campo.trim()}` : "Valor del dato nuevo"}
+                aria-label={d.campo.trim() ? `Valor de ${d.campo.trim()}` : "Valor do dado novo"}
                 placeholder="Valor"
                 value={d.valor}
                 onChange={(e) => cambiarDato(d.clave, { valor: e.target.value })}
@@ -460,7 +461,7 @@ function Editar({ lead, salir, refrescar }: { lead: Lead; salir: () => void; ref
                 autoComplete="off"
                 className={ENTRADA}
               />
-              <Quitar etiqueta={`Quitar ${etiquetaCampo(d.campo, cfg.campos)}`} onClick={() => quitarDato(d.clave)} />
+              <Quitar etiqueta={`Tirar ${etiquetaCampo(d.campo, cfg.campos)}`} onClick={() => quitarDato(d.clave)} />
             </div>
           </Campo>
         ),
@@ -473,7 +474,7 @@ function Editar({ lead, salir, refrescar }: { lead: Lead; salir: () => void; ref
           className="-ml-2 flex h-8 cursor-pointer items-center gap-1.5 self-start rounded-[8px] px-2 text-[13px] text-secundario transition-colors duration-150 ease-out hover:bg-lienzo hover:text-tinta"
         >
           <Plus className="size-4" strokeWidth={1.75} />
-          Añadir dato
+          Adicionar dado
         </button>
       )}
 
@@ -489,7 +490,7 @@ function Editar({ lead, salir, refrescar }: { lead: Lead; salir: () => void; ref
         </button>
         <button type="submit" disabled={guardando} className={`${BOTON_PRINCIPAL} disabled:cursor-wait`}>
           {guardando && <LoaderCircle className="size-4 animate-spin" strokeWidth={1.75} />}
-          Guardar cambios
+          Guardar alterações
         </button>
       </div>
     </form>
@@ -515,7 +516,7 @@ function Datos({ lead }: { lead: Lead }) {
 
   return (
     <dl className="flex flex-col border-t border-linea py-3">
-      {fuente && <Propiedad etiqueta="Te encontró">{fuente}</Propiedad>}
+      {fuente && <Propiedad etiqueta="Como te encontrou">{fuente}</Propiedad>}
       {Object.entries(lead.datos).map(([clave, valor]) => (
         <Propiedad key={clave} etiqueta={etiquetaCampo(clave, cfg.campos)} destello={cambiados.has(`dato:${clave}`)}>
           {valorCampo(clave, valor, cfg.campos)}
@@ -551,9 +552,9 @@ function PrimerWhatsApp({ lead }: { lead: Lead }) {
   const segundos = (ms: number) => (ms / 1000).toLocaleString("es-ES", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   let texto: string | null = null;
   if ((lead.origen === "formulario" || lead.origen === "manual") && lead.msPrimerWhatsApp !== undefined) {
-    texto = `Primer WhatsApp: ${segundos(lead.msPrimerWhatsApp)} s`;
+    texto = `Primeiro WhatsApp: ${segundos(lead.msPrimerWhatsApp)} s`;
   } else if (lead.origen === "whatsapp" && lead.msPrimeraRespuesta !== undefined) {
-    texto = `Contestado en ${segundos(lead.msPrimeraRespuesta)} s`;
+    texto = `Respondido em ${segundos(lead.msPrimeraRespuesta)} s`;
   }
   if (!texto) return null;
   return (
@@ -613,15 +614,15 @@ function Notas({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
     await refrescar();
   };
 
-  const textoFecha = (f: string) => (f === hoy ? "Hoy" : f === manana ? "Mañana" : textoDia(f).split(" ").slice(1).join(" "));
+  const textoFecha = (f: string) => (f === hoy ? "Hoje" : f === manana ? "Amanhã" : textoDia(f).split(" ").slice(1).join(" "));
 
   const filaTarea = (t: Tarea) => (
     <li key={t.id} className="flex items-start gap-2.5 py-1.5">
       <input
         type="checkbox"
         checked={t.hecha}
-        onChange={() => void operar(cambiarTarea(lead.id, t.id, !t.hecha), t.hecha ? "Pendiente reabierto" : "Pendiente hecho")}
-        aria-label={`Hecho: ${t.texto}`}
+        onChange={() => void operar(cambiarTarea(lead.id, t.id, !t.hecha), t.hecha ? "Pendente reaberto" : "Pendente feito")}
+        aria-label={`Feito: ${t.texto}`}
         className="mt-px size-4 shrink-0 cursor-pointer accent-[#141414]"
       />
       <span className={`min-w-0 flex-1 text-[13px] leading-[18px] break-words ${t.hecha ? "text-secundario line-through" : ""}`}>{t.texto}</span>
@@ -632,9 +633,9 @@ function Notas({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
       )}
       <button
         type="button"
-        onClick={() => void operar(borrarTarea(lead.id, t.id), "Pendiente borrado")}
-        aria-label={`Borrar «${t.texto}»`}
-        title="Borrar"
+        onClick={() => void operar(borrarTarea(lead.id, t.id), "Pendente apagado")}
+        aria-label={`Apagar «${t.texto}»`}
+        title="Apagar"
         className={`${BOTON_ICONO} -my-1.5 size-7`}
       >
         <Trash2 className="size-3.5" strokeWidth={1.75} />
@@ -643,9 +644,9 @@ function Notas({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
   );
 
   const chips: { id: Exclude<Cuando, null>; texto: string }[] = [
-    { id: "hoy", texto: "Hoy" },
-    { id: "manana", texto: "Mañana" },
-    { id: "otra", texto: "Otra fecha" },
+    { id: "hoy", texto: "Hoje" },
+    { id: "manana", texto: "Amanhã" },
+    { id: "otra", texto: "Outra data" },
   ];
 
   return (
@@ -681,12 +682,12 @@ function Notas({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
           maxLength={500}
           rows={2}
           placeholder={frases.notaPlaceholder}
-          aria-label="Nueva nota"
+          aria-label="Nota nova"
           className={AREA}
         />
         <div role="group" aria-labelledby={`${id}-cuando`} className="flex flex-col gap-1.5">
           <span id={`${id}-cuando`} className="text-[12px] leading-4 text-secundario">
-            ¿Para cuándo?
+            Para quando?
           </span>
           <div className="flex gap-1.5">
             {chips.map((c) => (
@@ -710,7 +711,7 @@ function Notas({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
             value={fecha}
             min={hoy}
             onChange={(e) => setFecha(e.target.value)}
-            aria-label="Fecha"
+            aria-label="Data"
             className={ENTRADA}
           />
         )}
@@ -738,13 +739,13 @@ function Historial({ lead }: { lead: Lead }) {
   const eventos = [...(lead.actividad ?? [])].sort((a, b) => b.ts - a.ts);
   const llegada =
     lead.origen === "formulario"
-      ? "Llegó por tu web"
+      ? "Chegou pelo teu site"
       : vinoDeLaWeb(lead)
-        ? "Te escribió desde tu web"
+        ? "Escreveu-te a partir do teu site"
         : lead.origen === "whatsapp"
-          ? "Te escribió por WhatsApp"
+          ? "Escreveu-te pelo WhatsApp"
           : lead.origen === "prueba"
-            ? "Ejemplo"
+            ? "Exemplo"
             : null;
   const total = eventos.length + (llegada ? 1 : 0);
 
@@ -758,13 +759,13 @@ function Historial({ lead }: { lead: Lead }) {
   return (
     <details className="group border-t border-linea py-4">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[6px] text-[13px] leading-[18px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta [&::-webkit-details-marker]:hidden">
-        Historial ({total})
+        Histórico ({total})
         <span aria-hidden className="text-secundario transition-transform duration-150 group-open:rotate-90">
           ›
         </span>
       </summary>
       <ol className="mt-2 flex flex-col">
-        {eventos.map((e) => fila(e.id, e.ts, etiquetarActividad(e.texto, frases)))}
+        {eventos.map((e) => fila(e.id, e.ts, traducirServidor(etiquetarActividad(e.texto, frases))))}
         {llegada && fila("llegada", lead.creadoEn, llegada, true)}
       </ol>
     </details>
@@ -827,10 +828,10 @@ function BorrarDatos({ lead, cancelar, borrado }: { lead: Lead; cancelar: () => 
         className="relative max-h-[calc(100dvh-2rem)] w-[min(400px,calc(100vw-2rem))] overflow-y-auto overscroll-contain rounded-[14px] bg-white p-6 shadow-[0_16px_48px_rgba(0,0,0,0.18)] max-sm:p-5"
       >
         <h2 id={`${id}-titulo`} className="text-[17px] leading-6 font-medium">
-          Borrar sus datos
+          Apagar os dados dele
         </h2>
         <p id={`${id}-texto`} className="mt-2 text-[14px] leading-5 text-secundario">
-          Se borrarán {lead.nombre}, su teléfono, la conversación, las notas, el historial y su cita. No se puede deshacer.
+          Vão ser apagados {lead.nombre}, o telefone, a conversa, as notas, o histórico e a marcação. Não se pode desfazer.
         </p>
         {error && (
           <p role="alert" className="mt-3 text-[12px] leading-4 text-error-texto">
@@ -848,7 +849,7 @@ function BorrarDatos({ lead, cancelar, borrado }: { lead: Lead; cancelar: () => 
             className="inline-flex h-10 min-w-[104px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-error px-4 max-sm:h-11 text-[14px] font-medium text-white transition-[filter] duration-150 ease-out hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-error-texto disabled:cursor-wait"
           >
             {borrando && <LoaderCircle aria-hidden className="size-4 animate-spin" strokeWidth={1.75} />}
-            {seguro ? "Sí, borrar" : "Borrar"}
+            {seguro ? "Sim, apagar" : "Apagar"}
           </button>
         </div>
       </div>
@@ -903,8 +904,8 @@ function MasAcciones({ lead, cerrar }: { lead: Lead; cerrar: () => void }) {
       <button
         ref={boton}
         type="button"
-        aria-label="Más acciones"
-        title="Más acciones"
+        aria-label="Mais ações"
+        title="Mais ações"
         aria-haspopup="menu"
         aria-expanded={abierto}
         aria-controls={abierto ? `${id}-menu` : undefined}
@@ -918,13 +919,13 @@ function MasAcciones({ lead, cerrar }: { lead: Lead; cerrar: () => void }) {
           ref={menu}
           id={`${id}-menu`}
           role="menu"
-          aria-label="Más acciones"
+          aria-label="Mais ações"
           onKeyDown={alPulsar}
           className="absolute top-[calc(100%+4px)] right-0 z-10 w-[208px] rounded-[12px] border border-linea bg-white p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.14)]"
         >
           <a role="menuitem" tabIndex={-1} href={urlDatosCliente(lead.id)} download onClick={() => cerrarMenu()} className={ITEM}>
             <Download aria-hidden className="size-4 text-secundario" strokeWidth={1.75} />
-            Descargar sus datos
+            Descarregar os dados dele
           </a>
           <button
             role="menuitem"
@@ -937,7 +938,7 @@ function MasAcciones({ lead, cerrar }: { lead: Lead; cerrar: () => void }) {
             className={`${ITEM} text-error-texto`}
           >
             <Trash2 aria-hidden className="size-4" strokeWidth={1.75} />
-            Borrar sus datos
+            Apagar os dados dele
           </button>
         </div>
       )}
@@ -951,7 +952,7 @@ function MasAcciones({ lead, cerrar }: { lead: Lead; cerrar: () => void }) {
           borrado={() => {
             setBorrando(false);
             cerrar();
-            confirmar("Datos borrados");
+            confirmar("Dados apagados");
           }}
         />
       )}

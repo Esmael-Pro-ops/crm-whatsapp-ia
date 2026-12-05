@@ -48,7 +48,7 @@ export function BloqueAsistente(
       <Trato {...p} />
       <Avisos {...p} />
       <div className="py-4">
-        <span className="text-[14px] leading-5 font-medium">Probar tu asistente</span>
+        <span className="text-[14px] leading-5 font-medium">Testar o teu assistente</span>
         <div className="mt-2.5">
           <ChatDePrueba />
         </div>
@@ -71,7 +71,7 @@ function Contesta({ bd, datos, refrescar }: PropsBloque & { bd: Bd }): JSX.Eleme
   }, [real]);
 
   return (
-    <Fila etiqueta="Contesta a los clientes" idEtiqueta={idEtiqueta} ayuda="Si lo apagas, los mensajes se guardan y les contestas tú" idAyuda={idAyuda} g={g} en="linea">
+    <Fila etiqueta="Responde aos clientes" idEtiqueta={idEtiqueta} ayuda="Se o desligares, as mensagens ficam guardadas e respondes tu" idAyuda={idAyuda} g={g} en="linea">
       <Interruptor
         marcado={activo}
         idEtiqueta={idEtiqueta}
@@ -160,7 +160,7 @@ function Informacion({ datos, recargar, informacionNueva }: PropsBloque & { info
     <div className="py-4">
       <div className="flex items-center justify-between gap-4">
         <label htmlFor={id} className="text-[14px] leading-5 font-medium">
-          Lo que tiene que saber de tu negocio
+          O que tem de saber do teu negócio
         </label>
         <EstadoGuardado g={g} />
       </div>
@@ -169,7 +169,7 @@ function Informacion({ datos, recargar, informacionNueva }: PropsBloque & { info
         value={texto}
         rows={5}
         maxLength={LIMITES.informacion}
-        placeholder="Precios orientativos, horario, dirección, qué haces y qué no…"
+        placeholder="Preços, horário, morada, o que fazes e o que não fazes…"
         aria-describedby={[idContador, g.error ? g.idError : ""].filter(Boolean).join(" ")}
         aria-invalid={g.error ? true : undefined}
         onChange={(e) => setTexto(e.target.value)}
@@ -182,7 +182,7 @@ function Informacion({ datos, recargar, informacionNueva }: PropsBloque & { info
         <div className="flex items-center gap-2 max-lg:flex-wrap">
           {conflicto && (
             <button type="button" onClick={() => void recargarYSoltar()} className={BOTON}>
-              Recargar
+              Recarregar
             </button>
           )}
           <button type="button" onClick={() => void guardar()} disabled={!cambiado || g.estado === "guardando"} className={BOTON_PRINCIPAL}>
@@ -208,11 +208,11 @@ function Trato({ datos, recargar }: PropsBloque): JSX.Element {
   }, [guardado]);
 
   return (
-    <Fila etiqueta="Trata a los clientes de:" idEtiqueta={idEtiqueta} g={g} en="linea">
+    <Fila etiqueta="Trata os clientes por:" idEtiqueta={idEtiqueta} g={g} en="linea">
       <Segmentado
         opciones={[
-          { valor: "tu", texto: "tú" },
-          { valor: "usted", texto: "usted" },
+          { valor: "tu", texto: "tu" },
+          { valor: "usted", texto: "você" },
         ]}
         valor={trato}
         idEtiqueta={idEtiqueta}
@@ -241,10 +241,10 @@ function AvisoEnModoPrueba(p: { guardado: string | null }): JSX.Element | null {
   }, [p.guardado, releer]);
   if (!estado) return null;
   if (estado.avisoPermitido === false) {
-    return <LineaAtencion className="mt-3">Modo prueba: este móvil no está en la lista de números permitidos, así que no le llegan los avisos. Añádelo en Ajustes → Conexiones.</LineaAtencion>;
+    return <LineaAtencion className="mt-3">Modo de teste: este telemóvel não está na lista de números permitidos, por isso os avisos não lhe chegam. Adiciona-o em Definições → Ligações.</LineaAtencion>;
   }
   if (estado.avisoPermitido === true) {
-    return <LineaAtencion className="mt-3">Modo prueba: el aviso te llega como un mensaje normal desde el móvil de pruebas</LineaAtencion>;
+    return <LineaAtencion className="mt-3">Modo de teste: o aviso chega-te como uma mensagem normal do telemóvel de teste</LineaAtencion>;
   }
   return null;
 }
@@ -269,25 +269,25 @@ function Avisos({ datos, recargar, plantillas, releerPlantillas }: PropsBloque &
     gPrueba.limpiar();
     const error = await enviarAvisoPrueba();
     setProbando(false);
-    if (error === null) confirmar("Aviso enviado: míralo en tu móvil");
+    if (error === null) confirmar("Aviso enviado: vê no teu telemóvel");
     else gPrueba.fallar(error);
     void releerPlantillas();
   };
 
   return (
     <Fila
-      etiqueta="Cuando te toque, avísame por WhatsApp a:"
+      etiqueta="Quando for a tua vez, avisa-me pelo WhatsApp para:"
       para={id}
       g={g}
       extra={
         <>
           <div className="mt-3 flex items-center gap-3 max-lg:flex-wrap">
             <button type="button" onClick={() => void probar()} disabled={probando} aria-describedby={gPrueba.error ? gPrueba.idError : undefined} className={BOTON}>
-              {probando ? "Enviando…" : "Enviarme un aviso de prueba"}
+              {probando ? "A enviar…" : "Enviar-me um aviso de teste"}
             </button>
           </div>
           <ErrorCampo id={gPrueba.idError} error={gPrueba.error} />
-          {sinAprobar && <LineaAtencion className="mt-3">Para que te lleguen los avisos, escribe «hola» al número del negocio una vez al día</LineaAtencion>}
+          {sinAprobar && <LineaAtencion className="mt-3">Para os avisos te chegarem, escreve «olá» ao número do negócio uma vez por dia</LineaAtencion>}
           {prueba && <AvisoEnModoPrueba guardado={guardado ?? null} />}
         </>
       }
@@ -316,7 +316,7 @@ function Avisos({ datos, recargar, plantillas, releerPlantillas }: PropsBloque &
       />
       {sinGuardar && (
         <Ayuda id={idAyuda} className="mt-2">
-          Si lo dejas vacío, se usa el móvil que se puso al instalar, si hay uno.
+          Se o deixares vazio, usa-se o telemóvel indicado na instalação, se houver.
         </Ayuda>
       )}
     </Fila>

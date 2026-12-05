@@ -6,7 +6,8 @@ import { colorTexto, publica, type ConfiguracionPublica } from "@/lib/configurac
 import { configuracionPorDefecto } from "@/lib/presets";
 import { formatoImporte, formatoTelefono, MONEDAS, simboloMoneda, type Moneda } from "@/lib/regional";
 import type { EstadoLead } from "@/lib/tipos";
-import { frases as frasesDe, nombresEtapa, type Frases, type Tono } from "@/lib/vocabulario";
+import { fechaPt, frasesPt, nombresEtapaPt, vocabularioPt } from "@/lib/pt";
+import type { Frases, Tono } from "@/lib/vocabulario";
 import { avisarCambioDeConfiguracion } from "./datos";
 
 // Las palabras, la moneda, la zona y los formatos del negocio activo, para todo el panel.
@@ -32,12 +33,14 @@ export interface ValorNegocio {
   };
 }
 
-function valorDe(cfg: ConfiguracionPublica): ValorNegocio {
+function valorDe(cfgOriginal: ConfiguracionPublica): ValorNegocio {
+  // Las palabras del negocio en portugués («entrega», «cliente») para todo lo que pinta el panel.
+  const cfg: ConfiguracionPublica = { ...cfgOriginal, vocabulario: vocabularioPt(cfgOriginal.vocabulario) };
   const moneda = cfg.regional.moneda;
   const zona = cfg.calendario.zona;
   const prefijo = cfg.regional.prefijo;
   const numero = new Intl.NumberFormat(MONEDAS[moneda].locale, { useGrouping: "always" });
-  const fechaHora = new Intl.DateTimeFormat("es-ES", {
+  const fechaHora = new Intl.DateTimeFormat("pt-PT", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -46,11 +49,12 @@ function valorDe(cfg: ConfiguracionPublica): ValorNegocio {
     hourCycle: "h23",
     timeZone: zona,
   });
-  const hora = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zona });
+  const hora = new Intl.DateTimeFormat("pt-PT", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: zona });
   return {
     cfg,
-    frases: frasesDe(cfg.vocabulario, { simbolo: simboloMoneda(moneda), nombre: MONEDAS[moneda].nombre }),
-    etapas: nombresEtapa(cfg.vocabulario),
+    // El panel va en portugués (lib/pt.ts); el servidor sigue con sus frases en español.
+    frases: frasesPt(cfg.vocabulario, { simbolo: simboloMoneda(moneda), nombre: MONEDAS[moneda].nombre }),
+    etapas: nombresEtapaPt(cfg.vocabulario),
     zona,
     moneda,
     prefijo,
@@ -59,8 +63,8 @@ function valorDe(cfg: ConfiguracionPublica): ValorNegocio {
       numero: (n) => numero.format(n),
       fechaHora: (ts) => fechaHora.format(ts),
       hora: (ts) => hora.format(ts),
-      dia: (ts) => textoDia(fechaEn(new Date(ts), zona).fecha),
-      corta: (ts) => fechaCorta(ts, new Date(), zona),
+      dia: (ts) => fechaPt(textoDia(fechaEn(new Date(ts), zona).fecha)),
+      corta: (ts) => fechaPt(fechaCorta(ts, new Date(), zona)),
       telefono: (t) => formatoTelefono(t, prefijo),
     },
   };

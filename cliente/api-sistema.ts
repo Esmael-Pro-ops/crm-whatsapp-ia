@@ -16,7 +16,7 @@ import { pedirRefrescoConexiones } from "@/lib/refresco-conexiones";
 // Envoltorios finos de las rutas del sistema: devuelven lo que dice el servidor o su error en español.
 // El valor de una clave nunca se escribe en la consola ni se guarda en el módulo.
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
 
 type Datos = Record<string, unknown>;
 type Respuesta = { ok: true; datos: Datos | null } | { ok: false; error: string; datos: Datos | null };
@@ -41,7 +41,7 @@ async function pedir(url: string, cuerpo?: unknown): Promise<Respuesta> {
   const datos = typeof leidos === "object" && leidos !== null ? (leidos as Datos) : null;
   if (respuesta.status === 401 && datos?.codigo === "sesion") irAEntrar();
   if (!respuesta.ok) {
-    return { ok: false, error: typeof datos?.error === "string" ? datos.error : `El servidor respondió ${respuesta.status}`, datos };
+    return { ok: false, error: typeof datos?.error === "string" ? datos.error : `O servidor respondeu ${respuesta.status}`, datos };
   }
   return { ok: true, datos };
 }
@@ -53,7 +53,7 @@ function texto(v: unknown): string | undefined {
 /** null = ha ido bien; si no, el error del servidor (también un 200 con { ok: false, error }). */
 function errorDe(r: Respuesta): string | null {
   if (!r.ok) return r.error;
-  return r.datos?.ok === false ? (texto(r.datos.error) ?? "El servidor no ha podido hacerlo.") : null;
+  return r.datos?.ok === false ? (texto(r.datos.error) ?? "O servidor não conseguiu fazer isso.") : null;
 }
 
 export async function cambiarAsistente(activo: boolean): Promise<{ ok: true; activo: boolean; pausadoEn: number | null } | { ok: false; error: string }> {
@@ -106,7 +106,7 @@ export async function guardarClave(
   if (r.ok && (d?.ok !== false || d?.guardada === true)) pedirRefrescoConexiones("clave");
   // Un 400 (ErrorApi) o un 200 { ok: false, guardada: true, codigo: "claude.saldo" }: se devuelven igual.
   if (!r.ok || d?.ok === false) {
-    const fallo: { ok: false; error: string; codigo?: CodigoError; guardada?: boolean } = { ok: false, error: r.ok ? (texto(d?.error) ?? "No se ha podido guardar la clave.") : r.error };
+    const fallo: { ok: false; error: string; codigo?: CodigoError; guardada?: boolean } = { ok: false, error: r.ok ? (texto(d?.error) ?? "Não foi possível guardar a chave.") : r.error };
     if (typeof d?.codigo === "string") fallo.codigo = d.codigo as CodigoError;
     if (typeof d?.guardada === "boolean") fallo.guardada = d.guardada;
     return fallo;
@@ -140,7 +140,7 @@ export async function enviarWhatsAppPrueba(telefono: string, nombre?: string): P
   const r = await pedir("/api/whatsapp/prueba", { telefono, nombre });
   const d = r.datos;
   if (!r.ok) return { ok: false, error: r.error };
-  if (d?.ok === false) return { ok: false, error: texto(d.error) ?? "No se ha podido enviar el WhatsApp de prueba." };
+  if (d?.ok === false) return { ok: false, error: texto(d.error) ?? "Não foi possível enviar o WhatsApp de teste." };
   const bien: { ok: true; plantilla: string; nota?: string } = { ok: true, plantilla: texto(d?.plantilla) ?? "" };
   const nota = texto(d?.nota);
   if (nota !== undefined) bien.nota = nota;

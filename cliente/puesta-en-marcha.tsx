@@ -154,7 +154,7 @@ function cerrar(): void {
 
 // ─── Peticiones que no tienen envoltorio en W0/W6 ────────────────────────────────────────────────
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
 type Datos = Record<string, unknown>;
 
 async function pedir(url: string, cuerpo?: unknown): Promise<{ ok: true; datos: Datos } | { ok: false; error: string }> {
@@ -173,7 +173,7 @@ async function pedir(url: string, cuerpo?: unknown): Promise<{ ok: true; datos: 
     location.assign("/entrar?volver=" + encodeURIComponent(location.pathname + location.search + location.hash));
   }
   if (!respuesta.ok || datos.ok === false) {
-    return { ok: false, error: typeof datos.error === "string" ? datos.error : `El servidor respondió ${respuesta.status}` };
+    return { ok: false, error: typeof datos.error === "string" ? datos.error : `O servidor respondeu ${respuesta.status}` };
   }
   return { ok: true, datos };
 }
@@ -183,23 +183,23 @@ async function pedir(url: string, cuerpo?: unknown): Promise<{ ok: true; datos: 
 const ID_TITULO = "titulo-puesta";
 
 const PASOS: Record<PasoPuesta, { numero: number; titulo: string }> = {
-  negocio: { numero: 1, titulo: "¿Qué negocio es?" },
-  claude: { numero: 2, titulo: "Conecta tu asistente" },
-  whatsapp: { numero: 3, titulo: "Conecta tu WhatsApp" },
-  primer: { numero: 4, titulo: "Tu primer WhatsApp" },
+  negocio: { numero: 1, titulo: "Que negócio é?" },
+  claude: { numero: 2, titulo: "Liga o teu assistente" },
+  whatsapp: { numero: 3, titulo: "Liga o teu WhatsApp" },
+  primer: { numero: 4, titulo: "O teu primeiro WhatsApp" },
 };
 /** En el modo prueba, el paso 3 es el QR. */
-const TITULO_QR = "Escanea el QR";
+const TITULO_QR = "Lê o QR";
 
 const enPrueba = (estado: EstadoApp | null): boolean => estado?.modoWhatsApp === "prueba";
 
 function Marcas(p: { estado: EstadoApp; hechos: PasoPuesta[]; actual: PasoPuesta }): JSX.Element {
   return (
-    <ol className="flex items-center" aria-label="Pasos">
+    <ol className="flex items-center" aria-label="Passos">
       {ORDEN.map((paso, i) => {
         const ahora = paso === p.actual;
         const listo = !ahora && hecho(p.estado, p.hechos, paso);
-        const palabra = ahora ? "Ahora" : listo ? "Hecho" : "Pendiente";
+        const palabra = ahora ? "Agora" : listo ? "Feito" : "Pendente";
         return (
           <li key={paso} className="flex items-center">
             {i > 0 && <span aria-hidden className={`h-px w-8 ${listo || ahora ? "bg-tinta/25" : "bg-linea"}`} />}
@@ -211,7 +211,7 @@ function Marcas(p: { estado: EstadoApp; hechos: PasoPuesta[]; actual: PasoPuesta
             >
               {listo ? <Check className="size-3.5" strokeWidth={2.5} /> : i + 1}
             </span>
-            <span className="sr-only">{`Paso ${i + 1}: ${palabra}`}</span>
+            <span className="sr-only">{`Passo ${i + 1}: ${palabra}`}</span>
           </li>
         );
       })}
@@ -224,7 +224,7 @@ function Titulo(p: { paso?: PasoPuesta; prueba?: boolean; children?: ReactNode }
   return (
     <h1 id={ID_TITULO} tabIndex={-1} className="outline-none">
       <span className="block text-[14px] leading-5 font-medium text-secundario">
-        {p.paso ? `Paso ${PASOS[p.paso].numero} de 4` : "Puesta en marcha"}
+        {p.paso ? `Passo ${PASOS[p.paso].numero} de 4` : "Primeiros passos"}
         <span className="sr-only"> · </span>
       </span>
       <span className="mt-1 block text-[30px] leading-[38px] font-medium tracking-[-0.02em] text-tinta text-balance">
@@ -248,7 +248,7 @@ function LuegoBoton(p: { aplazar: () => void }): JSX.Element {
   return (
     <div className="mt-10 flex">
       <button type="button" onClick={p.aplazar} className={`${ESTILOS_TOQUE.botonTexto} font-normal text-secundario hover:text-tinta`}>
-        Lo dejo para luego
+        Deixo para depois
       </button>
     </div>
   );
@@ -353,7 +353,7 @@ export function PuestaEnMarcha(): JSX.Element | null {
         <button
           type="button"
           onClick={cerrar}
-          aria-label="Cerrar"
+          aria-label="Fechar"
           className="fixed top-5 right-5 z-10 flex size-10 cursor-pointer max-lg:top-3 max-lg:right-3 max-lg:size-11 items-center justify-center rounded-full text-secundario transition-colors duration-200 ease-out hover:bg-white hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
         >
           <X aria-hidden className="size-5" strokeWidth={1.75} />
@@ -394,24 +394,24 @@ export function PuestaEnMarcha(): JSX.Element | null {
 function Bienvenida(p: { empezar: () => void; probar: (() => void) | null; prueba: boolean; aplazar: () => void }): JSX.Element {
   return (
     <div className="flex flex-col items-start">
-      <Titulo>Vamos a dejar tu CRM listo</Titulo>
+      <Titulo>Vamos deixar o teu CRM pronto</Titulo>
       <p className="mt-4 max-w-[480px] text-[16px] leading-6 text-secundario text-pretty">
         {p.prueba
-          ? "4 pasos, en modo prueba: tu WhatsApp se conecta con un QR, no por la vía oficial."
-          : "4 pasos. Lo que más tarda es Meta: si te atascas, lo dejas y sigues luego."}
+          ? "4 passos, em modo de teste: o teu WhatsApp liga-se com um QR, não pela via oficial."
+          : "4 passos. O que mais demora é a Meta: se ficares preso, deixas e continuas depois."}
       </p>
       <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
         <button type="button" onClick={p.empezar} className={`${ESTILOS_TOQUE.boton} h-11 px-6 text-[15px]`}>
-          Empezar
+          Começar
         </button>
-        {!p.prueba && <span className="text-[13px] leading-[18px] text-secundario">Con WhatsApp oficial, lo recomendado</span>}
+        {!p.prueba && <span className="text-[13px] leading-[18px] text-secundario">Com o WhatsApp oficial, o recomendado</span>}
       </div>
       {p.probar && (
         <div className="mt-8 flex max-w-[480px] flex-col items-start gap-2 border-t border-linea pt-6">
           <button type="button" onClick={p.probar} className={`${ESTILOS_TOQUE.botonSecundario} h-10 px-4 text-[14px]`}>
-            Modo prueba
+            Modo de teste
           </button>
-          <p className={ESTILOS.ayuda}>Sin Meta: conectas un móvil de pruebas escaneando un QR. No es la vía oficial.</p>
+          <p className={ESTILOS.ayuda}>Sem a Meta: ligas um telemóvel de teste lendo um QR. Não é a via oficial.</p>
         </div>
       )}
       <LuegoBoton aplazar={p.aplazar} />
@@ -442,7 +442,7 @@ function AvisoPrueba(p: { seguir: () => void; volver: () => void; aplazar: () =>
 
   return (
     <div className="flex flex-col items-start">
-      <Titulo>Modo prueba</Titulo>
+      <Titulo>Modo de teste</Titulo>
       <div className="mt-6 flex max-w-[560px] items-start gap-3 rounded-[12px] border border-atencion/30 bg-atencion/10 px-4 py-3.5">
         <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full bg-atencion" />
         <p className="text-[15px] leading-6 text-tinta text-pretty">{TEXTO_AVISO_PRUEBA}</p>
@@ -462,7 +462,7 @@ function AvisoPrueba(p: { seguir: () => void; volver: () => void; aplazar: () =>
             onChange={(evento) => setAcepto(evento.target.checked)}
             className="size-4 cursor-pointer accent-[#141414]"
           />
-          Entiendo que es solo para probar
+          Percebo que é só para testar
         </label>
         {error && (
           <p role="alert" className={ESTILOS.error}>
@@ -471,10 +471,10 @@ function AvisoPrueba(p: { seguir: () => void; volver: () => void; aplazar: () =>
         )}
         <div className="flex flex-wrap items-center gap-4">
           <button type="submit" disabled={!acepto || enviando} className={`${ESTILOS_TOQUE.boton} h-11 px-6 text-[15px]`}>
-            {enviando ? "Un momento…" : "Seguir"}
+            {enviando ? "Um momento…" : "Seguir"}
           </button>
           <button type="button" onClick={p.volver} className={`${ESTILOS_TOQUE.botonTexto} font-normal text-secundario hover:text-tinta`}>
-            Volver
+            Voltar
           </button>
         </div>
       </form>
@@ -486,15 +486,15 @@ function AvisoPrueba(p: { seguir: () => void; volver: () => void; aplazar: () =>
 // ─── Paso 1 · ¿Qué negocio es? ───────────────────────────────────────────────────────────────────
 
 const TIPOS: { id: SectorPreset; nombre: string; Icono: LucideIcon }[] = [
-  { id: "reformas", nombre: "Reformas", Icono: Hammer },
-  { id: "inmobiliaria", nombre: "Inmobiliaria", Icono: Building2 },
+  { id: "reformas", nombre: "Obras", Icono: Hammer },
+  { id: "inmobiliaria", nombre: "Imobiliária", Icono: Building2 },
   { id: "clinica", nombre: "Clínica", Icono: Stethoscope },
-  { id: "generico", nombre: "Otro", Icono: Sparkles },
+  { id: "generico", nombre: "Outro", Icono: Sparkles },
 ];
 
 const TIPOS_LOGO = new Set(["image/png", "image/jpeg", "image/webp"]);
-const NO_ES_IMAGEN = "Súbelo en PNG, JPG o WebP";
-const PESA_DEMASIADO = "El logo pesa demasiado: prueba con uno más pequeño";
+const NO_ES_IMAGEN = "Envia em PNG, JPG ou WebP";
+const PESA_DEMASIADO = "O logótipo é demasiado pesado: experimenta um mais pequeno";
 
 /** El logo, como en Ajustes: a lo sumo 512 px, en WebP (o PNG si el navegador no sabe) y hasta 300 KB. */
 async function procesarLogo(archivo: File): Promise<{ dataUrl: string } | { error: string }> {
@@ -576,12 +576,12 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
     if (guardando) return;
     const limpio = nombre.trim();
     if (!limpio) {
-      setError({ texto: "Escribe el nombre de tu negocio", campo: "nombre" });
+      setError({ texto: "Escreve o nome do teu negócio", campo: "nombre" });
       campoNombre.current?.focus();
       return;
     }
     if (limpio.length > LIMITES.nombreNegocio) {
-      setError({ texto: "El nombre, hasta 60 caracteres", campo: "nombre" });
+      setError({ texto: "O nome, até 60 caracteres", campo: "nombre" });
       campoNombre.current?.focus();
       return;
     }
@@ -628,7 +628,7 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
         }}
       >
         <fieldset className="flex flex-col gap-3">
-          <legend className="sr-only">Tipo de negocio</legend>
+          <legend className="sr-only">Tipo de negócio</legend>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {TIPOS.map(({ id: tipoId, nombre: etiqueta, Icono }) => (
               <label key={tipoId} className={`${claseTarjetaNegocio(tipo === tipoId)} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta`}>
@@ -648,7 +648,7 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-nombre`} className={ESTILOS.etiqueta}>
-            ¿Cómo se llama?
+            Como se chama?
           </label>
           <input
             ref={campoNombre}
@@ -660,7 +660,7 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
               setNombre(evento.target.value);
               if (error?.campo === "nombre") setError(null);
             }}
-            placeholder="El nombre que verán tus clientes"
+            placeholder="O nome que os teus clientes vão ver"
             autoComplete="organization"
             aria-invalid={error?.campo === "nombre"}
             aria-describedby={error?.campo === "nombre" ? `${id}-error` : undefined}
@@ -670,18 +670,18 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
 
         <div className="flex flex-col gap-1.5">
           <p id={`${id}-logo`} className={ESTILOS.etiqueta}>
-            Logo (opcional)
+            Logótipo (opcional)
           </p>
           <div className="flex flex-wrap items-center gap-4">
             {logo && esLogoSeguro(logo) ? (
-              <div className="flex gap-2" aria-label="Así se ve tu logo" role="group">
+              <div className="flex gap-2" aria-label="Assim fica o teu logótipo" role="group">
                 <span className="flex size-16 items-center justify-center rounded-[10px] bg-[#151515] p-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={logo} alt="Tu logo sobre fondo oscuro" className="max-h-full max-w-full object-contain" />
+                  <img src={logo} alt="O teu logótipo sobre fundo escuro" className="max-h-full max-w-full object-contain" />
                 </span>
                 <span className="flex size-16 items-center justify-center rounded-[10px] border border-linea bg-white p-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={logo} alt="Tu logo sobre fondo claro" className="max-h-full max-w-full object-contain" />
+                  <img src={logo} alt="O teu logótipo sobre fundo claro" className="max-h-full max-w-full object-contain" />
                 </span>
               </div>
             ) : null}
@@ -702,21 +702,21 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
                 htmlFor={`${id}-archivo`}
                 className={`${ESTILOS_TOQUE.botonSecundario} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-tinta`}
               >
-                {logo ? "Cambiar imagen" : "Elegir imagen"}
+                {logo ? "Mudar imagem" : "Escolher imagem"}
               </label>
               {logo && (
                 <button type="button" onClick={() => setLogo(null)} className={ESTILOS_TOQUE.botonTexto}>
-                  Quitar
+                  Tirar
                 </button>
               )}
-              {!logo && <span className={ESTILOS.ayuda}>PNG, JPG o WebP</span>}
+              {!logo && <span className={ESTILOS.ayuda}>PNG, JPG ou WebP</span>}
             </div>
           </div>
         </div>
 
         <label className="flex w-fit cursor-pointer items-center gap-2.5 text-[14px] leading-5 text-tinta">
           <input type="checkbox" checked={ejemplos} onChange={(evento) => setEjemplos(evento.target.checked)} className="size-4 cursor-pointer accent-[#141414]" />
-          Cargar clientes de ejemplo para ver cómo queda
+          Carregar clientes de exemplo para veres como fica
         </label>
 
         <div className="flex flex-col gap-3">
@@ -727,7 +727,7 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
           )}
           <div>
             <button type="submit" disabled={guardando} className={`${ESTILOS_TOQUE.boton} h-11 px-6 text-[15px]`}>
-              {guardando ? "Guardando…" : "Seguir"}
+              {guardando ? "A guardar…" : "Seguir"}
             </button>
           </div>
         </div>
@@ -750,8 +750,8 @@ function PasoClaude(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =>
         <Tarjeta>
           <CampoClave
             nombre="ANTHROPIC_API_KEY"
-            etiqueta="Clave de Claude"
-            ayuda="La sacas de platform.claude.com → API Keys. Se paga por uso: añade saldo en Billing."
+            etiqueta="Chave do Claude"
+            ayuda="Tira-a em platform.claude.com → API Keys. Paga-se por uso: adiciona saldo em Billing."
             alGuardar={() => {
               setAceptada(true);
               marcarHecho("claude");
@@ -761,7 +761,7 @@ function PasoClaude(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =>
         {lista && (
           <section aria-labelledby="titulo-habla" className="flex flex-col gap-4">
             <h2 id="titulo-habla" className="text-[20px] leading-7 font-medium tracking-[-0.01em] text-tinta">
-              Habla con tu asistente
+              Fala com o teu assistente
             </h2>
             <ChatDePrueba origen="whatsapp" />
             <div>
@@ -785,19 +785,19 @@ const COMPROBACIONES: PasoComprobado[] = ["cuenta", "numero", "tunel", "suscripc
 function etiquetaComprobacion(paso: PasoMeta, servidor: boolean): string {
   switch (paso) {
     case "claves":
-      return "Tus claves";
+      return "As tuas chaves";
     case "cuenta":
-      return "Cuenta de WhatsApp";
+      return "Conta de WhatsApp";
     case "numero":
-      return "Número del negocio";
+      return "Número do negócio";
     case "tunel":
-      return servidor ? "Tu servidor" : "Túnel para recibir mensajes";
+      return servidor ? "O teu servidor" : "Túnel para receber mensagens";
     case "suscripcion":
-      return "Tu app escucha esta cuenta";
+      return "A tua app ouve esta conta";
     case "webhook":
-      return servidor ? "Meta avisa a tu servidor" : "Meta avisa a este ordenador";
+      return servidor ? "A Meta avisa o teu servidor" : "A Meta avisa este computador";
     case "firma":
-      return "Firma de los mensajes";
+      return "Assinatura das mensagens";
   }
 }
 
@@ -871,13 +871,13 @@ function CampoDeMeta(p: {
               evento.preventDefault();
               p.guardar();
             }}
-            placeholder="Pega aquí tu clave"
+            placeholder="Cola aqui a tua chave"
             aria-invalid={p.estado.error !== null}
             aria-describedby={[p.ayuda ? idAyuda : null, p.estado.error ? idError : null].filter(Boolean).join(" ") || undefined}
             className={`${ESTILOS_TOQUE.campo} min-w-0 flex-1 font-mono placeholder:font-sans`}
           />
           <button type="button" onClick={() => p.guardar()} disabled={!p.valor.trim() || p.estado.enviando || p.deshabilitado} className={ESTILOS_TOQUE.boton}>
-            {p.estado.enviando ? "Comprobando…" : "Guardar"}
+            {p.estado.enviando ? "A verificar…" : "Guardar"}
           </button>
         </div>
       )}
@@ -1085,11 +1085,11 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
                 if (!corriendo && !guardando) void conectar();
               }}
             >
-              <p className={ESTILOS.ayuda}>Cada código se guarda en cuanto lo pegas: si cierras esta pestaña, no se pierde.</p>
+              <p className={ESTILOS.ayuda}>Cada código fica guardado assim que o colas: se fechares este separador, não se perde.</p>
               <CampoDeMeta
                 id={`${id}-token`}
-                etiqueta="Token permanente de Meta"
-                ayuda="Es el del usuario del sistema, no el de la pantalla de inicio de Meta, que caduca en 24 h"
+                etiqueta="Token permanente da Meta"
+                ayuda="É o do utilizador do sistema, não o do ecrã inicial da Meta, que caduca em 24 h"
                 guardada={guardadas.token}
                 abierto={abiertos.token}
                 abrir={() => abrirCampo("token")}
@@ -1102,7 +1102,7 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
               />
               <CampoDeMeta
                 id={`${id}-secreto`}
-                etiqueta="Clave secreta de la app"
+                etiqueta="Chave secreta da app"
                 guardada={guardadas.secreto}
                 abierto={abiertos.secreto}
                 abrir={() => abrirCampo("secreto")}
@@ -1116,8 +1116,8 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
               {!servidor && (
                 <CampoDeMeta
                   id={`${id}-ngrok`}
-                  etiqueta="Token de ngrok"
-                  ayuda="Si ya usabas ngrok en este ordenador, puedes dejarlo vacío."
+                  etiqueta="Token do ngrok"
+                  ayuda="Se já usavas o ngrok neste computador, podes deixá-lo vazio."
                   guardada={guardadas.ngrok}
                   abierto={abiertos.ngrok}
                   abrir={() => abrirCampo("ngrok")}
@@ -1131,14 +1131,14 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
               )}
               <div>
                 <button type="submit" disabled={corriendo || guardando || !leidas} className={`${listo && !corriendo ? ESTILOS_TOQUE.botonSecundario : ESTILOS_TOQUE.boton} h-11 px-6 text-[15px]`}>
-                  {corriendo ? "Conectando…" : "Conectar"}
+                  {corriendo ? "A ligar…" : "Ligar"}
                 </button>
               </div>
             </form>
           </Tarjeta>
 
           <Tarjeta>
-            <ul className="flex flex-col gap-3" aria-label="Comprobaciones" aria-live="polite">
+            <ul className="flex flex-col gap-3" aria-label="Verificações" aria-live="polite">
               {visibles.map((paso) => {
                 const linea = lineas[paso] ?? { estado: "gris" };
                 const ahora = enCurso === paso;
@@ -1162,7 +1162,7 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
                       {linea.estado === "error" && fallo?.paso === paso && !corriendo && (
                         <div className="mt-1">
                           <button type="button" onClick={reintentar} className={`${ESTILOS_TOQUE.botonSecundario} h-8 px-3 text-[13px]`}>
-                            Reintentar
+                            Tentar de novo
                           </button>
                         </div>
                       )}
@@ -1223,10 +1223,10 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
                 }}
               >
                 <label htmlFor={`${id}-waba`} className={ESTILOS.etiqueta}>
-                  Identificador de la cuenta de WhatsApp
+                  Identificador da conta de WhatsApp
                 </label>
                 <p id={`${id}-waba-ayuda`} className={ESTILOS.ayuda}>
-                  Está en tu app de Meta: WhatsApp → Configuración de la API, «Identificador de la cuenta de WhatsApp Business».
+                  Está na tua app da Meta: WhatsApp → Configuração da API, «Identificador da conta do WhatsApp Business».
                 </p>
                 <div className="mt-0.5 flex gap-2">
                   <input
@@ -1267,7 +1267,7 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
 
         <aside aria-labelledby={`${id}-meta`} className="min-w-0 rounded-[14px] border border-linea bg-white px-6 py-5 max-sm:px-4 lg:sticky lg:top-8">
           <h2 id={`${id}-meta`} className="text-[16px] leading-6 font-medium text-tinta">
-            Lo que tienes que hacer en Meta
+            O que tens de fazer na Meta
           </h2>
           <ol className="mt-4 flex flex-col gap-4">
             {pasosMeta(servidor).map((paso, i) => {
@@ -1347,13 +1347,13 @@ function PasoQr(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () => voi
           </div>
         )}
         <p className="text-[13px] leading-[18px] text-secundario">
-          ¿Mejor por la vía oficial?{" "}
+          Preferes a via oficial?{" "}
           <button
             type="button"
             onClick={() => pasarAOficial(() => cambiar({ pantalla: "whatsapp" }))}
             className="cursor-pointer font-medium text-tinta underline decoration-tinta/30 underline-offset-4 hover:decoration-tinta"
           >
-            Pasar a WhatsApp oficial
+            Passar para o WhatsApp oficial
           </button>
         </p>
       </div>
@@ -1409,7 +1409,7 @@ function HolaEnDirecto(p: { alCambiar: (f: Fase["fase"]) => void; pista: ReactNo
       <div className="flex min-h-[104px] flex-col justify-center gap-3">
         <p className="flex items-center gap-2.5 text-[14px] leading-5 text-secundario">
           <span aria-hidden className="size-2 rounded-full bg-nuevo" />
-          Esperando tu mensaje…
+          À espera da tua mensagem…
         </p>
         {p.pista}
       </div>
@@ -1420,7 +1420,7 @@ function HolaEnDirecto(p: { alCambiar: (f: Fase["fase"]) => void; pista: ReactNo
   return (
     <div className="flex min-h-[104px] flex-col justify-center gap-3">
       <div className="flex flex-col items-end gap-1">
-        <span className="px-1 text-[12px] leading-4 text-secundario">Tú</span>
+        <span className="px-1 text-[12px] leading-4 text-secundario">Tu</span>
         <p className="max-w-[80%] rounded-[14px] rounded-tr-[4px] bg-tinta px-3.5 py-2.5 text-[14px] leading-5 text-white [overflow-wrap:anywhere]">{fase.texto}</p>
       </div>
       {fase.fase === "llegado" ? (
@@ -1434,12 +1434,12 @@ function HolaEnDirecto(p: { alCambiar: (f: Fase["fase"]) => void; pista: ReactNo
               />
             ))}
           </span>
-          {`Ha llegado tu «${fase.texto}». Tu asistente está escribiendo…`}
+          {`Chegou o teu «${fase.texto}». O teu assistente está a escrever…`}
         </p>
       ) : (
         <>
           <div className="flex flex-col items-start gap-1">
-            <span className="px-1 text-[12px] leading-4 text-secundario">Tu asistente</span>
+            <span className="px-1 text-[12px] leading-4 text-secundario">O teu assistente</span>
             <p className="max-w-[80%] rounded-[14px] rounded-tl-[4px] border border-marca/25 bg-marca/10 px-3.5 py-2.5 text-[14px] leading-5 whitespace-pre-wrap text-tinta [overflow-wrap:anywhere]">
               {fase.respuesta}
             </p>
@@ -1447,13 +1447,13 @@ function HolaEnDirecto(p: { alCambiar: (f: Fase["fase"]) => void; pista: ReactNo
           <p className="flex items-center gap-2 text-[14px] leading-5 font-medium text-ok-texto">
             <CheckCircle2 aria-hidden className="size-4" strokeWidth={2} />
             <span className="tabular-nums">
-              {"Contestado en "}
+              {"Respondido em "}
               {llegada ? (
                 <Cronometro inicio={llegada.inicio} fin={llegada.fin} enDirecto={llegada.enDirecto} />
               ) : fase.ms !== null ? (
                 `${SEGUNDOS.format(fase.ms / 1000)} s`
               ) : (
-                "unos segundos"
+                "uns segundos"
               )}
             </span>
           </p>
@@ -1496,7 +1496,7 @@ function PasoPrimerPrueba(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar:
   const permitidos = prueba?.permitidos.map((n) => formato.telefono(n)) ?? [];
   const pistaNodo = pista ? (
     <p className="text-[13px] leading-[18px] text-secundario">
-      ¿No llega? Escribe desde uno de los números de la lista, al móvil vinculado. Los demás chats no se leen.
+      Não chega? Escreve a partir de um dos números da lista para o telemóvel vinculado. As outras conversas não se leem.
     </p>
   ) : null;
 
@@ -1504,11 +1504,11 @@ function PasoPrimerPrueba(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar:
     <div className="flex flex-col">
       <Cabecera estado={estado} hechos={p.hechos} paso="primer" />
       <div className="mt-10 flex flex-col gap-5">
-        <Tarjeta titulo="Tu «Hola»" idTitulo="titulo-hola">
+        <Tarjeta titulo="O teu «Olá»" idTitulo="titulo-hola">
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="text-[32px] leading-10 font-medium tracking-[-0.01em] break-words text-tinta tabular-nums">{vinculado ?? "Móvil de pruebas"}</p>
+            <p className="text-[32px] leading-10 font-medium tracking-[-0.01em] break-words text-tinta tabular-nums">{vinculado ?? "Telemóvel de teste"}</p>
             <p className="text-[14px] leading-5 text-secundario">
-              {permitidos.length > 0 ? `Escríbele «Hola» desde ${permitidos.length === 1 ? permitidos[0] : "uno de tus números permitidos"}` : "Escríbele «Hola» desde un número de la lista"}
+              {permitidos.length > 0 ? `Escreve-lhe «Olá» a partir de ${permitidos.length === 1 ? permitidos[0] : "um dos teus números permitidos"}` : "Escreve-lhe «Olá» a partir de um número da lista"}
             </p>
           </div>
           <div className="mt-5 border-t border-linea pt-4" aria-live="polite">
@@ -1518,8 +1518,8 @@ function PasoPrimerPrueba(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar:
 
         {/* Con el botón de WhatsApp en la web no hace falta bienvenida: solo se avisa con el formulario. */}
         {estado.configuracion.web?.entrada === "formulario" && (
-          <Tarjeta titulo="Tu mensaje de bienvenida" idTitulo="titulo-bienvenida">
-            <Estado texto="No disponible en modo prueba: los mensajes aprobados son de WhatsApp oficial" tono="gris" />
+          <Tarjeta titulo="A tua mensagem de boas-vindas" idTitulo="titulo-bienvenida">
+            <Estado texto="Não disponível em modo de teste: as mensagens aprovadas são do WhatsApp oficial" tono="gris" />
           </Tarjeta>
         )}
 
@@ -1663,19 +1663,19 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
     <p className="text-[13px] leading-[18px] text-secundario">
       {numeroDePrueba ? (
         <>
-          ¿No llega? {PISTA_PUBLICAR} Con el número de prueba de Meta, tu móvil tiene que estar en su lista (hasta 5).{" "}
+          Não chega? {PISTA_PUBLICAR} Com o número de teste da Meta, o teu telemóvel tem de estar na lista dela (até 5).{" "}
           <a
             href="https://developers.facebook.com/apps/"
             target="_blank"
             rel="noopener noreferrer"
             className="font-medium text-tinta underline decoration-tinta/30 underline-offset-4 hover:decoration-tinta"
           >
-            Añádelo aquí →
+            Adiciona-o aqui →
           </a>
         </>
       ) : (
         <>
-          ¿No llega? {PISTA_PUBLICAR} Revisa también{" "}
+          Não chega? {PISTA_PUBLICAR} Vê também{" "}
           <button
             type="button"
             onClick={() => {
@@ -1684,7 +1684,7 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
             }}
             className="cursor-pointer font-medium text-tinta underline decoration-tinta/30 underline-offset-4 hover:decoration-tinta"
           >
-            Ajustes → Conexiones
+            Definições → Ligações
           </button>
           .
         </>
@@ -1696,12 +1696,12 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
     <div className="flex flex-col">
       <Cabecera estado={estado} hechos={p.hechos} paso="primer" />
       <div className="mt-10 flex flex-col gap-5">
-        <Tarjeta titulo="Tu «Hola»" idTitulo="titulo-hola">
+        <Tarjeta titulo="O teu «Olá»" idTitulo="titulo-hola">
           {numero ? (
             <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
               <div className="flex min-w-0 flex-col gap-1">
                 <p className="text-[32px] leading-10 font-medium tracking-[-0.01em] break-words text-tinta tabular-nums">{numero.texto}</p>
-                <p className="text-[14px] leading-5 text-secundario">Escríbele «Hola» desde tu móvil</p>
+                <p className="text-[14px] leading-5 text-secundario">Escreve-lhe «Olá» do teu telemóvel</p>
               </div>
               {/* En el móvil, «Copiar» a todo el ancho y el enlace debajo. */}
               <div className="flex items-center gap-4 max-sm:w-full max-sm:flex-col max-sm:items-stretch max-sm:gap-3">
@@ -1719,11 +1719,11 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
             </div>
           ) : buscandoNumero ? (
             <div className="flex min-w-0 flex-col gap-1" aria-busy="true">
-              <p className="text-[32px] leading-10 font-medium tracking-[-0.01em] text-secundario/70">Buscando tu número…</p>
-              <p className="text-[14px] leading-5 text-secundario">Escríbele «Hola» desde tu móvil</p>
+              <p className="text-[32px] leading-10 font-medium tracking-[-0.01em] text-secundario/70">À procura do teu número…</p>
+              <p className="text-[14px] leading-5 text-secundario">Escreve-lhe «Olá» do teu telemóvel</p>
             </div>
           ) : (
-            <p className="text-[15px] leading-6 text-tinta">Escríbele «Hola» al número de tu negocio desde tu móvil.</p>
+            <p className="text-[15px] leading-6 text-tinta">Escreve «Olá» ao número do teu negócio a partir do teu telemóvel.</p>
           )}
           <div className="mt-5 border-t border-linea pt-4" aria-live="polite">
             <HolaEnDirecto alCambiar={alCambiar} pista={pistaNodo} />
@@ -1734,12 +1734,12 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
         {conFormulario && (
           <section aria-labelledby="titulo-bienvenida" className="flex flex-col gap-2 px-1">
             <p id="titulo-bienvenida" className={ESTILOS.ayuda}>
-              Tu web usa el formulario: para escribir tú primero, Meta pide tu mensaje de bienvenida aprobado («
-              {textoPlantilla("Laura", config.negocio.nombre, config.plantilla.texto)}»). Es opcional: quien te escriba por WhatsApp ya recibe respuesta.
+              O teu site usa o formulário: para escreveres tu primeiro, a Meta pede a tua mensagem de boas-vindas aprovada («
+              {textoPlantilla("Ana", config.negocio.nombre, config.plantilla.texto)}»). É opcional: quem te escreve pelo WhatsApp já recebe resposta.
             </p>
             <div className="flex min-h-8 flex-col items-start justify-center gap-1.5">
-              {!leidaBienvenida && <span className={ESTILOS.ayuda}>Comprobando…</span>}
-              {leidaBienvenida && !bienvenida && <Estado texto="Conecta antes tu WhatsApp" tono="gris" />}
+              {!leidaBienvenida && <span className={ESTILOS.ayuda}>A verificar…</span>}
+              {leidaBienvenida && !bienvenida && <Estado texto="Liga primeiro o teu WhatsApp" tono="gris" />}
               {bienvenida && <EstadoDeMensaje plantilla={bienvenida} crear={crear} />}
               {errorPlantilla && (
                 <p role="alert" className={ESTILOS.error}>
@@ -1750,7 +1750,7 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
           </section>
         )}
 
-        <Tarjeta titulo="Enviarme un WhatsApp de prueba" idTitulo="titulo-prueba-whatsapp">
+        <Tarjeta titulo="Enviar-me um WhatsApp de teste" idTitulo="titulo-prueba-whatsapp">
           <PruebaWhatsApp />
         </Tarjeta>
 
@@ -1773,18 +1773,18 @@ function Final(p: { bienvenida: EstadoPlantilla["estado"] | null; conFormulario:
   useEffect(() => pedirRefrescoConexiones("puesta-terminada"), []);
   const aprobada = p.bienvenida === "APROBADA";
   const texto = p.prueba
-    ? "En modo prueba, tu asistente contesta a los números de tu lista. Para clientes de verdad, pasa a WhatsApp oficial desde Ajustes → Conexiones."
+    ? "Em modo de teste, o teu assistente responde aos números da tua lista. Para clientes a sério, passa para o WhatsApp oficial em Definições → Ligações."
     : !p.conFormulario
-    ? "Tu asistente ya contesta a quien te escriba por WhatsApp."
+    ? "O teu assistente já responde a quem te escrever pelo WhatsApp."
     : aprobada
-      ? "Tu asistente ya contesta a quien te escriba por WhatsApp y a quien rellene tu formulario."
-      : "Tu asistente ya contesta a quien te escriba por WhatsApp. Cuando Meta apruebe tu mensaje de bienvenida, también a quien rellene tu formulario.";
+      ? "O teu assistente já responde a quem te escrever pelo WhatsApp e a quem preencher o teu formulário."
+      : "O teu assistente já responde a quem te escrever pelo WhatsApp. Quando a Meta aprovar a tua mensagem de boas-vindas, também a quem preencher o teu formulário.";
   return (
     <div className="flex flex-col items-start">
       <Titulo>
         <span className="inline-flex items-center gap-3">
           <CheckCircle2 aria-hidden className="size-8 shrink-0 text-ok" strokeWidth={1.75} />
-          Todo funciona.
+          Tudo funciona.
         </span>
       </Titulo>
       <p className="mt-4 max-w-[520px] text-[16px] leading-6 text-secundario text-pretty">
@@ -1799,7 +1799,7 @@ function Final(p: { bienvenida: EstadoPlantilla["estado"] | null; conFormulario:
         }}
         className={`${ESTILOS_TOQUE.boton} mt-8 h-11 px-6 text-[15px]`}
       >
-        Abrir mi CRM
+        Abrir o meu CRM
       </button>
     </div>
   );

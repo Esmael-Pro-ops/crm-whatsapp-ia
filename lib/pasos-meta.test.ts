@@ -39,7 +39,7 @@ describe("¿No llega? (paso 4)", () => {
     expect(PISTA_PUBLICAR).toBe("¿Has publicado la app en Meta?");
     const puesta = leer("cliente/puesta-en-marcha.tsx");
     const oficial = puesta.slice(puesta.indexOf("function PasoPrimerOficial("));
-    const pistas = [...oficial.matchAll(/^\s*¿No llega\?(.*)$/gm)].map((m) => m[1].trim());
+    const pistas = [...oficial.matchAll(/^\s*Não chega\?(.*)$/gm)].map((m) => m[1].trim());
     expect(pistas).toHaveLength(2);
     for (const resto of pistas) expect(resto.startsWith("{PISTA_PUBLICAR}")).toBe(true);
   });

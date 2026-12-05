@@ -74,14 +74,14 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
   const zona = lead.zona && cfg.vocabulario.zona !== null ? ` · ${lead.zona}` : "";
   const linea =
     lead.origen === "formulario"
-      ? `Llegó por tu web · ${fecha}${zona}`
+      ? `Chegou pelo teu site · ${fecha}${zona}`
       : vinoDeLaWeb(lead)
-        ? `Te escribió desde tu web · ${fecha}${zona}`
+        ? `Escreveu-te a partir do teu site · ${fecha}${zona}`
         : lead.origen === "whatsapp"
-        ? `Te escribió por WhatsApp · ${fecha}${zona}`
+        ? `Escreveu-te pelo WhatsApp · ${fecha}${zona}`
         : lead.origen === "manual"
-          ? `Lo añadiste tú · ${fecha}`
-          : `Ejemplo · ${fecha}`;
+          ? `Adicionaste-o tu · ${fecha}`
+          : `Exemplo · ${fecha}`;
   const ejemplo = esEjemplo(lead);
   const otroNegocio = lead.perfilId !== cfg.perfil.id && !ejemplo;
 
@@ -95,14 +95,14 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
           </h2>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="text-[13px] leading-[18px] text-secundario tabular-nums">{linea}</p>
-            {ejemplo && <Chip>Ejemplo</Chip>}
+            {ejemplo && <Chip>Exemplo</Chip>}
             {lead.silenciadoEn && (
               <Chip>
                 <BellOff aria-hidden className="size-3" strokeWidth={2} />
-                No quiere mensajes
+                Não quer mensagens
               </Chip>
             )}
-            {otroNegocio && <Chip title="Es de otro tipo de negocio">{lead.perfilNombre}</Chip>}
+            {otroNegocio && <Chip title="É de outro tipo de negócio">{lead.perfilNombre}</Chip>}
           </div>
         </div>
       </div>
@@ -113,8 +113,8 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
         <button
           type="button"
           onClick={cerrar}
-          aria-label="Cerrar"
-          title="Cerrar"
+          aria-label="Fechar"
+          title="Fechar"
           className="flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-secundario transition-colors duration-150 ease-out hover:bg-lienzo hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta max-sm:col-start-2 max-sm:row-start-1 max-sm:-mt-1 max-sm:-mr-2 max-sm:size-11"
         >
           <X className="size-[18px]" strokeWidth={1.75} />
@@ -139,7 +139,7 @@ function Silenciado({ lead }: { lead: Lead }) {
     setEnviando(false);
     if (fallo) return setError(fallo);
     setPreguntando(false);
-    confirmar("Se le puede volver a escribir");
+    confirmar("Pode-se voltar a escrever-lhe");
   };
 
   return (
@@ -148,15 +148,15 @@ function Silenciado({ lead }: { lead: Lead }) {
         <BellOff aria-hidden className="mt-px size-4 shrink-0 text-secundario" strokeWidth={1.75} />
         <div className="min-w-0 flex-1">
           <p>
-            <span className="font-medium">Ha pedido que no le escribamos · {formato.corta(lead.silenciadoEn ?? 0)}.</span>{" "}
+            <span className="font-medium">Pediu para não lhe escrevermos · {formato.corta(lead.silenciadoEn ?? 0)}.</span>{" "}
             <span className="text-secundario">
-              Tu asistente no le contesta y no se le puede escribir por WhatsApp. Si vuelve a escribir algo más que un «gracias», se le vuelve a atender.
+              O teu assistente não lhe responde e não se lhe pode escrever pelo WhatsApp. Se voltar a escrever algo mais do que um «obrigado», volta a ser atendido.
             </span>
           </p>
           {!esEjemplo(lead) &&
             (preguntando ? (
               <div className="mt-3 rounded-[10px] border border-linea bg-lienzo px-3.5 py-3">
-                <p>¿Te ha pedido que le volvamos a escribir? Hazlo solo si te lo ha dicho por teléfono o en persona.</p>
+                <p>Pediu-te para lhe voltarmos a escrever? Fá-lo só se to disse por telefone ou pessoalmente.</p>
                 <div className="mt-2.5 flex justify-end gap-2">
                   <button type="button" onClick={() => setPreguntando(false)} className={BOTON_SECUNDARIO}>
                     Cancelar
@@ -175,7 +175,7 @@ function Silenciado({ lead }: { lead: Lead }) {
               </div>
             ) : (
               <button type="button" onClick={() => setPreguntando(true)} className={`${BOTON_SECUNDARIO} mt-2.5 h-8 px-3 font-normal`}>
-                Volver a permitir mensajes
+                Voltar a permitir mensagens
               </button>
             ))}
           {error && (
@@ -238,7 +238,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
     >
       <div className="flex items-end gap-2">
         <label htmlFor="respuesta-manual" className="sr-only">
-          Mensaje para {lead.nombre}
+          Mensagem para {lead.nombre}
         </label>
         <textarea
           ref={campo}
@@ -255,14 +255,14 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
               void enviar();
             }
           }}
-          placeholder={`Escribe a ${lead.nombre}`}
+          placeholder={`Escreve a ${lead.nombre}`}
           aria-describedby="respuesta-ayuda"
           aria-invalid={!!error}
           className="min-h-11 flex-1 resize-none rounded-[10px] border border-linea bg-white px-3.5 py-3 text-[14px] leading-5 outline-none placeholder:text-secundario focus-visible:border-tinta/40 focus-visible:ring-2 focus-visible:ring-tinta/10 disabled:cursor-not-allowed disabled:bg-lienzo"
         />
         <button
           type="submit"
-          aria-label="Enviar por WhatsApp"
+          aria-label="Enviar pelo WhatsApp"
           disabled={ejemplo || !texto.trim() || enviando}
           className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-tinta text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:cursor-default disabled:bg-tinta/25"
         >
@@ -271,7 +271,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
       </div>
       <div id="respuesta-ayuda" className="mt-2 flex items-start justify-between gap-3 px-1 text-[12px] leading-4">
         {ejemplo ? (
-          <p className="text-secundario">Contacto de ejemplo: los mensajes no salen por WhatsApp</p>
+          <p className="text-secundario">Contacto de exemplo: as mensagens não saem pelo WhatsApp</p>
         ) : error ? (
           <p role="alert" className="text-error-texto">
             {error}
@@ -279,7 +279,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
         ) : (
           <p className="text-secundario">
             {ventana && <span className="text-tinta/80">{ventana}. </span>}
-            Sale por WhatsApp desde el número del negocio.
+            Sai pelo WhatsApp a partir do número do negócio.
           </p>
         )}
         {conLlevarloYo && !ejemplo && (
@@ -288,7 +288,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
             onClick={() => void llevarloYo(lead, refrescar)}
             className="shrink-0 cursor-pointer rounded-[4px] font-medium text-tinta underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
           >
-            Lo llevo yo
+            Fico eu com ele
           </button>
         )}
       </div>
@@ -313,7 +313,7 @@ function Abajo({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
   if (lead.estado === "spam") {
     return (
       <Nota>
-        <p className="text-secundario">Es publicidad: tu asistente no le contesta.</p>
+        <p className="text-secundario">É publicidade: o teu assistente não lhe responde.</p>
       </Nota>
     );
   }
@@ -329,9 +329,9 @@ function Abajo({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
 
   return (
     <Nota>
-      <p className="text-secundario">Le contesta tu asistente.</p>
+      <p className="text-secundario">Responde-lhe o teu assistente.</p>
       <button type="button" onClick={() => void llevarloYo(lead, refrescar)} className={BOTON_SECUNDARIO}>
-        Lo llevo yo
+        Fico eu com ele
       </button>
     </Nota>
   );
@@ -356,12 +356,12 @@ function Contenido({ lead, escribiendo, cerrar, refrescar, idTitulo }: {
     <>
       <Cabecera lead={lead} idTitulo={idTitulo} cerrar={cerrar} refrescar={refrescar} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1fr)_300px] md:overflow-hidden">
-        <section aria-label="Conversación" className="flex min-h-[60vh] flex-col bg-lienzo md:min-h-0 max-sm:h-full max-sm:shrink-0">
+        <section aria-label="Conversa" className="flex min-h-[60vh] flex-col bg-lienzo md:min-h-0 max-sm:h-full max-sm:shrink-0">
           {lead.silenciadoEn && <Silenciado lead={lead} />}
           {apagado && (
             <p role="status" className="flex items-center gap-2 border-b border-linea bg-white px-5 py-3 text-[13px] leading-[18px]">
               <PowerOff aria-hidden className="size-4 shrink-0 text-atencion-texto" strokeWidth={1.75} />
-              Tu asistente está apagado: le contestas tú.
+              O teu assistente está desligado: respondes tu.
             </p>
           )}
           <Hilo lead={lead} escribiendo={escribiendo} ahora={ahora} contestarYo={() => void llevarloYo(lead, refrescar)} />

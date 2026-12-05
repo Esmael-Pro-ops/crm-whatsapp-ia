@@ -26,8 +26,8 @@ export function ListaAparte(p: { tipo: "publicidad" | "cerrados"; bd: Bd; ahora:
   const titulo = tipo === "publicidad" ? frases.publicidad : frases.cerrados;
   const vacio =
     tipo === "publicidad"
-      ? "Aquí saldrán los mensajes de publicidad. Tu asistente no les contesta."
-      : "Aquí saldrán los clientes que te digan que sí o que no sigan.";
+      ? "Aqui aparecem as mensagens de publicidade. O teu assistente não lhes responde."
+      : "Aqui aparecem os clientes que te disseram que sim ou que não continuam.";
 
   return (
     <section aria-labelledby="lista-aparte-titulo" className="flex flex-col gap-3">
@@ -38,7 +38,7 @@ export function ListaAparte(p: { tipo: "publicidad" | "cerrados"; bd: Bd; ahora:
           className="inline-flex h-8 cursor-pointer max-lg:min-h-11 items-center gap-1.5 rounded-[8px] px-2 text-[13px] text-secundario transition-colors duration-150 ease-out hover:bg-white hover:text-tinta"
         >
           <ArrowLeft className="size-4" strokeWidth={1.75} />
-          Volver al tablero
+          Voltar ao quadro
         </button>
         <h2 id="lista-aparte-titulo" className="text-[15px] leading-5 font-medium">
           {titulo} <span className="font-normal text-secundario tabular-nums">{filas.length}</span>
@@ -77,7 +77,7 @@ function Fila(p: {
       tipo === "publicidad" ? await cambiarEtapa(lead.id, "no-spam") : await cerrarVisita(lead.id, { accion: "reabrir" });
     setOcupado(false);
     if (error) confirmar(error, { tono: "error" });
-    else confirmar(tipo === "publicidad" ? "Ya no está en Publicidad" : "Reabierto");
+    else confirmar(tipo === "publicidad" ? "Já não está em Publicidade" : "Reaberto");
   };
 
   // Las partes de la segunda línea, separadas por « · ».
@@ -96,7 +96,7 @@ function Fila(p: {
               }
             : { clave: "cierre", texto: frases.noSigue + (lead.motivoCierre ? ` · ${lead.motivoCierre}` : ""), clase: "text-secundario" },
           ...(lead.cierreEn !== undefined ? [{ clave: "fecha", texto: formato.corta(lead.cierreEn), clase: "text-secundario tabular-nums" }] : []),
-          ...(vuelve ? [{ clave: "vuelve", texto: "Ha vuelto a escribir", clase: "font-medium text-atencion-texto" }] : []),
+          ...(vuelve ? [{ clave: "vuelve", texto: "Voltou a escrever", clase: "font-medium text-atencion-texto" }] : []),
         ];
   const detalle = partes.map((parte, i) => (
     <span key={parte.clave} className={`min-w-0 ${parte.clase}`}>
@@ -129,7 +129,7 @@ function Fila(p: {
           disabled={ocupado}
           className="h-8 shrink-0 cursor-pointer rounded-[8px] border border-linea bg-white px-3 text-[13px] transition-colors duration-150 ease-out hover:bg-lienzo disabled:cursor-default disabled:opacity-60 max-lg:min-h-11"
         >
-          {tipo === "publicidad" ? "No es publicidad" : frases.reabrir}
+          {tipo === "publicidad" ? "Não é publicidade" : frases.reabrir}
         </button>
       </div>
     </li>

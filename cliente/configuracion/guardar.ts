@@ -3,8 +3,8 @@ import { avisarCambioDeConfiguracion } from "../datos";
 // Guarda un dato de la configuración por su ruta: "negocio.nombre", "calendario.horas", "agente.trato",
 // "sistema.avisos.comercial.telefono"… → POST /api/configuracion con { perfilId, cambios } o { perfilId, sistema }.
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
-const NO_SE_PUEDE = "No se ha podido guardar ese dato.";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
+const NO_SE_PUEDE = "Não foi possível guardar esse dado.";
 const PROHIBIDAS = new Set(["", "__proto__", "constructor", "prototype"]);
 
 type Datos = Record<string, unknown>;
@@ -33,7 +33,7 @@ async function pedir(url: string, cuerpo?: unknown): Promise<Respuesta> {
   const datos = typeof leidos === "object" && leidos !== null ? (leidos as Datos) : null;
   if (respuesta.status === 401 && datos?.codigo === "sesion") irAEntrar();
   if (!respuesta.ok) {
-    const error = typeof datos?.error === "string" ? datos.error : `El servidor respondió ${respuesta.status}`;
+    const error = typeof datos?.error === "string" ? datos.error : `O servidor respondeu ${respuesta.status}`;
     return { ok: false, error, datos, status: respuesta.status };
   }
   return { ok: true, datos };

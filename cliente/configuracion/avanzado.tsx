@@ -58,14 +58,14 @@ export function Avanzado(p: PropsBloque & { alGuardarInstrucciones: (texto: stri
         className={`flex cursor-pointer list-none items-center gap-2 rounded-[14px] px-6 py-4 max-lg:min-h-11 max-sm:px-4 text-[17px] leading-6 font-medium tracking-[-0.01em] select-none [&::-webkit-details-marker]:hidden ${FOCO}`}
       >
         <ChevronRight aria-hidden className="size-[18px] text-secundario transition-transform duration-200 ease-out group-open:rotate-90 motion-reduce:transition-none" strokeWidth={2} />
-        Avanzado
+        Avançado
       </summary>
       <div className="divide-y divide-linea border-t border-linea px-6 pb-2 max-sm:px-4">
-        <Seccion titulo="Instrucciones completas del asistente">
+        <Seccion titulo="Instruções completas do assistente">
           <Instrucciones {...p} />
         </Seccion>
         <PaseSiempre {...p} />
-        <Seccion titulo="Frases fijas">
+        <Seccion titulo="Frases fixas">
           <Frases {...p} />
         </Seccion>
         <Modelo {...p} />
@@ -75,7 +75,7 @@ export function Avanzado(p: PropsBloque & { alGuardarInstrucciones: (texto: stri
         <Seccion titulo="Agenda">
           <AgendaFina {...p} />
         </Seccion>
-        <Seccion titulo="Mensajes aprobados">
+        <Seccion titulo="Mensagens aprovadas">
           <MensajeBienvenida {...p} />
         </Seccion>
         <Web {...p} />
@@ -124,7 +124,7 @@ function Sub(p: { etiqueta: string; para?: string; idEtiqueta?: string; g?: Retu
 
 // ─── Instrucciones completas ──────────────────────────────────────────────────────────────────────
 
-const PERDER = "Al recargar se pierde lo que has escrito aquí.";
+const PERDER = "Ao recarregar perdes o que escreveste aqui.";
 
 /** La línea 1 (bloqueada), las líneas en blanco que la siguen (se conservan al guardar) y el resto. */
 function partir(texto: string): { linea1: string; separador: string; resto: string } {
@@ -142,7 +142,7 @@ function Instrucciones({ datos, recargar, alGuardarInstrucciones }: PropsBloque 
   const idCandado = useId();
   const g = useGuardado();
   const { activa } = datos;
-  const tipo = datos.sectores.find((s) => s.id === activa.base)?.etiqueta ?? "tu negocio";
+  const tipo = datos.sectores.find((s) => s.id === activa.base)?.etiqueta ?? "o teu negócio";
   const { linea1, separador, resto: restoGuardado } = partir(datos.prompt.texto);
   const [resto, setResto] = useState(restoGuardado);
   const base = useRef(restoGuardado);
@@ -231,27 +231,27 @@ function Instrucciones({ datos, recargar, alGuardarInstrucciones }: PropsBloque 
     <div>
       {datos.prompt.versionNueva && (
         <div className="mt-3 flex items-center justify-between gap-4 rounded-[10px] border border-atencion/40 bg-atencion/[0.06] px-4 py-2.5 max-lg:flex-wrap max-lg:gap-y-2">
-          <LineaAtencion>Hay una versión nueva del texto de {tipo}.</LineaAtencion>
+          <LineaAtencion>Há uma versão nova do texto de {tipo}.</LineaAtencion>
           <button type="button" onClick={() => setPreguntar("actualizar")} className={BOTON}>
-            Actualizar
+            Atualizar
           </button>
         </div>
       )}
       <div className="mt-3 flex items-center justify-between gap-4">
         <label htmlFor={id} className="text-[13px] leading-[18px] font-medium">
-          El texto que sigue tu asistente
+          O texto que o teu assistente segue
         </label>
         <EstadoGuardado g={g} />
       </div>
       <div className="mt-1.5">
         <div
-          title="Identifica el perfil: si cambia, las conversaciones empiezan de cero"
+          title="Identifica o perfil: se mudar, as conversas começam do zero"
           className="flex items-center gap-2 rounded-t-[8px] border border-b-0 border-linea bg-lienzo px-3 py-2 font-mono text-[13px] leading-5 text-secundario"
         >
           <Lock aria-hidden className="size-3.5 shrink-0" strokeWidth={2} />
           <span className="min-w-0 break-all">{linea1}</span>
           <span id={idCandado} className="sr-only">
-            La primera línea no se puede cambiar: identifica el perfil y, si cambia, las conversaciones empiezan de cero.
+            A primeira linha não se pode mudar: identifica o perfil e, se mudar, as conversas começam do zero.
           </span>
         </div>
         <textarea
@@ -271,11 +271,11 @@ function Instrucciones({ datos, recargar, alGuardarInstrucciones }: PropsBloque 
         </span>
         <div className="flex items-center gap-3 max-lg:flex-wrap">
           <button type="button" onClick={() => setPreguntar("restaurar")} className={ENLACE}>
-            Restaurar el texto original
+            Repor o texto original
           </button>
           {conflicto && (
             <button type="button" onClick={() => void recargarYSoltar()} className={BOTON}>
-              Recargar
+              Recarregar
             </button>
           )}
           <button type="button" onClick={() => void guardar()} disabled={!cambiado || !!revision.error || g.estado === "guardando"} className={BOTON_PRINCIPAL}>
@@ -286,7 +286,7 @@ function Instrucciones({ datos, recargar, alGuardarInstrucciones }: PropsBloque 
       <ErrorCampo id={g.idError} error={g.error} />
 
       <div className="mt-4 rounded-[10px] bg-lienzo px-4 py-3">
-        <p className="text-[13px] leading-[18px] font-medium">Comprobaciones</p>
+        <p className="text-[13px] leading-[18px] font-medium">Verificações</p>
         <ul className="mt-1.5 flex flex-col gap-1 text-[13px] leading-[18px]">
           {revision.error && (
             <li role="alert" className="text-error-texto">
@@ -303,18 +303,18 @@ function Instrucciones({ datos, recargar, alGuardarInstrucciones }: PropsBloque 
               {a}
             </li>
           ))}
-          {nadaQueDecir && <li className="text-secundario">Todo en orden.</li>}
+          {nadaQueDecir && <li className="text-secundario">Está tudo em ordem.</li>}
         </ul>
       </div>
 
       <Dialogo
         abierto={preguntar !== null}
         cerrar={() => !restaurando && setPreguntar(null)}
-        titulo={preguntar === "actualizar" ? "¿Actualizar las instrucciones?" : "¿Restaurar el texto original?"}
+        titulo={preguntar === "actualizar" ? "Atualizar as instruções?" : "Repor o texto original?"}
         descripcion={
           preguntar === "actualizar"
-            ? `Se cambian las instrucciones por el texto nuevo de ${tipo}. Lo que hayas cambiado a mano en ellas se pierde.`
-            : `Se vuelve al texto original de ${tipo}. Lo que hayas cambiado a mano se pierde.`
+            ? `As instruções são substituídas pelo texto novo de ${tipo}. O que tiveres mudado à mão perde-se.`
+            : `Volta-se ao texto original de ${tipo}. O que tiveres mudado à mão perde-se.`
         }
         acciones={
           <>
@@ -322,7 +322,7 @@ function Instrucciones({ datos, recargar, alGuardarInstrucciones }: PropsBloque 
               Cancelar
             </button>
             <button type="button" onClick={() => void restaurar()} disabled={restaurando} className={BOTON_PRINCIPAL}>
-              {preguntar === "actualizar" ? "Actualizar" : "Restaurar"}
+              {preguntar === "actualizar" ? "Atualizar" : "Repor"}
             </button>
           </>
         }
@@ -356,19 +356,19 @@ function PaseSiempre({ datos, recargar }: PropsBloque): JSX.Element {
   };
 
   return (
-    <Fila etiqueta="Pásamelo siempre si escribe…" idEtiqueta={idEtiqueta} g={g} ayuda="Si un cliente escribe una de estas frases, tu asistente te lo pasa." idAyuda={idAyuda}>
+    <Fila etiqueta="Passa-mo sempre se escrever…" idEtiqueta={idEtiqueta} g={g} ayuda="Se um cliente escrever uma destas frases, o teu assistente passa-to." idAyuda={idAyuda}>
       <div role="group" aria-labelledby={idEtiqueta} aria-describedby={idAyuda}>
-        <Chips items={frases.map((f) => ({ clave: f, texto: f }))} desactivado={ocupado} quitar={(f) => void guardar(frases.filter((x) => x !== f))} vacio="Ninguna frase todavía." />
+        <Chips items={frases.map((f) => ({ clave: f, texto: f }))} desactivado={ocupado} quitar={(f) => void guardar(frases.filter((x) => x !== f))} vacio="Ainda nenhuma frase." />
       </div>
       <div className="mt-2.5 flex items-center gap-2 max-lg:flex-wrap">
         <label htmlFor={idNueva} className="sr-only">
-          Añadir frase
+          Adicionar frase
         </label>
         <input
           id={idNueva}
           value={nueva}
           maxLength={LIMITES.fraseReglaMax + 10}
-          placeholder="Añadir frase"
+          placeholder="Adicionar frase"
           autoComplete="off"
           aria-describedby={g.error ? g.idError : undefined}
           onChange={(e) => setNueva(e.target.value)}
@@ -381,7 +381,7 @@ function PaseSiempre({ datos, recargar }: PropsBloque): JSX.Element {
           className={`${ENTRADA_PEQ} w-full max-w-[320px]`}
         />
         <button type="button" onClick={() => void anadir()} disabled={ocupado || !nueva.trim()} className={BOTON}>
-          Añadir
+          Adicionar
         </button>
       </div>
     </Fila>
@@ -391,13 +391,13 @@ function PaseSiempre({ datos, recargar }: PropsBloque): JSX.Element {
 // ─── Frases fijas ─────────────────────────────────────────────────────────────────────────────────
 
 const FRASES: { clave: keyof FrasesFijas; etiqueta: string; ayuda?: string }[] = [
-  { clave: "pase", etiqueta: "Cuando te lo pasa" },
-  { clave: "fallo", etiqueta: "Si algo falla" },
-  { clave: "noTexto", etiqueta: "Si no es texto" },
-  { clave: "audio", etiqueta: "Si no se entiende una nota de voz" },
-  { clave: "baja", etiqueta: "Si pide que no le escriban" },
-  { clave: "presentacion", etiqueta: "Cómo se presenta", ayuda: "Tiene que decir que es un asistente virtual. {negocio} es el nombre de tu negocio." },
-  { clave: "borrarDatos", etiqueta: "Si pide que borres sus datos", ayuda: "Pon {negocio} donde va el nombre de tu negocio." },
+  { clave: "pase", etiqueta: "Quando ta passa" },
+  { clave: "fallo", etiqueta: "Se algo falhar" },
+  { clave: "noTexto", etiqueta: "Se não for texto" },
+  { clave: "audio", etiqueta: "Se não se perceber uma nota de voz" },
+  { clave: "baja", etiqueta: "Se pedir para não lhe escreverem" },
+  { clave: "presentacion", etiqueta: "Como se apresenta", ayuda: "Diz o nome dele (ex.: Isaías) e, se lhe perguntarem, que é um assistente virtual. {negocio} é o nome do teu negócio." },
+  { clave: "borrarDatos", etiqueta: "Se pedir para apagares os dados dele", ayuda: "Põe {negocio} onde vai o nome do teu negócio." },
 ];
 
 function Frases(p: PropsBloque): JSX.Element {
@@ -474,7 +474,7 @@ function Modelo({ datos, recargar }: PropsBloque): JSX.Element {
 
 // ─── Agenda fina ──────────────────────────────────────────────────────────────────────────────────
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /** «2026-12-24» → «24 dic»; de otro año, «3 ene 2027». */
 function textoCerrado(fecha: string, anoActual: string): string {
@@ -514,7 +514,7 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
   const guardarAntelacion = async (d: "1" | "0", h: string) => {
     const n = Number(h);
     if (!Number.isInteger(n) || n < 0 || n > 168) {
-      gAntelacion.fallar("La antelación va de 0 a 168 horas");
+      gAntelacion.fallar("A antecedência vai de 0 a 168 horas");
       return;
     }
     const antes = desde;
@@ -540,12 +540,12 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
 
   return (
     <div>
-      <Sub etiqueta="Antelación" idEtiqueta={idAntelacion} g={gAntelacion}>
+      <Sub etiqueta="Antecedência" idEtiqueta={idAntelacion} g={gAntelacion}>
         <div className="flex flex-wrap items-center gap-3">
           <Segmentado
             opciones={[
-              { valor: "1", texto: "Desde mañana" },
-              { valor: "0", texto: "El mismo día" },
+              { valor: "1", texto: "A partir de amanhã" },
+              { valor: "0", texto: "No mesmo dia" },
             ]}
             valor={desde}
             idEtiqueta={idAntelacion}
@@ -553,7 +553,7 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
           />
           {desde === "0" && (
             <span className="flex items-center gap-2 text-[13px] text-secundario max-lg:flex-wrap">
-              <label htmlFor={idHoras}>con al menos</label>
+              <label htmlFor={idHoras}>com pelo menos</label>
               <input
                 id={idHoras}
                 type="number"
@@ -572,15 +572,15 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
                 }}
                 className={`${ENTRADA_PEQ} w-[72px] tabular-nums`}
               />
-              <span>h de antelación</span>
+              <span>h de antecedência</span>
             </span>
           )}
         </div>
       </Sub>
 
-      <Sub etiqueta="Hasta cuándo ofrece citas" para={idSemanas} g={gSemanas}>
+      <Sub etiqueta="Até quando oferece marcações" para={idSemanas} g={gSemanas}>
         <span className="flex items-center gap-2 text-[13px] text-secundario">
-          <span>Hasta</span>
+          <span>Até</span>
           <CampoNumero
             id={idSemanas}
             valor={semanas}
@@ -597,7 +597,7 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
         </span>
       </Sub>
 
-      <Sub etiqueta="Zona horaria" para={idZona} g={gZona}>
+      <Sub etiqueta="Fuso horário" para={idZona} g={gZona}>
         <select
           id={idZona}
           value={zona}
@@ -624,15 +624,15 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
             </option>
           ))}
         </select>
-        {zonaCambiada && <LineaAtencion className="mt-2">Las citas ya reservadas se leerán en la zona nueva.</LineaAtencion>}
+        {zonaCambiada && <LineaAtencion className="mt-2">As marcações já feitas passam a ler-se no fuso novo.</LineaAtencion>}
       </Sub>
 
-      <Sub etiqueta="Festivos y cierres" idEtiqueta={idEtiquetaCerrados} g={gCerrados}>
+      <Sub etiqueta="Feriados e encerramentos" idEtiqueta={idEtiquetaCerrados} g={gCerrados}>
         <div role="group" aria-labelledby={idEtiquetaCerrados}>
           <Chips
             items={calendario.cerrados.map((f) => ({ clave: f, texto: textoCerrado(f, hoy) }))}
             desactivado={gCerrados.estado === "guardando"}
-            vacio="Ningún día cerrado."
+            vacio="Nenhum dia fechado."
             quitar={async (f) => {
               const bien = await gCerrados.ejecutar(() => guardarCampo("calendario.cerrados", calendario.cerrados.filter((x) => x !== f)));
               if (bien) void recargar();
@@ -641,7 +641,7 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
         </div>
         <div className="mt-2.5 flex items-center gap-2 max-lg:flex-wrap">
           <label htmlFor={idCerrado} className="text-[13px] text-secundario">
-            Añadir un día cerrado
+            Adicionar um dia fechado
           </label>
           <input
             id={idCerrado}
@@ -657,7 +657,7 @@ function AgendaFina({ datos, recargar }: PropsBloque): JSX.Element {
             className={`${ENTRADA_PEQ} w-[160px] tabular-nums`}
           />
           <button type="button" onClick={() => void anadirCerrado()} disabled={!cerrado || gCerrados.estado === "guardando"} className={BOTON}>
-            Añadir
+            Adicionar
           </button>
         </div>
       </Sub>
@@ -715,21 +715,21 @@ const IDIOMAS = ["es_ES", "es_MX", "es_AR", "es"];
 type Comprobacion = { tono: "ok" | "atencion" | "error" | "gris"; texto: string; enlace?: boolean; meta?: EstadoPlantilla } | null;
 
 function textoComprobacion(e: EstadoPlantilla | undefined): Comprobacion {
-  if (!e) return { tono: "gris", texto: "No se ha podido comprobar: inténtalo en un momento", enlace: true };
+  if (!e) return { tono: "gris", texto: "Não foi possível verificar: tenta daqui a pouco", enlace: true };
   switch (e.estado) {
     case "APROBADA":
-      return { tono: "ok", texto: "● Aprobado en Meta", meta: e };
+      return { tono: "ok", texto: "● Aprovado na Meta", meta: e };
     case "EN_REVISION":
-      return { tono: "atencion", texto: "● En revisión en Meta" };
+      return { tono: "atencion", texto: "● Em revisão na Meta" };
     case "RECHAZADA":
     case "PAUSADA":
-      return { tono: "error", texto: `Rechazado: ${e.motivo ?? "Meta no ha dado el motivo"}` };
+      return { tono: "error", texto: `Rejeitado: ${e.motivo ?? "a Meta não deu o motivo"}` };
     case "NO_EXISTE":
-      return { tono: "gris", texto: "Aún no está en Meta: envíalo a aprobar en Conexiones", enlace: true };
+      return { tono: "gris", texto: "Ainda não está na Meta: envia-o para aprovação em Ligações", enlace: true };
     case "SIN_CLAVES":
-      return { tono: "gris", texto: "Conecta tu WhatsApp para comprobarlo", enlace: true };
+      return { tono: "gris", texto: "Liga o teu WhatsApp para verificar", enlace: true };
     default:
-      return { tono: "gris", texto: `No se ha podido comprobar: ${e.motivo ?? "inténtalo en un momento"}`, enlace: true };
+      return { tono: "gris", texto: `Não foi possível verificar: ${e.motivo ?? "tenta daqui a pouco"}`, enlace: true };
   }
 }
 
@@ -743,7 +743,7 @@ function ConVariables({ texto }: { texto: string }): JSX.Element {
       {partes.map((parte, i) =>
         parte === "{{1}}" || parte === "{{2}}" ? (
           <span key={i} className="inline-flex rounded-[5px] bg-ok/15 px-1.5 text-[12px] leading-[18px] font-medium text-ok-texto">
-            {parte === "{{1}}" ? "Nombre del cliente" : "Nombre del negocio"}
+            {parte === "{{1}}" ? "Nome do cliente" : "Nome do negócio"}
           </span>
         ) : (
           <span key={i}>{parte}</span>
@@ -812,13 +812,13 @@ function MensajeBienvenida({ datos, recargar, irABloque }: PropsBloque & { irABl
   return (
     <div>
       <div className="flex items-center justify-between gap-4 pt-3">
-        <span className="text-[13px] leading-[18px] font-medium text-secundario">Mensaje de bienvenida</span>
+        <span className="text-[13px] leading-[18px] font-medium text-secundario">Mensagem de boas-vindas</span>
         <EstadoGuardado g={g} />
       </div>
       <div className="mt-1 grid grid-cols-[minmax(0,1fr)_160px] gap-4 max-sm:grid-cols-1">
         <div>
           <label htmlFor={idNombre} className="text-[13px] leading-[18px] font-medium">
-            Nombre en Meta
+            Nome na Meta
           </label>
           <input
             id={idNombre}
@@ -886,7 +886,7 @@ function MensajeBienvenida({ datos, recargar, irABloque }: PropsBloque & { irABl
         <ErrorCampo id={g.idError} error={errorDe("texto")} />
       </div>
 
-      <div className="mt-3 rounded-[12px] bg-[#e9e4dc] px-4 py-4" aria-label="Así lo verá el cliente" role="figure">
+      <div className="mt-3 rounded-[12px] bg-[#e9e4dc] px-4 py-4" aria-label="Assim o verá o cliente" role="figure">
         <div className="max-w-[440px] rounded-[10px] rounded-tl-[2px] bg-white px-3 py-2 text-[14px] leading-[22px] whitespace-pre-wrap text-tinta shadow-[0_1px_1px_rgba(0,0,0,0.08)]">
           <ConVariables texto={texto} />
         </div>
@@ -894,7 +894,7 @@ function MensajeBienvenida({ datos, recargar, irABloque }: PropsBloque & { irABl
 
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <button type="button" onClick={() => void comprobar()} disabled={comprobando} className={BOTON}>
-          {comprobando ? "Comprobando…" : "Comprobar en Meta"}
+          {comprobando ? "A verificar…" : "Verificar na Meta"}
         </button>
         {comprobacion && (
           <p aria-live="polite" className={`text-[13px] leading-[18px] ${COLOR_TONO[comprobacion.tono]}`}>
@@ -903,7 +903,7 @@ function MensajeBienvenida({ datos, recargar, irABloque }: PropsBloque & { irABl
               <>
                 {" "}
                 <button type="button" onClick={() => irABloque("whatsapp")} className={ENLACE}>
-                  Ir a Conexiones
+                  Ir a Ligações
                 </button>
               </>
             )}
@@ -912,7 +912,7 @@ function MensajeBienvenida({ datos, recargar, irABloque }: PropsBloque & { irABl
       </div>
       {metaDistinto && comprobacion?.meta?.texto && (
         <div className="mt-2 flex items-center gap-3 max-lg:flex-wrap">
-          <LineaAtencion>El texto aprobado en Meta es distinto.</LineaAtencion>
+          <LineaAtencion>O texto aprovado na Meta é diferente.</LineaAtencion>
           <button
             type="button"
             onClick={() => {
@@ -922,7 +922,7 @@ function MensajeBienvenida({ datos, recargar, irABloque }: PropsBloque & { irABl
             }}
             className={BOTON}
           >
-            Usar el de Meta
+            Usar o da Meta
           </button>
         </div>
       )}
@@ -944,7 +944,7 @@ function Web({ datos, recargar }: PropsBloque): JSX.Element {
         <div>
           <div className="flex items-center justify-between gap-4">
             <label htmlFor={idLema} className="text-[13px] leading-[18px] font-medium">
-              Lema
+              Slogan
             </label>
             <EstadoGuardado g={gLema} />
           </div>
@@ -966,7 +966,7 @@ function Web({ datos, recargar }: PropsBloque): JSX.Element {
         <div>
           <div className="flex items-center justify-between gap-4">
             <label htmlFor={idUrl} className="text-[13px] leading-[18px] font-medium">
-              Enlace a tu política de privacidad
+              Ligação para a tua política de privacidade
             </label>
             <EstadoGuardado g={gUrl} />
           </div>
@@ -991,7 +991,7 @@ function Web({ datos, recargar }: PropsBloque): JSX.Element {
         </div>
       </div>
       <Ayuda id={idAyuda} className="mt-2">
-        Salen en tu web.
+        Aparecem no teu site.
       </Ayuda>
     </div>
   );
@@ -1014,7 +1014,7 @@ function BorrarTodo({ recargar, refrescar }: PropsBloque): JSX.Element {
       return;
     }
     setPreguntando(false);
-    confirmar("Todo borrado");
+    confirmar("Tudo apagado");
     void refrescar();
     void recargar();
   };
@@ -1029,14 +1029,14 @@ function BorrarTodo({ recargar, refrescar }: PropsBloque): JSX.Element {
         }}
         className={`inline-flex h-9 cursor-pointer items-center rounded-[8px] border border-error-texto/50 bg-white px-3.5 text-[13px] font-medium text-error-texto transition-colors duration-150 ease-out hover:bg-error/[0.06] ${FOCO}`}
       >
-        Borrar todo, también tus clientes reales
+        Apagar tudo, também os teus clientes reais
       </button>
       <Dialogo
         abierto={preguntando}
         rol="alertdialog"
         cerrar={() => !borrando && setPreguntando(false)}
-        titulo="¿Borrar todo?"
-        descripcion="Se borran todos tus clientes, también los reales, sus conversaciones y sus citas. La configuración no cambia. No se puede deshacer."
+        titulo="Apagar tudo?"
+        descripcion="Apagam-se todos os teus clientes, também os reais, as conversas e as marcações. As definições não mudam. Não se pode desfazer."
         acciones={
           <>
             <button type="button" onClick={() => setPreguntando(false)} disabled={borrando} className={BOTON}>
@@ -1048,7 +1048,7 @@ function BorrarTodo({ recargar, refrescar }: PropsBloque): JSX.Element {
               disabled={borrando}
               className={`inline-flex h-9 cursor-pointer items-center rounded-[8px] bg-error px-3.5 text-[13px] font-medium text-white transition-colors duration-150 ease-out hover:bg-error-texto disabled:cursor-default ${FOCO}`}
             >
-              {borrando ? "Borrando…" : "Borrar todo"}
+              {borrando ? "A apagar…" : "Apagar tudo"}
             </button>
           </>
         }

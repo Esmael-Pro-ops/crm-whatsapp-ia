@@ -18,7 +18,7 @@ async function copiar(texto: string): Promise<void> {
     await navigator.clipboard.writeText(texto);
     confirmar("Copiado");
   } catch {
-    confirmar("No se ha podido copiar", { tono: "error" });
+    confirmar("Não foi possível copiar", { tono: "error" });
   }
 }
 
@@ -36,7 +36,7 @@ export function Telefono({ lead }: { lead: Lead }) {
       <span className="flex gap-1.5">
         <a href={`tel:+${lead.telefono}`} className={BOTON_PEQUENO}>
           <Phone aria-hidden className="size-3.5" strokeWidth={1.75} />
-          Llamar
+          Ligar
         </a>
         <button type="button" onClick={() => void copiar(numero)} className={BOTON_PEQUENO}>
           <Copy aria-hidden className="size-3.5" strokeWidth={1.75} />

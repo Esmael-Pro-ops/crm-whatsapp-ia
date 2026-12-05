@@ -19,7 +19,7 @@ type Origen = Prueba["origen"];
 type Accion = { texto: string; tono: "normal" | "aviso" | "error" };
 
 const MAXIMO_CLIENTE = 30;
-const NOMBRE_PRUEBA = "Laura";
+const NOMBRE_PRUEBA = "Ana";
 
 const NOMBRES_MODELO: Record<string, string> = {
   "claude-haiku-5-5": "Claude Haiku 5.5",
@@ -137,7 +137,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
     setPrueba(siguiente);
     setTurnos((t) => [...t, { tras: siguiente.mensajes.length - 1, acciones }]);
     setResultados((lista) => [...lista, r]);
-    setAnuncio(r.texto !== null ? `Tu asistente: ${r.texto}` : (acciones[0]?.texto ?? "Tu asistente no contestaría"));
+    setAnuncio(r.texto !== null ? `O teu assistente: ${r.texto}` : (acciones[0]?.texto ?? "O teu assistente não responderia"));
     alContestar?.(r);
     requestAnimationFrame(() => entrada.current?.focus());
   };
@@ -149,10 +149,10 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
   return (
     <div className="flex flex-col overflow-hidden rounded-[12px] border border-linea bg-white">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-linea px-4 py-3">
-        <p className="text-[13px] leading-[18px] text-secundario">Escríbele como si fueras un cliente. No se envía nada por WhatsApp.</p>
+        <p className="text-[13px] leading-[18px] text-secundario">Escreve-lhe como se fosses um cliente. Não se envia nada pelo WhatsApp.</p>
         <div className="flex items-center gap-2 max-lg:flex-wrap">
           <span id={`${id}-empieza`} className="text-[13px] leading-[18px] text-secundario">
-            Empieza por:
+            Começa por:
           </span>
           <div role="group" aria-labelledby={`${id}-empieza`} className="flex rounded-[8px] bg-fondo p-0.5">
             {(["formulario", "whatsapp"] as const).map((o) => (
@@ -167,7 +167,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
                   origen === o ? "cursor-default bg-white font-medium shadow-[0_1px_2px_rgba(20,20,20,0.08)]" : "cursor-pointer text-secundario hover:text-tinta"
                 }`}
               >
-                {o === "formulario" ? "Formulario" : "WhatsApp"}
+                {o === "formulario" ? "Formulário" : "WhatsApp"}
               </button>
             ))}
           </div>
@@ -179,7 +179,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
       <div ref={lista} className="flex max-h-[420px] min-h-[96px] flex-col max-lg:max-h-[min(420px,50dvh)] gap-3 overflow-y-auto bg-lienzo/60 px-4 py-4">
         {prueba.mensajes.length === 0 && !esperando && (
           <p className="m-auto max-w-[320px] text-center text-[13px] leading-[18px] text-secundario">
-            Escribe lo primero que te mandaría un cliente por WhatsApp, por ejemplo «Hola, ¿tenéis cita esta semana?».
+            Escreve a primeira coisa que um cliente te mandaria pelo WhatsApp, por exemplo «Olá, quero um sabão preto».
           </p>
         )}
         {prueba.mensajes.map((m, i) => {
@@ -200,11 +200,11 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
           );
         })}
         {prueba.mensajes.length > 0 && deCliente === 0 && !esperando && (
-          <p className="text-center text-[13px] leading-[18px] text-secundario">Contéstale como lo haría un cliente.</p>
+          <p className="text-center text-[13px] leading-[18px] text-secundario">Responde-lhe como faria um cliente.</p>
         )}
         {esperando && (
           <div className="flex flex-col items-start gap-1">
-            <span className="px-1 text-[12px] leading-4 text-secundario">Tu asistente</span>
+            <span className="px-1 text-[12px] leading-4 text-secundario">O teu assistente</span>
             <span className="inline-flex items-center gap-2 rounded-[14px] rounded-tl-[4px] border border-linea bg-white px-3.5 py-2.5 text-[13px] leading-[18px] text-secundario">
               <span aria-hidden className="flex gap-1">
                 {[0, 1, 2].map((n) => (
@@ -215,7 +215,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
                   />
                 ))}
               </span>
-              escribiendo…
+              a escrever…
             </span>
           </div>
         )}
@@ -237,7 +237,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
             {error}
           </p>
         )}
-        {lleno && <p className="text-[13px] leading-[18px] text-secundario">Has llegado al máximo: empieza de nuevo</p>}
+        {lleno && <p className="text-[13px] leading-[18px] text-secundario">Chegaste ao máximo: começa de novo</p>}
         <div className="flex items-end gap-2">
           <textarea
             ref={entrada}
@@ -252,8 +252,8 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
             rows={1}
             maxLength={1000}
             disabled={esperando || lleno}
-            aria-label="Tu mensaje"
-            placeholder="Escribe como lo haría un cliente"
+            aria-label="A tua mensagem"
+            placeholder="Escreve como faria um cliente"
             className={`${ESTILOS_TOQUE.campo} h-auto min-h-10 resize-none py-2.5 [field-sizing:content] max-h-[120px]`}
           />
           <button type="submit" disabled={!texto.trim() || esperando || lleno} className={`${ESTILOS_TOQUE.boton} max-lg:px-3`}>
@@ -265,12 +265,12 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-linea px-4 py-2.5">
         <p className="text-[12px] leading-4 text-secundario tabular-nums">
           {resultados.length > 0
-            ? `Esta prueba: ${respuestas} ${respuestas === 1 ? "respuesta" : "respuestas"} · ${COSTE.format(coste)} $ · ${NOMBRES_MODELO[ultimoModelo] ?? ultimoModelo}`
+            ? `Este ensaio: ${respuestas} ${respuestas === 1 ? "resposta" : "respostas"} · ${COSTE.format(coste)} $ · ${NOMBRES_MODELO[ultimoModelo] ?? ultimoModelo}`
             : ""}
         </p>
         <button type="button" onClick={() => empezar(origen)} className={`${ESTILOS_TOQUE.botonTexto} text-[13px] leading-[18px]`}>
           <RotateCcw aria-hidden className="size-3.5" strokeWidth={2} />
-          Empezar de nuevo
+          Começar de novo
         </button>
       </div>
     </div>
@@ -290,7 +290,7 @@ function Burbuja(p: { de: "cliente" | "agente"; texto: string; plantilla: boolea
   }
   return (
     <div className="flex flex-col items-start gap-1">
-      <span className="px-1 text-[12px] leading-4 text-secundario">{p.plantilla ? "Mensaje de bienvenida" : "Tu asistente"}</span>
+      <span className="px-1 text-[12px] leading-4 text-secundario">{p.plantilla ? "Mensagem de boas-vindas" : "O teu assistente"}</span>
       <p className="max-w-[80%] rounded-[14px] rounded-tl-[4px] border border-marca/25 bg-marca/10 px-3.5 py-2.5 text-[14px] leading-5 whitespace-pre-wrap text-tinta [overflow-wrap:anywhere]">
         {p.texto}
       </p>

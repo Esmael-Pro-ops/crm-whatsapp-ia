@@ -423,7 +423,7 @@ describe("I17: la interfaz no nombra archivos ni comandos", () => {
     const textos = archivosDeInterfaz().flatMap(textosDeInterfaz);
     // Si el extractor dejara de ver los textos, el test pasaría sin mirar nada.
     expect(textos.filter((l) => l.tipo === "jsx").length).toBeGreaterThan(300);
-    expect(textos.some((l) => l.texto === "Ajustes")).toBe(true);
+    expect(textos.some((l) => l.texto === "Definições")).toBe(true);
     const fallos = textos
       .filter((l) => NOMBRA_ARCHIVO.test(l.texto))
       .map((l) => `${l.archivo}:${l.linea}: ${l.texto}`);

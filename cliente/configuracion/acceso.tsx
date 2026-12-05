@@ -11,8 +11,8 @@ import { Ayuda, BOTON, BOTON_PRINCIPAL, ENTRADA, ErrorCampo } from "./controles"
 // La contraseña del panel en modo servidor: la pantalla de entrar (o de crearla la primera vez) y,
 // en Ajustes → Avanzado, cambiarla y cerrar la sesión. En local no se pinta nada.
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
-const NO_COINCIDEN = "Las dos contraseñas no coinciden";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
+const NO_COINCIDEN = "As duas palavras-passe não coincidem";
 const DESCONOCIDO = (() => {
   const e = explicar("desconocido");
   return e.solucion ? `${e.titulo}. ${e.solucion}` : e.titulo;
@@ -141,7 +141,7 @@ export function FormularioEntrar(p: {
     if (r.campo === "clave" || !crear) refClave.current?.focus();
   };
 
-  const titulo = p.situacion === "entrar" ? "Entrar" : "Crea la contraseña del panel";
+  const titulo = p.situacion === "entrar" ? "Entrar" : "Cria a palavra-passe do painel";
 
   return (
     <div className="w-full max-w-[380px] rounded-[14px] border border-linea bg-white p-6 sm:p-8">
@@ -155,33 +155,33 @@ export function FormularioEntrar(p: {
       </div>
 
       {p.situacion === "sin-codigo" ? (
-        <p className="text-[14px] leading-[21px] text-tinta">Pide el código de alta a quien instaló el CRM</p>
+        <p className="text-[14px] leading-[21px] text-tinta">Pede o código de acesso a quem instalou o CRM</p>
       ) : (
         <form onSubmit={enviar} noValidate className="flex flex-col gap-4">
           {crear && (
             <CampoSecreto
-              etiqueta="Código de alta"
+              etiqueta="Código de acesso"
               tipo="text"
               valor={codigo}
               cambiar={setCodigo}
               autoComplete="one-time-code"
-              ayuda="Lo ha escrito el instalador en la terminal"
+              ayuda="O instalador escreveu-o no terminal"
               enfocar
             />
           )}
           <CampoSecreto
-            etiqueta="Contraseña"
+            etiqueta="Palavra-passe"
             valor={clave}
             cambiar={setClave}
             autoComplete={crear ? "new-password" : "current-password"}
-            ayuda={crear ? `Al menos ${p.minimo} caracteres` : undefined}
+            ayuda={crear ? `Pelo menos ${p.minimo} caracteres` : undefined}
             invalido={error?.campo === "clave"}
             enfocar={!crear}
             campoRef={refClave}
           />
           {crear && (
             <CampoSecreto
-              etiqueta="Repite la contraseña"
+              etiqueta="Repete a palavra-passe"
               valor={repetida}
               cambiar={setRepetida}
               autoComplete="new-password"
@@ -196,7 +196,7 @@ export function FormularioEntrar(p: {
           )}
           <button type="submit" disabled={enviando} className={`${BOTON_PRINCIPAL} h-10 w-full text-[14px]`}>
             {enviando && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={2} />}
-            {enviando ? (crear ? "Creando…" : "Entrando…") : crear ? "Crear y entrar" : "Entrar"}
+            {enviando ? (crear ? "A criar…" : "A entrar…") : crear ? "Criar e entrar" : "Entrar"}
           </button>
         </form>
       )}
@@ -245,7 +245,7 @@ function ContrasenaDelPanel(): JSX.Element {
     setActual("");
     setNueva("");
     setRepetida("");
-    confirmar("Contraseña cambiada");
+    confirmar("Palavra-passe alterada");
   };
 
   const salir = async () => {
@@ -262,20 +262,20 @@ function ContrasenaDelPanel(): JSX.Element {
 
   return (
     <div className="py-5">
-      <h3 className="text-[15px] leading-5 font-medium">Contraseña del panel</h3>
+      <h3 className="text-[15px] leading-5 font-medium">Palavra-passe do painel</h3>
       <form onSubmit={cambiar} noValidate className="mt-3 flex max-w-[420px] flex-col gap-3">
-        <h4 className="text-[13px] leading-[18px] font-medium text-secundario">Cambiar la contraseña</h4>
-        <CampoSecreto etiqueta="Contraseña actual" valor={actual} cambiar={setActual} autoComplete="current-password" invalido={error?.campo === "actual"} campoRef={refActual} />
-        <CampoSecreto etiqueta="Contraseña nueva" valor={nueva} cambiar={setNueva} autoComplete="new-password" invalido={error?.campo === "nueva"} campoRef={refNueva} />
+        <h4 className="text-[13px] leading-[18px] font-medium text-secundario">Mudar a palavra-passe</h4>
+        <CampoSecreto etiqueta="Palavra-passe atual" valor={actual} cambiar={setActual} autoComplete="current-password" invalido={error?.campo === "actual"} campoRef={refActual} />
+        <CampoSecreto etiqueta="Palavra-passe nova" valor={nueva} cambiar={setNueva} autoComplete="new-password" invalido={error?.campo === "nueva"} campoRef={refNueva} />
         <CampoSecreto
-          etiqueta="Repite la contraseña nueva"
+          etiqueta="Repete a palavra-passe nova"
           valor={repetida}
           cambiar={setRepetida}
           autoComplete="new-password"
           invalido={error?.campo === "repetida"}
           campoRef={refRepetida}
         />
-        <Ayuda>Al cambiarla se cierra la sesión en los demás dispositivos.</Ayuda>
+        <Ayuda>Ao mudá-la, a sessão fecha-se nos outros aparelhos.</Ayuda>
         {error && (
           <p role="alert" className="text-[13px] leading-[18px] text-error-texto">
             {error.texto}
@@ -283,13 +283,13 @@ function ContrasenaDelPanel(): JSX.Element {
         )}
         <div>
           <button type="submit" disabled={cambiando} className={BOTON_PRINCIPAL}>
-            {cambiando ? "Cambiando…" : "Cambiar la contraseña"}
+            {cambiando ? "A mudar…" : "Mudar a palavra-passe"}
           </button>
         </div>
       </form>
       <div className="mt-5">
         <button type="button" onClick={() => void salir()} disabled={saliendo} className={BOTON}>
-          {saliendo ? "Cerrando sesión…" : "Cerrar sesión"}
+          {saliendo ? "A terminar sessão…" : "Terminar sessão"}
         </button>
         <ErrorCampo error={errorSalir} />
       </div>

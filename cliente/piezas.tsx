@@ -11,11 +11,11 @@ import { useEtapas } from "./negocio";
 // y las marcas de entrega de un WhatsApp.
 
 export const ETAPAS: { estado: EstadoLead; nombre: string; color: string }[] = [
-  { estado: "nuevo", nombre: "Con tu asistente", color: "var(--color-nuevo)" },
-  { estado: "conversacion", nombre: "Con tu asistente", color: "var(--color-conversacion)" },
-  { estado: "visita", nombre: "Con visita", color: "var(--color-visita)" },
-  { estado: "persona", nombre: "Te toca", color: "var(--color-persona)" },
-  { estado: "spam", nombre: "Publicidad", color: "var(--color-spam)" },
+  { estado: "nuevo", nombre: "Com o teu assistente", color: "var(--color-nuevo)" },
+  { estado: "conversacion", nombre: "Com o teu assistente", color: "var(--color-conversacion)" },
+  { estado: "visita", nombre: "Com marcação", color: "var(--color-visita)" },
+  { estado: "persona", nombre: "É a tua vez", color: "var(--color-persona)" },
+  { estado: "spam", nombre: "Publicidade", color: "var(--color-spam)" },
 ];
 
 export function etapaDe(estado: EstadoLead) {
@@ -92,21 +92,21 @@ export function Avatar({ nombre, grande = false, color }: { nombre: string; gran
 
 /** Por dónde llegó: el icono, la palabra corta y la frase completa (para `title` y lectores de pantalla). */
 export const CANALES: Record<OrigenLead, { nombre: string; frase: string; Icono: LucideIcon }> = {
-  formulario: { nombre: "Tu web", frase: "Llegó por tu web", Icono: FileText },
-  whatsapp: { nombre: "WhatsApp", frase: "Llegó por WhatsApp", Icono: MessageCircle },
-  manual: { nombre: "A mano", frase: "Lo añadiste tú", Icono: UserPlus },
-  prueba: { nombre: "Ejemplo", frase: "Ejemplo", Icono: FlaskConical },
+  formulario: { nombre: "O teu site", frase: "Chegou pelo teu site", Icono: FileText },
+  whatsapp: { nombre: "WhatsApp", frase: "Chegou pelo WhatsApp", Icono: MessageCircle },
+  manual: { nombre: "À mão", frase: "Adicionaste-o tu", Icono: UserPlus },
+  prueba: { nombre: "Exemplo", frase: "Exemplo", Icono: FlaskConical },
 };
 
 /** Por dónde llegó un cliente: quien escribió con el botón de la web sale como «Te escribió desde tu web». */
 export function canalDe(lead: Pick<Lead, "origen" | "fuente"> | undefined, origen: OrigenLead): (typeof CANALES)[OrigenLead] {
-  if (vinoDeLaWeb(lead)) return { nombre: "Tu web", frase: "Te escribió desde tu web", Icono: MessageCircle };
+  if (vinoDeLaWeb(lead)) return { nombre: "O teu site", frase: "Escreveu-te a partir do teu site", Icono: MessageCircle };
   return CANALES[origen] ?? CANALES.formulario;
 }
 
 /** La marca pequeña de los contactos de ejemplo. */
 export function ChipEjemplo() {
-  return <span className="shrink-0 rounded-[4px] bg-fondo px-1 text-[11px] leading-4 text-secundario">Ejemplo</span>;
+  return <span className="shrink-0 rounded-[4px] bg-fondo px-1 text-[11px] leading-4 text-secundario">Exemplo</span>;
 }
 
 export function Origen({ lead }: { lead: Lead }) {
@@ -124,10 +124,10 @@ export function Origen({ lead }: { lead: Lead }) {
 export function Responsable({ lead }: { lead: Lead }) {
   const [nombre, Icono, clase] =
     lead.estado === "persona"
-      ? (["Tú", UserRound, "text-atencion-texto"] as const)
+      ? (["Tu", UserRound, "text-atencion-texto"] as const)
       : lead.estado === "spam"
-        ? (["Sin respuesta", Ban, ""] as const)
-        : (["Tu asistente", Bot, ""] as const);
+        ? (["Sem resposta", Ban, ""] as const)
+        : (["O teu assistente", Bot, ""] as const);
   return (
     <span className={`inline-flex min-w-0 items-center gap-1.5 ${clase}`}>
       <Icono className="size-3.5 shrink-0" strokeWidth={1.75} />
@@ -145,13 +145,13 @@ export function Ticks({ mensaje }: { mensaje: Pick<Mensaje, "entrega" | "fallo">
     case "enviado":
       return <Check role="img" aria-label="Enviado" className="size-4 shrink-0 text-secundario" strokeWidth={2} />;
     case "entregado":
-      return <CheckCheck role="img" aria-label="Entregado" className="size-4 shrink-0 text-secundario" strokeWidth={2} />;
+      return <CheckCheck role="img" aria-label="Entregue" className="size-4 shrink-0 text-secundario" strokeWidth={2} />;
     case "leido":
-      return <CheckCheck role="img" aria-label="Leído" className="size-4 shrink-0 text-[#53bdeb]" strokeWidth={2} />;
+      return <CheckCheck role="img" aria-label="Lido" className="size-4 shrink-0 text-[#53bdeb]" strokeWidth={2} />;
     case "fallido":
       return (
-        <span className="shrink-0 text-error-texto" title={mensaje.fallo} aria-label={`No entregado: ${mensaje.fallo ?? ""}`}>
-          No entregado
+        <span className="shrink-0 text-error-texto" title={mensaje.fallo} aria-label={`Não entregue: ${mensaje.fallo ?? ""}`}>
+          Não entregue
         </span>
       );
     default:
@@ -165,5 +165,5 @@ export { resumenDatos } from "@/lib/vocabulario";
 export function haceCuanto(ts: number, ahora: Date): string {
   const ms = ahora.getTime() - ts;
   if (Math.round(ms / 60_000) < 1) return "ahora";
-  return `hace ${duracion(ms)}`;
+  return `há ${duracion(ms)}`;
 }

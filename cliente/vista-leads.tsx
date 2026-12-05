@@ -1,6 +1,7 @@
 "use client";
 
 import { BellOff, CalendarDays, X } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { EstadoLlegada } from "@/lib/api-tipos";
@@ -186,15 +187,15 @@ function LineaFallo({ entrada }: { entrada: EstadoLlegada }) {
   };
   return (
     <div className="flex items-start gap-2 max-lg:flex-wrap max-lg:items-center">
-      <p className="min-w-0 flex-1 text-[13px] leading-[18px] break-words text-error-texto max-lg:basis-full">No le ha llegado el WhatsApp: {fallo.texto}</p>
+      <p className="min-w-0 flex-1 text-[13px] leading-[18px] break-words text-error-texto max-lg:basis-full">Não lhe chegou o WhatsApp: {fallo.texto}</p>
       <button type="button" onClick={arreglar} className={`${BOTON_LINEA} -my-0.5 bg-error/10 text-error-texto hover:bg-error/15`}>
-        Arreglar
+        Corrigir
       </button>
       <button
         type="button"
         onClick={() => descartarLlegada(entrada.leadId)}
-        aria-label="Quitar aviso"
-        title="Quitar aviso"
+        aria-label="Tirar aviso"
+        title="Tirar aviso"
         className="relative z-10 -my-0.5 flex size-[22px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] text-secundario transition-colors duration-150 ease-out hover:bg-fondo hover:text-tinta max-lg:my-0 max-lg:size-11"
       >
         <X className="size-3.5" strokeWidth={2} />
@@ -223,9 +224,9 @@ function LineaViva(p: {
   // 2. El asistente debería haber contestado y no lo ha hecho.
   const callado = asistenteCallado(lead, t, escribiendo, pausadoEn);
   if (callado === "fallo") {
-    return <p className={`${linea} text-error-texto`}>Sin contestar · {sinCorte(duracion(t - (esperaDesde(lead) ?? t)))}</p>;
+    return <p className={`${linea} text-error-texto`}>Sem resposta · {sinCorte(duracion(t - (esperaDesde(lead) ?? t)))}</p>;
   }
-  if (callado === "pausa") return <p className={`${linea} text-atencion-texto`}>Asistente apagado · espera respuesta</p>;
+  if (callado === "pausa") return <p className={`${linea} text-atencion-texto`}>Assistente desligado · à espera de resposta</p>;
 
   // 3. Te toca: el motivo.
   if (lead.estado === "persona") {
@@ -233,8 +234,8 @@ function LineaViva(p: {
     return (
       <p className={`${linea} text-atencion-texto`}>
         <span className={DOS_LINEAS}>
-          {lead.motivoPersona || "Te ha pedido hablar contigo"}
-          {espera !== null && sinCorte(` · Sin responder · ${duracion(t - espera)}`)}
+          {lead.motivoPersona || "Pediu para falar contigo"}
+          {espera !== null && sinCorte(` · Sem resposta · ${duracion(t - espera)}`)}
         </span>
       </p>
     );
@@ -257,7 +258,7 @@ function LineaViva(p: {
     return (
       <p className={linea}>
         <span className="text-marca-texto">
-          {entrada.canal === "whatsapp" ? "Contestado en " : "WhatsApp enviado en "}
+          {entrada.canal === "whatsapp" ? "Respondido em " : "WhatsApp enviado em "}
           <span className="font-medium">
             <Cronometro inicio={entrada.inicio} fin={entrada.fin} enDirecto={entrada.enDirecto} />
           </span>
@@ -280,7 +281,7 @@ function LineaViva(p: {
             />
           ))}
         </span>
-        escribiendo…
+        a escrever…
       </p>
     );
   }
@@ -318,11 +319,11 @@ function LineaViva(p: {
   }
 
   // 7. El último mensaje.
-  if (!lead.mensajes.some((m) => m.de === "cliente")) return <p className={`${linea} text-secundario`}>Aún no ha contestado</p>;
+  if (!lead.mensajes.some((m) => m.de === "cliente")) return <p className={`${linea} text-secundario`}>Ainda não respondeu</p>;
   const ultimo = ultimoMensaje(lead);
   if (!ultimo) return null;
   const quien =
-    ultimo.de === "cliente" ? nombreDePila(lead.nombre) : ultimo.manual ? "Tú" : ultimo.plantilla ? "Mensaje de bienvenida" : "Tu asistente";
+    ultimo.de === "cliente" ? nombreDePila(lead.nombre) : ultimo.manual ? "Tu" : ultimo.plantilla ? "Mensagem de boas-vindas" : "O teu assistente";
   return (
     <p className={`${linea} text-secundario`}>
       <span className={DOS_LINEAS}>
@@ -387,7 +388,7 @@ function Tarjeta(p: {
               )}
             </h3>
             <p className="mt-0.5 truncate text-[13px] leading-[18px] text-secundario">
-              {lead ? sinCorte(resumenDatos(lead, cfg.campos)) : entrada ? cap(fraseDeLlegada(entrada.canal, cfg)) : ""}
+              {lead ? sinCorte(traducirServidor(resumenDatos(lead, cfg.campos))) : entrada ? cap(fraseDeLlegada(entrada.canal, cfg)) : ""}
             </p>
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
@@ -395,9 +396,9 @@ function Tarjeta(p: {
               <span className="flex items-center gap-1.5 text-secundario">
                 {ejemplo && <ChipEjemplo />}
                 {lead?.silenciadoEn && (
-                  <span title="No quiere mensajes" className="flex">
+                  <span title="Não quer mensagens" className="flex">
                     <BellOff aria-hidden className="size-3.5" strokeWidth={1.75} />
-                    <span className="sr-only">No quiere mensajes</span>
+                    <span className="sr-only">Não quer mensagens</span>
                   </span>
                 )}
                 <span title={canal.frase + (fuente ? ` · ${fuente}` : "")} className="flex">
@@ -525,14 +526,14 @@ export function VistaLeads(
         <ListaAparte tipo={aparte} bd={bd} ahora={ahora} abrir={abrir} volver={() => setAparte(null)} />
       ) : vacio ? (
         <section className="flex min-h-[max(320px,calc(100vh-292px))] flex-col items-center justify-center gap-2 rounded-[12px] bg-black/[0.035] px-6 text-center">
-          <p className="text-[17px] leading-6 font-medium">Tu asistente está listo</p>
+          <p className="text-[17px] leading-6 font-medium">O teu assistente está pronto</p>
           <a
             href="/"
             target="_blank"
             rel="noopener"
             className="text-[14px] leading-5 text-secundario underline underline-offset-2 transition-colors duration-150 ease-out hover:text-tinta"
           >
-            Abrir mi formulario
+            Abrir o meu formulário
           </a>
         </section>
       ) : (

@@ -11,14 +11,14 @@ export default function ErrorDePagina({ error, retry }: { error: unknown; retry:
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-fondo px-5 text-center text-tinta">
-      <h1 className="text-[clamp(36px,6vw,56px)] leading-[1] font-light tracking-[-0.03em] uppercase">Algo ha fallado</h1>
-      <p className="mt-4 text-[17px] leading-6 text-secundario">Vuelve a intentarlo.</p>
+      <h1 className="text-[clamp(36px,6vw,56px)] leading-[1] font-light tracking-[-0.03em] uppercase">Algo correu mal</h1>
+      <p className="mt-4 text-[17px] leading-6 text-secundario">Tenta outra vez.</p>
       <button
         type="button"
         onClick={() => retry()}
         className="mt-8 inline-flex h-[52px] cursor-pointer items-center rounded-full bg-tinta px-8 text-[15px] font-semibold text-white transition-colors duration-200 ease-out hover:bg-[#2b2b2b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
       >
-        Reintentar
+        Tentar de novo
       </button>
     </main>
   );

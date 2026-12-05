@@ -140,7 +140,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     if (!conectado) estuvoSinConexion.current = true;
     else if (estuvoSinConexion.current) {
       estuvoSinConexion.current = false;
-      confirmar("Conectado de nuevo");
+      confirmar("Ligado de novo");
     }
   }, [conectado]);
 
@@ -235,7 +235,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         setPrimerOculto(false);
         return;
       }
-      confirmar("Ejemplos quitados");
+      confirmar("Exemplos retirados");
     }
     const r = await guardarCampo("sistema.primerCliente.contestado", true);
     if (!r.ok) {
@@ -248,14 +248,14 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   // ─── La navegación ───
   const secciones: (SeccionPaleta & { Icono: typeof Users })[] = [
-    { id: "hoy", nombre: "Hoy", Icono: Sun },
+    { id: "hoy", nombre: "Hoje", Icono: Sun },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
     { id: "agenda", nombre: "Agenda", Icono: CalendarDays },
     { id: "entregas", nombre: "Entregas", Icono: Truck },
     { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
-    { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
+    { id: "configuracion", nombre: "Definições", Icono: SlidersHorizontal },
   ];
-  const tituloVista = secciones.find((s) => s.id === vista)?.nombre ?? "Hoy";
+  const tituloVista = secciones.find((s) => s.id === vista)?.nombre ?? "Hoje";
   const cita = cfg.vocabulario.cita;
 
   const contador = (id: Vista) => {
@@ -264,7 +264,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       return (
         <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-atencion/15 px-1.5 text-[12px] leading-4 font-medium text-atencion-texto tabular-nums">
           <span aria-hidden>{esperan}</span>
-          <span className="sr-only">{esperan === 1 ? "1 te espera" : `${esperan} te esperan`}</span>
+          <span className="sr-only">{esperan === 1 ? "1 à tua espera" : `${esperan} à tua espera`}</span>
         </span>
       );
     }
@@ -272,7 +272,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       return (
         <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-white/10 px-1.5 text-[12px] leading-4 font-medium text-white/70 tabular-nums">
           <span aria-hidden>{citasHoy}</span>
-          <span className="sr-only">{citasHoy === 1 ? `1 ${cita.singular} hoy` : `${citasHoy} ${cita.plural} hoy`}</span>
+          <span className="sr-only">{citasHoy === 1 ? `1 ${cita.singular} hoje` : `${citasHoy} ${cita.plural} hoje`}</span>
         </span>
       );
     }
@@ -386,10 +386,10 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
               href="/"
               target="_blank"
               rel="noopener"
-              aria-label="Ver tu web (se abre en otra pestaña)"
+              aria-label="Ver o teu site (abre noutro separador)"
               className="inline-flex w-fit items-center gap-1 rounded-[4px] text-[12px] leading-4 text-white/55 transition-colors duration-150 ease-out hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/70"
             >
-              Ver tu web
+              Ver o teu site
               <ExternalLink aria-hidden className="size-3" strokeWidth={1.75} />
             </a>
           </span>
@@ -423,7 +423,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
           )}
         </div>
 
-        <nav aria-label="Secciones del panel" className="mt-4 flex flex-1 flex-col gap-0.5">
+        <nav aria-label="Secções do painel" className="mt-4 flex flex-1 flex-col gap-0.5">
           {itemsOscuros.slice(0, -1)}
           <div className="mt-auto pt-3">{itemsOscuros.at(-1)}</div>
         </nav>
@@ -442,9 +442,9 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             ) : (
               <Volume2 aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
             )}
-            Sonido de avisos
+            Som dos avisos
             <span aria-hidden className="ml-auto text-[12px] text-white/40">
-              {silencio ? "No" : "Sí"}
+              {silencio ? "Não" : "Sim"}
             </span>
           </button>
         </div>
@@ -479,7 +479,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             ref={botonMenu}
             type="button"
             onClick={() => setMenu((abierto) => !abierto)}
-            aria-label={menu ? "Cerrar el menú" : "Abrir el menú"}
+            aria-label={menu ? "Fechar o menu" : "Abrir o menu"}
             aria-expanded={menu}
             aria-controls={idMenu}
             aria-describedby={lista && (esperan > 0 || linea.tono === "error") ? idSenales : undefined}
@@ -491,7 +491,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
               {lista && esperan > 0 && (
                 <span className="absolute top-1 right-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-atencion px-1 text-[11px] leading-none font-semibold text-tinta tabular-nums">
                   <span aria-hidden>{esperan}</span>
-                  <span className="sr-only">{esperan === 1 ? "1 te espera" : `${esperan} te esperan`}</span>
+                  <span className="sr-only">{esperan === 1 ? "1 à tua espera" : `${esperan} à tua espera`}</span>
                 </span>
               )}
               {linea.tono === "error" && (
@@ -511,7 +511,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
               id={idMenu}
               className="menu-movil absolute inset-x-0 top-14 flex max-h-[calc(100dvh-56px)] flex-col overflow-y-auto border-t border-white/10 bg-[#151515] px-3 pt-2 pb-3 text-white shadow-[0_16px_32px_rgba(0,0,0,0.25)]"
             >
-              <nav aria-label="Secciones del panel" className="flex flex-col gap-0.5">
+              <nav aria-label="Secções do painel" className="flex flex-col gap-0.5">
                 {itemsNavegacion(true)}
               </nav>
               <div className="mt-2 flex flex-col gap-1 border-t border-white/10 pt-2">
@@ -519,11 +519,11 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
                   href="/"
                   target="_blank"
                   rel="noopener"
-                  aria-label="Ver tu web (se abre en otra pestaña)"
+                  aria-label="Ver o teu site (abre noutro separador)"
                   className="flex h-12 items-center gap-2.5 rounded-[8px] px-2.5 text-[15px] leading-5 text-white/65 transition-colors duration-150 ease-out hover:bg-white/5 hover:text-white focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70"
                 >
                   <ExternalLink aria-hidden className="size-[17px] shrink-0" strokeWidth={1.75} />
-                  Ver tu web
+                  Ver o teu site
                 </a>
                 <LineaEstado bd={bd} />
                 <BotaoAvisosPainel grande />
@@ -538,9 +538,9 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
                   ) : (
                     <Volume2 aria-hidden className="size-[17px] shrink-0" strokeWidth={1.75} />
                   )}
-                  Sonido de avisos
+                  Som dos avisos
                   <span aria-hidden className="ml-auto text-[13px] text-white/40">
-                    {silencio ? "No" : "Sí"}
+                    {silencio ? "Não" : "Sim"}
                   </span>
                 </button>
               </div>
@@ -583,7 +583,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
           className="fixed top-4 left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full bg-white py-2 pr-4 pl-3 text-[13px] leading-[18px] font-medium shadow-[0_8px_24px_rgba(0,0,0,0.14)]"
         >
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-error" />
-          Sin conexión · reintentando…
+          Sem ligação · a tentar de novo…
         </p>
       )}
 
@@ -612,7 +612,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
 /** «Tu primer cliente», «tu primer paciente», «tu primera clienta»: con la palabra del negocio. */
 function primerDe(cliente: Sustantivo): string {
-  return `${cliente.genero === "f" ? "primera" : "primer"} ${cliente.singular}`;
+  return `${cliente.genero === "f" ? "primeira" : "primeiro"} ${cliente.singular}`;
 }
 
 /** «Ha llegado tu primer cliente de verdad»: arriba del contenido, del mismo ancho, sin tapar nada. */
@@ -620,24 +620,24 @@ function PrimerCliente({ contestar, cliente }: { contestar: (quitar: boolean) =>
   const primero = primerDe(cliente);
   return (
     <section
-      aria-label={`${primero.charAt(0).toUpperCase()}${primero.slice(1)} de verdad`}
+      aria-label={`${primero.charAt(0).toUpperCase()}${primero.slice(1)} a sério`}
       className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[12px] border border-linea bg-white py-3 pr-3 pl-4"
     >
-      <p className="min-w-0 text-[14px] leading-5 break-words">Ha llegado tu {primero} de verdad. ¿Quito los de ejemplo?</p>
+      <p className="min-w-0 text-[14px] leading-5 break-words">Chegou o teu {primero} a sério. Tiro os de exemplo?</p>
       <div className="flex shrink-0 flex-wrap gap-2">
         <button
           type="button"
           onClick={() => void contestar(true)}
           className="h-9 cursor-pointer max-lg:min-h-11 rounded-[8px] bg-tinta px-3.5 text-[13px] font-medium text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
         >
-          Quitar los ejemplos
+          Tirar os exemplos
         </button>
         <button
           type="button"
           onClick={() => void contestar(false)}
           className="h-9 cursor-pointer max-lg:min-h-11 rounded-[8px] border border-linea bg-white px-3.5 text-[13px] font-medium transition-colors duration-150 ease-out hover:bg-lienzo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
         >
-          Ahora no
+          Agora não
         </button>
       </div>
     </section>

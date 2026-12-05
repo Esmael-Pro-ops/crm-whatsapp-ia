@@ -1,0 +1,262 @@
+// El panel en portugués (E.I Store, Angola). Lo que el servidor guarda y calcula sigue en español
+// (historial, códigos, textos de las pruebas); aquí se traduce solo al pintarlo. Puro: lo usa el navegador.
+
+import type { DatosLineaMes, Frases, Sustantivo, Tono, Vocabulario } from "./vocabulario";
+import type { EstadoLead } from "./tipos";
+
+// ---- Las palabras del negocio ----
+
+/** Los sustantivos del sector, en portugués. En la E.I Store, la «cita» es la entrega. */
+const SUSTANTIVOS: Record<string, Sustantivo> = {
+  cita: { singular: "entrega", plural: "entregas", genero: "f" },
+  visita: { singular: "entrega", plural: "entregas", genero: "f" },
+  entrega: { singular: "entrega", plural: "entregas", genero: "f" },
+  cliente: { singular: "cliente", plural: "clientes", genero: "m" },
+  paciente: { singular: "paciente", plural: "pacientes", genero: "m" },
+  presupuesto: { singular: "orçamento", plural: "orçamentos", genero: "m" },
+};
+
+export function sustantivoPt(s: Sustantivo): Sustantivo {
+  return SUSTANTIVOS[s.singular.toLowerCase()] ?? s;
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const art = (s: Sustantivo, plural = false) => (s.genero === "f" ? (plural ? "as" : "a") : plural ? "os" : "o");
+const um = (s: Sustantivo) => (s.genero === "f" ? "uma" : "um");
+const adj = (s: Sustantivo, raiz: string, plural = false) => raiz + (s.genero === "f" ? "a" : "o") + (plural ? "s" : "");
+
+/** Las frases del panel (las mismas claves que `frases()` de vocabulario.ts), en portugués. */
+export function frasesPt(v: Vocabulario, moneda: { simbolo: string; nombre: string }): Frases {
+  const cita = sustantivoPt(v.cita);
+  const cliente = sustantivoPt(v.cliente);
+  const Cita = cap(cita.singular);
+  const Citas = cap(cita.plural);
+  const conversion = (c: number) => `${Math.round(c)} % ${art(cita, true) === "as" ? "das" : "dos"} ${cita.plural} acabam em sim`;
+  return {
+    seccionClientes: cap(cliente.plural),
+    buscarPlaceholder: `Procurar ${cliente.singular} ou telefone`,
+    nuevoCliente: `+ ${cap(cliente.singular)}`,
+    tituloNuevoCliente: `${cap(adj(cliente, "nov"))} ${cliente.singular}`,
+    conTuAsistente: "Com o teu assistente",
+    conCita: `Com ${cita.singular}`,
+    teToca: "É a tua vez",
+    teTocaATi: "É a tua vez",
+    publicidad: "Publicidade",
+    cerrados: "Fechados",
+    cita: Cita,
+    citaPasada: `${Cita} ${adj(cita, "passad")}`,
+    citasHoyYManana: `${Citas} de hoje e amanhã`,
+    sinCitasHoy: `Hoje não tens ${cita.plural}.`,
+    citasAparecenAqui: `Aqui aparecem ${art(cita, true)} ${cita.plural} que o teu assistente marcar`,
+    comoFue: `Como correu ${art(cita)} ${cita.singular}?`,
+    comoFueCorto: "Como correu?",
+    haDichoQueSi: "Disse que sim",
+    noSigue: "Não continua",
+    reabrir: "Reabrir",
+    conversion,
+    lineaMes(d: DatosLineaMes): string {
+      const partes = [
+        `${d.nuevos} ${d.nuevos === 1 ? cliente.singular : cliente.plural} ${adj(cliente, "nov", d.nuevos !== 1)}`,
+        `${d.conCita} com ${cita.singular}`,
+        `${d.si} ${d.si === 1 ? "disse" : "disseram"} que sim${d.si > 0 && d.importeSi ? ` (${d.importeSi})` : ""}`,
+      ];
+      if (d.conversion !== null) partes.push(conversion(d.conversion));
+      if (d.medianaSegundos !== null) partes.push(`primeiro WhatsApp em ${d.medianaSegundos} s (mediana)`);
+      return `Este mês: ${partes.join(" · ")}`;
+    },
+    nadieTeEspera: "Ninguém está à tua espera. O teu assistente trata de tudo.",
+    cliente: cap(cliente.singular),
+    contactoEjemplo: "Contacto de exemplo",
+    pendientes: (n: number) => (n === 1 ? "1 pendente" : `${n} pendentes`),
+    notasAyuda: `Só tu as vês; ${art(cliente)} ${cliente.singular}, nunca.`,
+    notaPlaceholder: `Algo que queiras lembrar sobre ${cliente.genero === "f" ? "esta" : "este"} ${cliente.singular}`,
+    etiquetasPlaceholder: "Separadas por vírgulas, ex.: Lobito, revendedor",
+    datoPlaceholder: "Nome, como «produto»",
+    importeConSimbolo: `Valor (${moneda.simbolo})`,
+    cobradoConSimbolo: `Cobrado (${moneda.simbolo})`,
+    zona: v.zona ? traducirServidor(v.zona) : null,
+  };
+}
+
+export function nombresEtapaPt(v: Vocabulario): Record<EstadoLead, { nombre: string; tono: Tono }> {
+  const cita = sustantivoPt(v.cita);
+  return {
+    nuevo: { nombre: "Com o teu assistente", tono: "gris" },
+    conversacion: { nombre: "Com o teu assistente", tono: "gris" },
+    visita: { nombre: `Com ${cita.singular}`, tono: "ok" },
+    persona: { nombre: "É a tua vez", tono: "atencion" },
+    spam: { nombre: "Publicidade", tono: "gris" },
+  };
+}
+
+// ---- Textos que llegan del servidor ----
+
+/** Frases enteras, tal como las escribe el servidor. */
+const EXACTAS: Record<string, string> = {
+  // Historial y avisos
+  Llegó: "Chegou",
+  "Ha contestado": "Respondeu",
+  Reabierto: "Reaberto",
+  "Ha vuelto a escribir": "Voltou a escrever",
+  "Ha pedido que no le escribamos": "Pediu para não lhe escrevermos",
+  "Devuelto a tu asistente": "Devolvido ao teu assistente",
+  "Es publicidad": "É publicidade",
+  "No es publicidad": "Não é publicidade",
+  "Lo añadiste tú": "Adicionaste-o tu",
+  "Te toca": "É a tua vez",
+  Nota: "Nota",
+  Pendiente: "Pendente",
+  "Pendiente hecho": "Pendente feito",
+  "Pendiente reabierto": "Pendente reaberto",
+  "Pendiente borrado": "Pendente apagado",
+  "Te ha pedido hablar contigo": "Pediu para falar contigo",
+  "Te escribió desde tu web": "Escreveu-te a partir do teu site",
+  "Escribió por WhatsApp": "Escreveu pelo WhatsApp",
+  "Pidió información": "Pediu informação",
+  "Ha dicho que sí": "Disse que sim",
+  "No sigue": "Não continua",
+  "Se le puede volver a escribir": "Pode-se voltar a escrever-lhe",
+  // Quién habla en el hilo y separadores
+  "Tu asistente": "O teu assistente",
+  Tú: "Tu",
+  "Mensaje de bienvenida": "Mensagem de boas-vindas",
+  "Mensaje aprobado": "Mensagem aprovada",
+  Hoy: "Hoje",
+  Ayer: "Ontem",
+  Mañana: "Amanhã",
+  // Ajustes
+  "Tu negocio": "O teu negócio",
+  "Tu web": "O teu site",
+  "Horario de citas": "Horário das marcações",
+  Conexiones: "Ligações",
+  Clásico: "Clássico",
+  Azul: "Azul",
+  Teja: "Telha",
+  Violeta: "Violeta",
+  Frambuesa: "Framboesa",
+  Grafito: "Grafite",
+  Otro: "Outro",
+  España: "Espanha",
+  México: "México",
+  Zona: "Zona",
+  // Estado del sistema
+  "Todo funciona": "Tudo funciona",
+  Arreglar: "Corrigir",
+  Cambiar: "Mudar",
+  "Tu app escucha esta cuenta": "A tua app ouve esta conta",
+  "Meta avisa a tu servidor": "A Meta avisa o teu servidor",
+  "Meta avisa a este ordenador": "A Meta avisa este computador",
+  "hace un momento": "há um momento",
+  "hace 1 día": "há 1 dia",
+  Utilidad: "Utilidade",
+  Autenticación: "Autenticação",
+  "Nombre del cliente": "Nome do cliente",
+  "Nombre del negocio": "Nome do negócio",
+  "el nombre del cliente": "o nome do cliente",
+  "el nombre del negocio": "o nome do negócio",
+  // Errores frecuentes de las rutas
+  "Tienes que entrar con tu contraseña": "Tens de entrar com a tua palavra-passe",
+  "Escribe el importe": "Escreve o valor",
+  "Lo cobrado no puede pasar del importe": "O valor cobrado não pode ser maior do que o valor total",
+  "Elige un motivo": "Escolhe um motivo",
+  "No hay cambios que guardar": "Não há alterações para guardar",
+  "No hemos podido enviarte el WhatsApp. Inténtalo de nuevo en un momento.": "Não conseguimos enviar-te o WhatsApp. Tenta outra vez daqui a pouco.",
+  Prohibido: "Proibido",
+  "No existe": "Não existe",
+  "Falta el cuerpo": "Faltam os dados",
+  "Día no válido": "Dia inválido",
+  "Hora no válida": "Hora inválida",
+  "Estado no válido": "Estado inválido",
+};
+
+/** Frases que empiezan igual y siguen con un dato: «Ficha editada: …», «Visita reservada: …». */
+const PREFIJOS: [RegExp, string][] = [
+  [/^Ficha editada: /, "Ficha editada: "],
+  [/^(Entrega|Visita|Cita) reservad[ao]/, "Entrega marcada"],
+  [/^(Entrega|Visita|Cita) cambiad[ao]/, "Entrega alterada"],
+  [/^(Entrega|Visita|Cita) anulad[ao]/, "Entrega anulada"],
+  [/^Entrega marcada para /, "Entrega marcada para "],
+  [/^Entrega remarcada de /, "Entrega remarcada de "],
+  [/^Pasado a persona/, "É a tua vez"],
+  [/^Marcado como spam/, "É publicidade"],
+  [/^Tarea añadida/, "Pendente"],
+  [/^Ha dicho que sí/, "Disse que sim"],
+  [/^No sigue/, "Não continua"],
+  [/^Faltan (\d+) pasos para recibir WhatsApp/, "Faltam $1 passos para receber WhatsApp"],
+  [/^Falta 1 paso para recibir WhatsApp/, "Falta 1 passo para receber WhatsApp"],
+];
+
+/** Palabras sueltas de fechas: «martes 3 nov a las 10:00» → «terça 3 nov às 10:00». */
+const PALABRAS_FECHA: [RegExp, string][] = [
+  [/\blunes\b/g, "segunda"],
+  [/\bmartes\b/g, "terça"],
+  [/\bmiércoles\b/g, "quarta"],
+  [/\bjueves\b/g, "quinta"],
+  [/\bviernes\b/g, "sexta"],
+  [/\bsábado\b/g, "sábado"],
+  [/\bdomingo\b/g, "domingo"],
+  [/\blun\b/g, "seg"],
+  [/^mar\b(?= \d)/, "ter"],
+  [/\bmié\b/g, "qua"],
+  [/\bjue\b/g, "qui"],
+  [/\bvie\b/g, "sex"],
+  [/\bsáb\b/g, "sáb"],
+  [/\bdom\b/g, "dom"],
+  [/\bene\b/g, "jan"],
+  [/\bmay\b/g, "mai"],
+  [/\bsep\b/g, "set"],
+  [/\bdic\b/g, "dez"],
+  [/\ba las\b/g, "às"],
+  [/^Hoy\b/, "Hoje"],
+  [/^Ayer\b/, "Ontem"],
+  [/^Mañana\b/, "Amanhã"],
+  [/\bhace (\d+) (min|h)\b/g, "há $1 $2"],
+  [/\bhace (\d+) días\b/g, "há $1 dias"],
+];
+
+/** Un texto del servidor en portugués. Lo que no se conoce sale tal cual. */
+export function traducirServidor(texto: string): string {
+  if (!texto) return texto;
+  const exacta = EXACTAS[texto];
+  if (exacta !== undefined) return exacta;
+  for (const [re, nuevo] of PREFIJOS) {
+    if (re.test(texto)) return texto.replace(re, nuevo).replace(/ · (.*)$/, (_, resto: string) => ` · ${EXACTAS[resto] ?? resto}`);
+  }
+  // «Texto: detalle»: se traduce la primera parte si se conoce.
+  const dos = texto.indexOf(": ");
+  if (dos > 0 && EXACTAS[texto.slice(0, dos)]) return `${EXACTAS[texto.slice(0, dos)]}${texto.slice(dos)}`;
+  return fechaPt(texto);
+}
+
+/** Solo las palabras de fechas. */
+export function fechaPt(texto: string): string {
+  let r = texto;
+  for (const [re, nuevo] of PALABRAS_FECHA) r = r.replace(re, nuevo);
+  return r;
+}
+
+/** El vocabulario con los sustantivos en portugués, para lo que pinta el panel. */
+export function vocabularioPt(v: Vocabulario): Vocabulario {
+  return { ...v, cita: sustantivoPt(v.cita), cliente: sustantivoPt(v.cliente), importe: sustantivoPt(v.importe), zona: v.zona ? traducirServidor(v.zona) : v.zona };
+}
+
+/** Como `formas()` de vocabulario.ts, con los artículos portugueses. */
+export function formasPt(s: Sustantivo): { el: string; los: string; un: string; uno: string; ningun: string; otro: string; lo: string; ese: string; adj(raiz: string, plural?: boolean): string } {
+  const f = s.genero === "f";
+  return {
+    el: f ? "a" : "o",
+    los: f ? "as" : "os",
+    un: um(s),
+    uno: um(s),
+    ningun: f ? "nenhuma" : "nenhum",
+    otro: f ? "outra" : "outro",
+    lo: f ? "a" : "o",
+    ese: f ? "essa" : "esse",
+    adj: (raiz: string, plural?: boolean) => adj(s, raiz, plural),
+  };
+}
+
+/** Como `concordar()`: «marcad» → «marcada», «marcados»… */
+export function concordarPt(s: Sustantivo, raiz: string, plural = false): string {
+  return adj(s, raiz, plural);
+}

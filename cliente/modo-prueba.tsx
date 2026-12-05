@@ -15,11 +15,11 @@ import { avisarCambioDeConfiguracion } from "./datos";
 // QR y la lista de números permitidos (paso 3 de la puesta en marcha y Ajustes → Conexiones), y los
 // botones de desvincular y de pasar a WhatsApp oficial. Todo habla con /api/modo-prueba.
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
 const RELEER_MS = 2_000;
 
 export const TEXTO_AVISO_PRUEBA =
-  "Modo prueba: conectas WhatsApp escaneando un QR, como WhatsApp Web. No es la vía oficial y WhatsApp puede bloquear el número. Usa un número de pruebas, nunca el de un negocio ni tu número personal.";
+  "Modo de teste: ligas o WhatsApp lendo um QR, como no WhatsApp Web. Não é a via oficial e o WhatsApp pode bloquear o número. Usa um número de teste, nunca o de um negócio nem o teu número pessoal.";
 
 type Resultado = { ok: true; estado: EstadoModoPrueba } | { ok: false; error: string; campo?: string };
 
@@ -35,7 +35,7 @@ async function pedir(cuerpo?: Record<string, unknown>): Promise<Resultado> {
   }
   const datos = (await respuesta.json().catch(() => null)) as (EstadoModoPrueba & { error?: unknown; campo?: unknown }) | { ok: false; error?: unknown; campo?: unknown } | null;
   if (!respuesta.ok || !datos || datos.ok !== true) {
-    const error = datos && typeof datos.error === "string" ? datos.error : `El servidor respondió ${respuesta.status}`;
+    const error = datos && typeof datos.error === "string" ? datos.error : `O servidor respondeu ${respuesta.status}`;
     return { ok: false, error, ...(datos && typeof datos.campo === "string" ? { campo: datos.campo } : {}) };
   }
   return { ok: true, estado: datos };
@@ -97,15 +97,15 @@ function ImagenQr(p: { texto: string }): JSX.Element {
   const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg(p.texto, { tamaño: 512, margen: 2 }))}`;
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="Código QR para vincular el móvil de pruebas" width={232} height={232} className="size-[232px] shrink-0 rounded-[10px] border border-linea bg-white p-2 [image-rendering:pixelated]" />
+    <img src={src} alt="Código QR para vincular o telemóvel de teste" width={232} height={232} className="size-[232px] shrink-0 rounded-[10px] border border-linea bg-white p-2 [image-rendering:pixelated]" />
   );
 }
 
 /** «Pasar a WhatsApp oficial»: se confirma (desvincula el móvil de pruebas) y luego `despues`. */
 export function pasarAOficial(despues: () => void): void {
-  confirmar("¿Pasar a WhatsApp oficial? Se desvincula el móvil de pruebas y se apaga el modo prueba.", {
+  confirmar("Passar para o WhatsApp oficial? O telemóvel de teste é desvinculado e o modo de teste desliga-se.", {
     accion: {
-      texto: "Pasar",
+      texto: "Passar",
       hacer: () => {
         void accionModoPrueba("oficial").then((r) => {
           if (!r.ok) confirmar(r.error, { tono: "error" });
@@ -118,7 +118,7 @@ export function pasarAOficial(despues: () => void): void {
 
 /** «Desvincular»: se confirma, cierra la sesión en el móvil y la borra de este ordenador. */
 export function desvincular(despues?: () => void): void {
-  confirmar("¿Desvincular el móvil de pruebas? Para volver a usarlo tendrás que escanear otra vez el QR.", {
+  confirmar("Desvincular o telemóvel de teste? Para o voltar a usar terás de ler o QR outra vez.", {
     accion: {
       texto: "Desvincular",
       hacer: () => {
@@ -146,11 +146,11 @@ function Vinculo(p: { estado: EstadoModoPrueba; preparar: () => void; releer: ()
   if (instalacion.fase === "instalando" || (instalacion.fase === "sin-instalar" && puente.fase === "parado")) {
     return (
       <div className="flex flex-col gap-3" aria-live="polite">
-        <Espera>Preparando el modo prueba… solo la primera vez</Espera>
-        <div className="h-1.5 w-full max-w-[360px] overflow-hidden rounded-full bg-linea" role="progressbar" aria-label="Preparando el modo prueba" aria-valuetext={instalacion.segundos !== null ? `${instalacion.segundos} s` : undefined}>
+        <Espera>A preparar o modo de teste… só da primeira vez</Espera>
+        <div className="h-1.5 w-full max-w-[360px] overflow-hidden rounded-full bg-linea" role="progressbar" aria-label="A preparar o modo de teste" aria-valuetext={instalacion.segundos !== null ? `${instalacion.segundos} s` : undefined}>
           <span className="block h-full w-1/3 animate-progreso rounded-full bg-tinta motion-reduce:animate-none" />
         </div>
-        <p className={ESTILOS.ayuda}>{instalacion.segundos !== null ? `Lleva ${instalacion.segundos} s. Suele tardar menos de un minuto.` : "Suele tardar menos de un minuto."}</p>
+        <p className={ESTILOS.ayuda}>{instalacion.segundos !== null ? `Já vai em ${instalacion.segundos} s. Costuma demorar menos de um minuto.` : "Costuma demorar menos de um minuto."}</p>
       </div>
     );
   }
@@ -158,10 +158,10 @@ function Vinculo(p: { estado: EstadoModoPrueba; preparar: () => void; releer: ()
     return (
       <div className="flex flex-col items-start gap-3">
         <p role="alert" className={ESTILOS.error}>
-          {instalacion.error ?? "No se ha podido preparar el modo prueba."}
+          {instalacion.error ?? "Não foi possível preparar o modo de teste."}
         </p>
         <button type="button" onClick={p.preparar} className={`${ESTILOS_TOQUE.botonSecundario} h-9 px-3 text-[13px]`}>
-          Reintentar
+          Tentar de novo
         </button>
       </div>
     );
@@ -171,7 +171,7 @@ function Vinculo(p: { estado: EstadoModoPrueba; preparar: () => void; releer: ()
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-[15px] leading-6 font-medium text-ok-texto">
           <Check aria-hidden className="size-4" strokeWidth={2.5} />
-          <span className="tabular-nums">{`Conectado: ${puente.numero ?? "móvil de pruebas"}`}</span>
+          <span className="tabular-nums">{`Ligado: ${puente.numero ?? "telemóvel de teste"}`}</span>
         </p>
         <button type="button" onClick={() => desvincular(() => void p.releer())} className={`${ESTILOS_TOQUE.botonTexto} text-[13px] font-normal text-secundario hover:text-tinta`}>
           Desvincular
@@ -187,12 +187,12 @@ function Vinculo(p: { estado: EstadoModoPrueba; preparar: () => void; releer: ()
           <li className="flex gap-3">
             <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-lienzo text-[12px] font-medium text-tinta">1</span>
             <span>
-              En el móvil de pruebas: <span className="font-medium text-tinta">WhatsApp → Dispositivos vinculados → Vincular un dispositivo</span>
+              No telemóvel de teste: <span className="font-medium text-tinta">WhatsApp → Dispositivos ligados → Ligar um dispositivo</span>
             </span>
           </li>
           <li className="flex gap-3">
             <span aria-hidden className="flex size-6 shrink-0 items-center justify-center rounded-full bg-lienzo text-[12px] font-medium text-tinta">2</span>
-            <span>Apunta la cámara a este código. Cambia cada poco: si caduca, sale otro solo.</span>
+            <span>Aponta a câmara para este código. Muda de vez em quando: se caducar, aparece outro sozinho.</span>
           </li>
         </ol>
       </div>
@@ -202,15 +202,15 @@ function Vinculo(p: { estado: EstadoModoPrueba; preparar: () => void; releer: ()
     return (
       <div className="flex flex-col items-start gap-3">
         <p role="alert" className={ESTILOS.error}>
-          {puente.error ? `No se ha podido conectar con WhatsApp: ${puente.error}` : "No se ha podido conectar con WhatsApp."}
+          {puente.error ? `Não foi possível ligar ao WhatsApp: ${puente.error}` : "Não foi possível ligar ao WhatsApp."}
         </p>
         <button type="button" onClick={p.preparar} className={`${ESTILOS_TOQUE.botonSecundario} h-9 px-3 text-[13px]`}>
-          Reintentar
+          Tentar de novo
         </button>
       </div>
     );
   }
-  return <Espera>Conectando con WhatsApp…</Espera>;
+  return <Espera>A ligar ao WhatsApp…</Espera>;
 }
 
 /** «¿A qué números puede contestar tu asistente?»: al menos uno, con el formato del país del negocio. */
@@ -252,9 +252,9 @@ export function ListaPermitidos(p: { estado: EstadoModoPrueba; prefijo: string; 
     >
       <div className="flex flex-col gap-1">
         <h3 id={`${id}-titulo`} className={p.titulo === false ? ESTILOS.etiqueta : "text-[16px] leading-6 font-medium text-tinta"}>
-          ¿A qué números puede contestar tu asistente?
+          A que números pode responder o teu assistente?
         </h3>
-        <p className={ESTILOS.ayuda}>Solo a estos. Los demás chats del móvil vinculado no se leen, no se guardan y no se contestan.</p>
+        <p className={ESTILOS.ayuda}>Só a estes. As outras conversas do telemóvel vinculado não se leem, não se guardam e não se respondem.</p>
       </div>
       <ul className="flex flex-col gap-2">
         {numeros.map((valor, i) => (
@@ -281,7 +281,7 @@ export function ListaPermitidos(p: { estado: EstadoModoPrueba; prefijo: string; 
             {numeros.length > 1 && (
               <button
                 type="button"
-                aria-label={`Quitar el número ${i + 1}`}
+                aria-label={`Tirar o número ${i + 1}`}
                 onClick={() => {
                   setNumeros(numeros.filter((_, j) => j !== i));
                   setGuardado(false);
@@ -299,7 +299,7 @@ export function ListaPermitidos(p: { estado: EstadoModoPrueba; prefijo: string; 
         <div>
           <button type="button" onClick={() => setNumeros([...numeros, ""])} className={`${ESTILOS_TOQUE.botonTexto} text-[13px]`}>
             <Plus aria-hidden className="size-3.5" strokeWidth={2} />
-            Añadir otro número
+            Adicionar outro número
           </button>
         </div>
       )}
@@ -310,7 +310,7 @@ export function ListaPermitidos(p: { estado: EstadoModoPrueba; prefijo: string; 
       )}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={guardando} className={ESTILOS_TOQUE.boton}>
-          {guardando ? "Guardando…" : "Guardar"}
+          {guardando ? "A guardar…" : "Guardar"}
         </button>
         {guardado && (
           <span aria-live="polite" className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ok-texto">
@@ -360,7 +360,7 @@ export function VincularMovil(p: { prefijo: string; alListo: (listo: boolean) =>
             {error}
           </p>
         ) : (
-          <Espera>Comprobando…</Espera>
+          <Espera>A verificar…</Espera>
         )}
       </section>
     );
@@ -368,7 +368,7 @@ export function VincularMovil(p: { prefijo: string; alListo: (listo: boolean) =>
 
   return (
     <div className="flex flex-col gap-6">
-      <section aria-label="Móvil de pruebas" className="min-w-0 rounded-[14px] border border-linea bg-white px-6 py-5 max-sm:px-4">
+      <section aria-label="Telemóvel de teste" className="min-w-0 rounded-[14px] border border-linea bg-white px-6 py-5 max-sm:px-4">
         <Vinculo estado={estado} preparar={preparar} releer={releer} />
       </section>
       {estado.puente.fase === "conectado" && (

@@ -8,7 +8,8 @@ import { etiquetaDia, textoCitaParaCliente } from "@/lib/cita";
 import { ventana24h } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Hueco, Lead } from "@/lib/tipos";
-import { cap, concordar } from "@/lib/vocabulario";
+import { cap } from "@/lib/vocabulario";
+import { concordarPt as concordar } from "@/lib/pt";
 import { confirmar } from "./confirmaciones";
 import { desfaseServidor } from "./datos";
 import { useNegocio } from "./negocio";
@@ -19,7 +20,7 @@ import { useNegocio } from "./negocio";
 
 // ─── Peticiones (las rutas de la cita y de retomar no tienen envoltorio en datos.ts) ──────────────
 
-const SIN_CONEXION = "Sin conexión con el servidor. Vuelve a intentarlo en un momento.";
+const SIN_CONEXION = "Sem ligação ao servidor. Tenta outra vez daqui a pouco.";
 
 type Datos = Record<string, unknown>;
 export type RespuestaApi = { ok: true; datos: Datos } | { ok: false; status: number; error: string; datos: Datos | null };
@@ -41,7 +42,7 @@ export async function pedirApi(url: string, cuerpo?: unknown): Promise<Respuesta
     location.assign("/entrar?volver=" + encodeURIComponent(location.pathname + location.search + location.hash));
   }
   if (!respuesta.ok || !datos) {
-    return { ok: false, status: respuesta.status, error: typeof datos?.error === "string" ? datos.error : `El servidor respondió ${respuesta.status}`, datos };
+    return { ok: false, status: respuesta.status, error: typeof datos?.error === "string" ? datos.error : `O servidor respondeu ${respuesta.status}`, datos };
   }
   return { ok: true, datos };
 }
@@ -191,11 +192,11 @@ export function SelectorCita({ lead, accion, cerrar, refrescar }: {
     cerrar();
     const aviso = typeof r.datos.aviso === "string" ? r.datos.aviso : null;
     if (aviso) confirmar(aviso, { ms: 6000 });
-    else confirmar(`${cap(v.cita.singular)} ${concordar(v.cita, accion === "dar" ? "reservad" : "cambiad")}${r.datos.enviado === true ? " · WhatsApp enviado" : ""}`);
+    else confirmar(`${cap(v.cita.singular)} ${concordar(v.cita, accion === "dar" ? "marcad" : "alterad")}${r.datos.enviado === true ? " · WhatsApp enviado" : ""}`);
     void refrescar?.();
   };
 
-  const tituloTexto = accion === "dar" ? "Dar cita" : "Cambiar cita";
+  const tituloTexto = accion === "dar" ? "Marcar" : "Mudar marcação";
   const nota = "text-[13px] leading-[18px] text-secundario";
 
   return createPortal(
@@ -215,18 +216,18 @@ export function SelectorCita({ lead, accion, cerrar, refrescar }: {
             {tituloTexto}
           </h2>
           <p className="mt-0.5 text-[13px] leading-[18px] text-secundario break-words">{lead.nombre}</p>
-          {accion === "cambiar" && lead.visita && <p className="mt-2 text-[14px] leading-5">Ahora: {lead.visita.texto}</p>}
+          {accion === "cambiar" && lead.visita && <p className="mt-2 text-[14px] leading-5">Agora: {lead.visita.texto}</p>}
         </div>
 
         {huecos === null ? (
           !error && (
             <p className={`${nota} flex items-center gap-2`}>
               <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={1.75} />
-              Buscando huecos libres…
+              À procura de horários livres…
             </p>
           )
         ) : huecos.length === 0 ? (
-          <p className="text-[14px] leading-5">No hay huecos libres en tu horario. Cámbialo en Ajustes → Horario de citas.</p>
+          <p className="text-[14px] leading-5">Não há horários livres no teu horário. Muda-o em Definições → Horário das marcações.</p>
         ) : (
           <div className="-mx-1 flex min-h-[132px] flex-col gap-3 overflow-y-auto overscroll-contain px-1 py-0.5">
             {porDia(huecos).map((d) => {
@@ -256,33 +257,33 @@ export function SelectorCita({ lead, accion, cerrar, refrescar }: {
             })}
             {mas && (
               <button type="button" onClick={() => void verMas()} disabled={cargandoMas} className={`${BOTON_SECUNDARIO_DIALOGO} shrink-0 self-start disabled:cursor-wait`}>
-                {cargandoMas ? "Buscando…" : "Ver más días"}
+                {cargandoMas ? "A procurar…" : "Ver mais dias"}
               </button>
             )}
           </div>
         )}
 
         {ejemplo ? (
-          <p className={nota}>Contacto de ejemplo: los mensajes no salen por WhatsApp</p>
+          <p className={nota}>Contacto de exemplo: as mensagens não saem pelo WhatsApp</p>
         ) : silenciado ? (
-          <p className={nota}>Ha pedido que no le escribamos por WhatsApp: avísale tú.</p>
+          <p className={nota}>Pediu para não lhe escrevermos pelo WhatsApp: avisa-o tu.</p>
         ) : !abierta ? (
-          <p className={nota}>La ventana de 24 h está cerrada: avísale tú o retoma con un mensaje aprobado.</p>
+          <p className={nota}>A janela de 24 h está fechada: avisa-o tu ou retoma com uma mensagem aprovada.</p>
         ) : (
           <div className="flex flex-col gap-2">
             <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-[14px] leading-5 sm:min-h-0">
               <input type="checkbox" checked={enviar} onChange={(e) => setEnviar(e.target.checked)} className="size-4 shrink-0 cursor-pointer accent-tinta" />
-              Enviarle la cita por WhatsApp
+              Enviar-lhe a marcação pelo WhatsApp
             </label>
             {enviar && elegido && trato && (
               <p className="rounded-[10px] bg-lienzo px-3 py-2 text-[13px] leading-[18px] break-words">
-                <span className="text-secundario">Le llegará: </span>«{textoCitaParaCliente(elegido, { vocabulario: v, nombre: lead.nombre, trato })}»
+                <span className="text-secundario">Vai receber: </span>«{textoCitaParaCliente(elegido, { vocabulario: v, nombre: lead.nombre, trato })}»
               </p>
             )}
           </div>
         )}
 
-        {lead.estado === "persona" && <p className="text-[13px] leading-[18px] text-atencion-texto">{`Pasa a «${frases.conCita}»: tu asistente le volverá a contestar.`}</p>}
+        {lead.estado === "persona" && <p className="text-[13px] leading-[18px] text-atencion-texto">{`Passa para «${frases.conCita}»: o teu assistente volta a responder-lhe.`}</p>}
 
         {error && (
           <p role="alert" className="text-[13px] leading-[18px] text-error-texto">
@@ -296,7 +297,7 @@ export function SelectorCita({ lead, accion, cerrar, refrescar }: {
           </button>
           <button type="button" onClick={() => void guardar()} disabled={!elegido || guardando} className={BOTON_PRIMARIO}>
             {guardando && <LoaderCircle aria-hidden className="size-4 animate-spin motion-reduce:animate-none" strokeWidth={1.75} />}
-            {guardando ? "Guardando…" : tituloTexto}
+            {guardando ? "A guardar…" : tituloTexto}
           </button>
         </div>
       </div>

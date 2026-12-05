@@ -6,7 +6,8 @@ import type { ConfiguracionPublica } from "@/lib/configuracion";
 import { aplicarEventoLlegada, cerrarConLeads, medidaDe } from "@/lib/llegadas";
 import { esEjemplo } from "@/lib/negocio";
 import type { Bd, Lead } from "@/lib/tipos";
-import { formas, nombreDePila } from "@/lib/vocabulario";
+import { nombreDePila } from "@/lib/vocabulario";
+import { formasPt as formas } from "@/lib/pt";
 import { desfaseServidor, escucharEventos } from "./datos";
 
 // Las llegadas en directo: un cliente que acaba de llegar (web, WhatsApp o «+ Cliente») y el
@@ -186,7 +187,7 @@ export function Cronometro(p: { inicio: number; fin: number | null; enDirecto: b
   return (
     <span className="tabular-nums">
       <span aria-hidden="true">{reducir ? "…" : <EnMarcha inicio={p.inicio} />}</span>
-      <span className="sr-only">Enviando…</span>
+      <span className="sr-only">A enviar…</span>
     </span>
   );
 }
@@ -196,8 +197,8 @@ export function Cronometro(p: { inicio: number; fin: number | null; enDirecto: b
  * tu web» (reformas), «pide una cita desde tu web», «te ha escrito por WhatsApp», «lo añadiste tú».
  */
 export function fraseDeLlegada(canal: EstadoLlegada["canal"], cfg: Pick<ConfiguracionPublica, "base" | "vocabulario">): string {
-  if (canal === "whatsapp") return "te ha escrito por WhatsApp";
-  if (canal === "manual") return "lo añadiste tú";
-  if (cfg.base === "reformas") return "pide presupuesto desde tu web";
-  return `pide ${formas(cfg.vocabulario.cita).un} ${cfg.vocabulario.cita.singular} desde tu web`;
+  if (canal === "whatsapp") return "escreveu-te pelo WhatsApp";
+  if (canal === "manual") return "adicionaste-o tu";
+  if (cfg.base === "reformas") return "pede orçamento a partir do teu site";
+  return `pede ${formas(cfg.vocabulario.cita).un} ${cfg.vocabulario.cita.singular} a partir do teu site`;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { FilaTeToca, MotivoTeToca } from "@/lib/inicio";
 
@@ -65,14 +66,14 @@ export function Avisos({ aviso, abrir, cerrar }: { aviso: AvisoTeToca | null; ab
             }}
             className="block w-full cursor-pointer py-3.5 pr-12 pl-5 text-left text-[14px] leading-5 break-words max-lg:pr-14 transition-colors duration-150 ease-out hover:bg-lienzo focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-tinta"
           >
-            <span className="font-medium">Te toca: {aviso.fila.nombre}</span>
+            <span className="font-medium">É a tua vez: {aviso.fila.nombre}</span>
             <span className="text-secundario"> · </span>
-            <span className={colorMotivo(aviso.fila.motivo)}>{aviso.fila.texto}</span>
+            <span className={colorMotivo(aviso.fila.motivo)}>{traducirServidor(aviso.fila.texto)}</span>
           </button>
           <button
             type="button"
             onClick={cerrar}
-            aria-label="Cerrar aviso"
+            aria-label="Fechar aviso"
             className="absolute top-2.5 right-2.5 flex size-8 cursor-pointer max-lg:top-1 max-lg:right-1 max-lg:size-11 items-center justify-center rounded-[8px] text-secundario transition-colors duration-150 ease-out hover:bg-lienzo hover:text-tinta focus-visible:outline-2 focus-visible:outline-tinta"
           >
             <X className="size-4" strokeWidth={1.75} />

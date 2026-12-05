@@ -13,11 +13,11 @@ import type { PropsBloque } from "./negocio";
 // y las citas que se han quedado fuera del horario.
 
 const DIAS: { dia: number; letra: string; nombre: string }[] = [
-  { dia: 1, letra: "L", nombre: "lunes" },
-  { dia: 2, letra: "M", nombre: "martes" },
-  { dia: 3, letra: "X", nombre: "miércoles" },
-  { dia: 4, letra: "J", nombre: "jueves" },
-  { dia: 5, letra: "V", nombre: "viernes" },
+  { dia: 1, letra: "S", nombre: "segunda" },
+  { dia: 2, letra: "T", nombre: "terça" },
+  { dia: 3, letra: "Q", nombre: "quarta" },
+  { dia: 4, letra: "Q", nombre: "quinta" },
+  { dia: 5, letra: "S", nombre: "sexta" },
   { dia: 6, letra: "S", nombre: "sábado" },
   { dia: 0, letra: "D", nombre: "domingo" },
 ];
@@ -49,8 +49,8 @@ export function BloqueAgenda(p: PropsBloque & { bd: Bd }): JSX.Element {
         {fuera > 0 && (
           <LineaAtencion className="mt-3">
             {fuera === 1
-              ? `Hay 1 ${cita.singular} ${concordar(cita, "reservad")} fuera del horario: se queda como está.`
-              : `Hay ${fuera} ${cita.plural} ${concordar(cita, "reservad", true)} fuera del horario: se quedan como están.`}
+              ? `Há 1 ${cita.singular} ${concordar(cita, "reservad")} fora do horário: fica como está.`
+              : `Há ${fuera} ${cita.plural} ${concordar(cita, "reservad", true)} fora do horário: ficam como estão.`}
           </LineaAtencion>
         )}
       </div>
@@ -87,7 +87,7 @@ function Dias({ datos, recargar }: PropsBloque): JSX.Element {
     <div className="py-4">
       <div className="flex items-center justify-between gap-4">
         <span id={idEtiqueta} className="text-[14px] leading-5 font-medium">
-          Días
+          Dias
         </span>
         <EstadoGuardado g={g} />
       </div>
@@ -148,7 +148,7 @@ function Horas({ datos, recargar }: PropsBloque): JSX.Element {
   const tramo = async (sustituir: boolean) => {
     const generadas = generarHoras(desde, hasta, Number(cada));
     if (generadas.length === 0) {
-      g.fallar("Revisa el tramo: la primera hora va antes que la última y cada cuánto, en minutos");
+      g.fallar("Revê o intervalo: a primeira hora vem antes da última, e de quanto em quanto tempo, em minutos");
       return;
     }
     await guardar(sustituir ? generadas : [...horas, ...generadas]);
@@ -162,7 +162,7 @@ function Horas({ datos, recargar }: PropsBloque): JSX.Element {
         <span id={idEtiqueta} className="text-[14px] leading-5 font-medium">
           Horas
           <span className="ml-2 text-[12px] font-normal text-secundario">
-            {horas.length} {horas.length === 1 ? "hora" : "horas"} al día
+            {horas.length} {horas.length === 1 ? "hora" : "horas"} por dia
           </span>
         </span>
         <EstadoGuardado g={g} />
@@ -171,14 +171,14 @@ function Horas({ datos, recargar }: PropsBloque): JSX.Element {
         <Chips items={horas.map((h) => ({ clave: h, texto: h }))} desactivado={ocupado} quitar={(h) => void guardar(horas.filter((x) => x !== h))} />
       </div>
       <p id={idAyuda} className="mt-2.5 text-[13px] leading-[18px] text-secundario">
-        Una cita por hueco: si atendéis a varias personas a la vez, de momento pon horas distintas.
+        Uma marcação por horário: se atendem várias pessoas ao mesmo tempo, por agora põe horas diferentes.
       </p>
       <ErrorCampo id={g.idError} error={g.error} />
 
       {/* En el móvil, cada etiqueta encima de sus campos. */}
       <div className="mt-4 grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 rounded-[10px] border border-linea px-4 py-3.5 max-lg:grid-cols-1 max-lg:gap-y-2 max-sm:px-3">
         <label htmlFor={idAnadir} className="text-[13px] leading-[18px] font-medium">
-          Añadir hora
+          Adicionar hora
         </label>
         <div className="flex items-center gap-2">
           <input
@@ -197,17 +197,17 @@ function Horas({ datos, recargar }: PropsBloque): JSX.Element {
             className={`${ENTRADA_PEQ} w-[96px] tabular-nums`}
           />
           <button type="button" onClick={() => void anadir()} disabled={ocupado || !nueva.trim()} className={BOTON}>
-            Añadir
+            Adicionar
           </button>
         </div>
 
-        <span className="text-[13px] leading-[18px] font-medium max-lg:mt-2">Generar</span>
+        <span className="text-[13px] leading-[18px] font-medium max-lg:mt-2">Gerar</span>
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-secundario">
-          <label htmlFor={idDesde}>de</label>
+          <label htmlFor={idDesde}>das</label>
           <input id={idDesde} type="time" value={desde} onChange={(e) => setDesde(e.target.value)} className={`${ENTRADA_PEQ} w-[104px] tabular-nums`} />
-          <label htmlFor={idHasta}>a</label>
+          <label htmlFor={idHasta}>às</label>
           <input id={idHasta} type="time" value={hasta} onChange={(e) => setHasta(e.target.value)} className={`${ENTRADA_PEQ} w-[104px] tabular-nums`} />
-          <label htmlFor={idCada}>cada</label>
+          <label htmlFor={idCada}>a cada</label>
           <input
             id={idCada}
             type="number"
@@ -221,10 +221,10 @@ function Horas({ datos, recargar }: PropsBloque): JSX.Element {
           <span>min</span>
           <span className="ml-auto flex gap-2 max-lg:ml-0 max-lg:flex-wrap">
             <button type="button" onClick={() => void tramo(false)} disabled={ocupado} className={BOTON}>
-              Añadir tramo
+              Adicionar intervalo
             </button>
             <button type="button" onClick={() => void tramo(true)} disabled={ocupado} className={BOTON}>
-              Sustituir
+              Substituir
             </button>
           </span>
         </div>

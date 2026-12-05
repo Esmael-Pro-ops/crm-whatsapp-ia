@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { traducirServidor } from "@/lib/pt";
 import type { Cambio, EventoPanel, Llegada, LlegadaFallida, TipoCambio } from "@/lib/api-tipos";
 import { CANAL_CONFIGURACION } from "@/lib/configuracion";
 import { explicar, type CodigoError } from "@/lib/errores";
@@ -24,7 +25,7 @@ const TEXTO_DESCONOCIDO = textoDe("desconocido");
 
 function textoDe(codigo: CodigoError): string {
   const e = explicar(codigo);
-  return e.solucion ? `${e.titulo}. ${e.solucion}` : e.titulo;
+  return traducirServidor(e.solucion ? `${e.titulo}. ${e.solucion}` : e.titulo);
 }
 
 function enviar(url: string, cuerpo: unknown): Promise<Response> {

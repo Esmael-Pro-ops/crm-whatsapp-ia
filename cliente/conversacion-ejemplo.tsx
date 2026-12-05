@@ -28,7 +28,7 @@ export function ConversacionEjemplo({ mensajes }: { mensajes: MensajeEjemplo[] }
   }, []);
 
   return (
-    <ol ref={lista} aria-label="Conversación de ejemplo" className="burbujas flex flex-col gap-2.5 text-[14px] leading-5">
+    <ol ref={lista} aria-label="Conversa de exemplo" className="burbujas flex flex-col gap-2.5 text-[14px] leading-5">
       {mensajes.map((mensaje, orden) => (
         <li
           key={orden}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { traducirServidor } from "@/lib/pt";
 import type { EstadoPlantilla } from "@/lib/api-tipos";
 import { SECCIONES_CONFIGURACION, type IdSeccionConfiguracion } from "@/lib/configuracion";
 import type { Bd } from "@/lib/tipos";
@@ -72,14 +73,14 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
       <div className="w-full">
         {error ? (
           <div role="alert" className="flex items-center justify-between gap-4 rounded-[14px] border border-linea bg-white px-6 py-5">
-            <p className="text-[14px] leading-5">No se han podido cargar los ajustes.</p>
+            <p className="text-[14px] leading-5">Não foi possível carregar as definições.</p>
             <button type="button" onClick={() => void recargar()} className={BOTON}>
-              Reintentar
+              Tentar de novo
             </button>
           </div>
         ) : (
           <p aria-live="polite" className="px-1 py-5 text-[14px] leading-5 text-secundario">
-            Cargando ajustes…
+            A carregar as definições…
           </p>
         )}
       </div>
@@ -93,19 +94,19 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
 
   return (
     <div className="flex w-full flex-col gap-5 pb-10">
-      <Bloque id={SECCION.negocio.ancla} titulo={SECCION.negocio.nombre} tituloRef={refTitulo("negocio")}>
+      <Bloque id={SECCION.negocio.ancla} titulo={traducirServidor(SECCION.negocio.nombre)} tituloRef={refTitulo("negocio")}>
         <BloqueNegocio {...comun} plantillas={plantillas} />
       </Bloque>
-      <Bloque id={SECCION.web.ancla} titulo={SECCION.web.nombre} tituloRef={refTitulo("web")}>
+      <Bloque id={SECCION.web.ancla} titulo={traducirServidor(SECCION.web.nombre)} tituloRef={refTitulo("web")}>
         <BloqueWeb {...comun} />
       </Bloque>
-      <Bloque id={SECCION.asistente.ancla} titulo={SECCION.asistente.nombre} tituloRef={refTitulo("asistente")}>
+      <Bloque id={SECCION.asistente.ancla} titulo={traducirServidor(SECCION.asistente.nombre)} tituloRef={refTitulo("asistente")}>
         <BloqueAsistente {...comun} bd={bd} plantillas={plantillas} releerPlantillas={releerPlantillas} informacionNueva={informacionNueva} />
       </Bloque>
-      <Bloque id={SECCION.agenda.ancla} titulo={SECCION.agenda.nombre} tituloRef={refTitulo("agenda")}>
+      <Bloque id={SECCION.agenda.ancla} titulo={traducirServidor(SECCION.agenda.nombre)} tituloRef={refTitulo("agenda")}>
         <BloqueAgenda {...comun} bd={bd} />
       </Bloque>
-      <Bloque id={SECCION.whatsapp.ancla} titulo={SECCION.whatsapp.nombre} tituloRef={refTitulo("whatsapp")}>
+      <Bloque id={SECCION.whatsapp.ancla} titulo={traducirServidor(SECCION.whatsapp.nombre)} tituloRef={refTitulo("whatsapp")}>
         <div className="pt-3 pb-4">
           <Conexiones />
         </div>

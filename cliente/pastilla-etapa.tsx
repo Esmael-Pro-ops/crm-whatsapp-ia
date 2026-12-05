@@ -4,7 +4,8 @@ import { ChevronDown, LoaderCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { momentoDeHueco } from "@/lib/agenda";
 import type { Lead } from "@/lib/tipos";
-import { cap, concordar, formas, type Tono } from "@/lib/vocabulario";
+import { cap, type Tono } from "@/lib/vocabulario";
+import { formasPt as formas, concordarPt as concordar } from "@/lib/pt";
 import { abrirCierre } from "./cierre";
 import { confirmar } from "./confirmaciones";
 import { cambiarEtapa, cerrarVisita, desfaseServidor } from "./datos";
@@ -22,9 +23,9 @@ export async function llevarloYo(lead: Lead, refrescar?: () => Promise<void>): P
     confirmar(fallo, { tono: "error" });
     return;
   }
-  confirmar("Tu asistente ya no le contesta", {
+  confirmar("O teu assistente já não lhe responde", {
     accion: {
-      texto: "Deshacer",
+      texto: "Desfazer",
       hacer: () => {
         void cambiarEtapa(lead.id, "asistente").then((otro) => {
           if (otro) confirmar(otro, { tono: "error" });
@@ -70,27 +71,27 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
   // «Con visita» nunca es un cambio de etapa suelto: se llega dando la cita.
   const opcionesCita: { id: Opcion; texto: string }[] = citaFutura(lead, zona)
     ? [
-        { id: "cambiar", texto: "Cambiar cita" },
-        { id: "anular", texto: "Anular cita" },
+        { id: "cambiar", texto: "Mudar marcação" },
+        { id: "anular", texto: "Anular marcação" },
       ]
-    : [{ id: "dar", texto: "Dar cita" }];
+    : [{ id: "dar", texto: "Marcar" }];
 
   const opciones: { id: Opcion; texto: string }[] = cerrado
     ? [{ id: "reabrir", texto: frases.reabrir }]
     : lead.estado === "spam"
-      ? [{ id: "no-spam", texto: "No es publicidad" }]
+      ? [{ id: "no-spam", texto: "Não é publicidade" }]
       : lead.estado === "persona"
         ? [
             ...opcionesCita,
-            { id: "devolver", texto: "Devolver a tu asistente" },
+            { id: "devolver", texto: "Devolver ao teu assistente" },
             { id: "si", texto: frases.haDichoQueSi },
             { id: "no", texto: frases.noSigue },
-            { id: "spam", texto: "Es publicidad" },
+            { id: "spam", texto: "É publicidade" },
           ]
         : [
             ...opcionesCita,
-            { id: "llevo", texto: "Lo llevo yo" },
-            { id: "spam", texto: "Es publicidad" },
+            { id: "llevo", texto: "Fico eu com ele" },
+            { id: "spam", texto: "É publicidade" },
             { id: "si", texto: frases.haDichoQueSi },
             { id: "no", texto: frases.noSigue },
           ];
@@ -165,10 +166,10 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
         return;
       case "spam":
         if (citaFutura(lead, zona)) setPregunta("spam");
-        else void hacer(cambiarEtapa(lead.id, "spam"), "Movido a Publicidad");
+        else void hacer(cambiarEtapa(lead.id, "spam"), "Movido para Publicidade");
         return;
       case "no-spam":
-        void hacer(cambiarEtapa(lead.id, "no-spam"), "Ya no está en Publicidad");
+        void hacer(cambiarEtapa(lead.id, "no-spam"), "Já não está em Publicidade");
         return;
       case "si":
       case "no":
@@ -177,7 +178,7 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
         abrirCierre(lead, { accion: o });
         return;
       case "reabrir":
-        void hacer(cerrarVisita(lead.id, { accion: "reabrir" }), "Reabierto");
+        void hacer(cerrarVisita(lead.id, { accion: "reabrir" }), "Reaberto");
         return;
     }
   };
@@ -244,10 +245,10 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
             <div role="group" aria-labelledby={`${id}-pregunta`} className="p-2">
               <p id={`${id}-pregunta`} className="text-[13px] leading-[18px]">
                 {pregunta === "devolver"
-                  ? "Tu asistente volverá a contestarle."
+                  ? "O teu assistente volta a responder-lhe."
                   : pregunta === "anular"
-                    ? `¿Anular ${formas(sustantivo).el} ${cita} del ${lead.visita?.texto ?? ""}? El hueco queda libre.`
-                    : `Se anula su ${cita} del ${lead.visita?.texto ?? ""} y el hueco queda libre.`}
+                    ? `Anular ${formas(sustantivo).el} ${cita} de ${lead.visita?.texto ?? ""}? O horário fica livre.`
+                    : `Anula-se a ${cita} de ${lead.visita?.texto ?? ""} e o horário fica livre.`}
               </p>
               {error && (
                 <p role="alert" className="mt-2 text-[12px] leading-4 text-error-texto">
@@ -268,15 +269,15 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
                   disabled={ocupado}
                   onClick={() =>
                     void (pregunta === "devolver"
-                      ? hacer(cambiarEtapa(lead.id, "asistente"), "Devuelto a tu asistente")
+                      ? hacer(cambiarEtapa(lead.id, "asistente"), "Devolvido ao teu assistente")
                       : pregunta === "anular"
                         ? hacer(anularCita(lead.id), anulada)
-                        : hacer(cambiarEtapa(lead.id, "spam"), "Movido a Publicidad"))
+                        : hacer(cambiarEtapa(lead.id, "spam"), "Movido para Publicidade"))
                   }
                   className="flex h-8 cursor-pointer items-center gap-1.5 rounded-[8px] bg-tinta px-3 text-[13px] font-medium text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:cursor-wait max-sm:h-11 max-sm:px-4"
                 >
                   {ocupado && <LoaderCircle aria-hidden className="size-3.5 animate-spin" strokeWidth={1.75} />}
-                  {pregunta === "devolver" ? "Devolver" : pregunta === "anular" ? "Anular" : "Es publicidad"}
+                  {pregunta === "devolver" ? "Devolver" : pregunta === "anular" ? "Anular" : "É publicidade"}
                 </button>
               </div>
             </div>

@@ -7,7 +7,16 @@ import { momentoDeHueco } from "@/lib/agenda";
 import { LIMITES } from "@/lib/configuracion";
 import { importeMaximo, MONEDAS } from "@/lib/regional";
 import { MOTIVOS_NO_SIGUE, type Lead, type MotivoNoSigue } from "@/lib/tipos";
-import { formas } from "@/lib/vocabulario";
+
+// Los motivos se guardan con su código de siempre; aquí solo cambia cómo se leen.
+const MOTIVO_PT: Record<MotivoNoSigue, string> = {
+  Precio: "Preço",
+  "Se lo ha pensado": "Ficou de pensar",
+  "Ha elegido a otro": "Escolheu outro",
+  "No contesta": "Não responde",
+  Otro: "Outro",
+};
+import { formasPt as formas } from "@/lib/pt";
 import { confirmar } from "./confirmaciones";
 import { cerrarVisita, desfaseServidor } from "./datos";
 import { useNegocio } from "./negocio";
@@ -113,13 +122,13 @@ function Formulario({ datos }: { datos: Abierto }) {
     if (accion === "si") {
       const cantidad = leerCantidad(importe);
       const senal = cobrado.trim() ? leerCantidad(cobrado) : null;
-      if (!importe.trim()) e.importe = "Escribe el importe";
-      else if (cantidad === null || cantidad > importeMaximo(moneda)) e.importe = `El importe tiene que ser una cantidad en ${enMoneda}, sin decimales`;
-      if (cobrado.trim() && senal === null) e.cobrado = `Lo cobrado tiene que ser una cantidad en ${enMoneda}, sin decimales`;
-      else if (cantidad !== null && senal !== null && senal > cantidad) e.cobrado = "Lo cobrado no puede pasar del importe";
+      if (!importe.trim()) e.importe = "Escreve o valor";
+      else if (cantidad === null || cantidad > importeMaximo(moneda)) e.importe = `O valor tem de ser uma quantia em ${enMoneda}, sem casas decimais`;
+      if (cobrado.trim() && senal === null) e.cobrado = `O valor cobrado tem de ser uma quantia em ${enMoneda}, sem casas decimais`;
+      else if (cantidad !== null && senal !== null && senal > cantidad) e.cobrado = "O valor cobrado não pode ser maior do que o valor total";
       p = { accion: "si", importe: cantidad ?? 0, cobrado: senal };
     } else {
-      if (!motivo) e.motivo = "Elige un motivo";
+      if (!motivo) e.motivo = "Escolhe um motivo";
       p = { accion: "no", motivo: motivo ?? "Otro", ...(nota.trim() ? { nota: nota.trim() } : {}) };
     }
     if (Object.keys(e).length) {
@@ -147,7 +156,7 @@ function Formulario({ datos }: { datos: Abierto }) {
       return;
     }
     cerrarDialogo();
-    confirmar(accion === "si" ? "Apuntado: ha dicho que sí" : "Apuntado: no sigue");
+    confirmar(accion === "si" ? "Registado: disse que sim" : "Registado: não continua");
   };
 
   // Escape cierra solo este diálogo (no la ficha de detrás) y el tabulador no sale de él.
@@ -235,7 +244,7 @@ function Formulario({ datos }: { datos: Abierto }) {
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-cobrado`} className="text-[13px] leading-[18px] text-secundario">
-                Señal cobrada (opcional)
+                Sinal cobrado (opcional)
               </label>
               <input
                 id={`${id}-cobrado`}
@@ -271,7 +280,7 @@ function Formulario({ datos }: { datos: Abierto }) {
                       aria-invalid={!!errores.motivo}
                       className="sr-only"
                     />
-                    {m}
+                    {MOTIVO_PT[m]}
                   </label>
                 ))}
               </div>
@@ -295,7 +304,7 @@ function Formulario({ datos }: { datos: Abierto }) {
             </div>
             {citaFutura && (
               <p className="text-[13px] leading-[18px] text-secundario">
-                Si tenía {formas(cita).un} {cita.singular} pendiente, se anula y el hueco queda libre.
+                Se tinha {formas(cita).un} {cita.singular} pendente, é anulada e o horário fica livre.
               </p>
             )}
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Check } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useEffect, useState } from "react";
 
 // Avisos breves de «guardado», abajo en el centro. Cualquier parte del panel los lanza con confirmar().
@@ -24,7 +25,7 @@ interface Detalle {
 
 export function confirmar(texto: string, o?: { accion?: { texto: string; hacer: () => void }; ms?: number; tono?: "normal" | "error" }): void {
   const detalle: Detalle = {
-    texto,
+    texto: traducirServidor(texto),
     accion: o?.accion,
     ms: o?.ms ?? (o?.accion ? DURACION_CON_ACCION_MS : DURACION_MS),
     tono: o?.tono ?? "normal",

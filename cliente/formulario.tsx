@@ -13,9 +13,9 @@ const ESTILO_ETIQUETA = "block text-[10px] leading-3 font-medium tracking-[0.08e
 const ESTILO_INPUT =
   "mt-0.5 block w-full appearance-none bg-transparent text-[15px] leading-5 text-white outline-none placeholder:text-white/45";
 
-const FALTA_ACEPTAR = "Marca la casilla para que podamos escribirte por WhatsApp.";
-const SIN_CONEXION = "No hemos podido enviarte el WhatsApp. Inténtalo de nuevo en un momento.";
-const ENVIANDO = "Enviando tu WhatsApp…";
+const FALTA_ACEPTAR = "Marca a caixa para podermos escrever-te pelo WhatsApp.";
+const SIN_CONEXION = "Não conseguimos enviar-te o WhatsApp. Tenta outra vez daqui a pouco.";
+const ENVIANDO = "A enviar o teu WhatsApp…";
 const PARAMETROS_FUENTE = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "gclid", "fbclid"] as const;
 
 type Campo = "nombre" | "telefono" | "email" | "zona" | "consentimiento";
@@ -162,7 +162,7 @@ export function Formulario(p: { textos: Omit<Portada["formulario"], "zona">; neg
   const enviado = estado === "enviado";
   const enviando = estado === "enviando";
   const privacidad = textos.urlPrivacidad && /^https?:\/\//.test(textos.urlPrivacidad) ? textos.urlPrivacidad : null;
-  const pistaCifras = digitos > 0 ? `${digitos} cifras. De otro país: con + y su prefijo.` : undefined;
+  const pistaCifras = digitos > 0 ? `${digitos} algarismos. De outro país: com + e o indicativo.` : undefined;
 
   return (
     <div className="cristal-formulario relative w-full max-w-[380px] p-6 lg:w-[380px] lg:shrink-0">
@@ -180,7 +180,7 @@ export function Formulario(p: { textos: Omit<Portada["formulario"], "zona">; neg
         </div>
 
         <label className={ESTILO_CAMPO}>
-          <span className={ESTILO_ETIQUETA}>Nombre</span>
+          <span className={ESTILO_ETIQUETA}>Nome</span>
           <input
             ref={campos.nombre}
             required
@@ -193,7 +193,7 @@ export function Formulario(p: { textos: Omit<Portada["formulario"], "zona">; neg
         </label>
 
         <label className={ESTILO_CAMPO}>
-          <span className={ESTILO_ETIQUETA}>Teléfono (WhatsApp)</span>
+          <span className={ESTILO_ETIQUETA}>Telefone (WhatsApp)</span>
           <input
             ref={campos.telefono}
             required
@@ -278,7 +278,7 @@ export function Formulario(p: { textos: Omit<Portada["formulario"], "zona">; neg
                   rel="noopener noreferrer"
                   className="whitespace-nowrap underline decoration-white/50 underline-offset-2 transition-colors duration-200 ease-out hover:decoration-white"
                 >
-                  Política de privacidad
+                  Política de privacidade
                 </a>
               </>
             )}

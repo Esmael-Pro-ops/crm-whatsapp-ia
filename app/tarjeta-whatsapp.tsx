@@ -17,8 +17,8 @@ export function TarjetaWhatsApp(p: { enlace: string | null; mensaje: string; chi
         ))}
       </div>
 
-      <h2 className="text-[28px] leading-[1.1] font-light tracking-[-0.02em]">Escríbenos por WhatsApp</h2>
-      <p className="mt-2 text-[15px] leading-[22px] opacity-85">Nuestro asistente te contesta al momento.</p>
+      <h2 className="text-[28px] leading-[1.1] font-light tracking-[-0.02em]">Fala connosco pelo WhatsApp</h2>
+      <p className="mt-2 text-[15px] leading-[22px] opacity-85">O nosso assistente responde-te na hora.</p>
 
       {enlace ? (
         <>
@@ -32,23 +32,23 @@ export function TarjetaWhatsApp(p: { enlace: string | null; mensaje: string; chi
             <MessageCircle aria-hidden className="size-5" strokeWidth={2} />
             Abrir WhatsApp
           </a>
-          <p className="mt-3 text-[12px] leading-4 opacity-75">Se abre con este mensaje ya escrito: «{mensaje}»</p>
+          <p className="mt-3 text-[12px] leading-4 opacity-75">Abre com esta mensagem já escrita: «{mensaje}»</p>
 
           {/* En el ordenador, el mismo enlace en un QR: se escanea con el móvil y se escribe desde allí. */}
           <div className="mt-5 hidden items-center gap-4 border-t border-white/20 pt-5 lg:flex">
             <img
               src={qrDataUrl(enlace)}
-              alt="Código QR que abre WhatsApp con el mensaje escrito"
+              alt="Código QR que abre o WhatsApp com a mensagem escrita"
               width={136}
               height={136}
               className="size-[136px] shrink-0 rounded-[12px] bg-white p-1.5"
             />
-            <p className="text-[14px] leading-5 opacity-85">Escanéalo con tu móvil</p>
+            <p className="text-[14px] leading-5 opacity-85">Lê-o com o teu telemóvel</p>
           </div>
         </>
       ) : (
         <p role="status" className="mt-5 rounded-[14px] border border-white/25 bg-white/10 px-4 py-3 text-[14px] leading-5">
-          WhatsApp todavía no está conectado.
+          O WhatsApp ainda não está ligado.
         </p>
       )}
     </div>

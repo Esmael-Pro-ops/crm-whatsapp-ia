@@ -27,8 +27,8 @@ export async function generateMetadata(): Promise<Metadata> {
   const logo = c.negocio.logoUrl?.startsWith("/api/logo?") ? c.negocio.logoUrl : null;
   return {
     title: c.negocio.nombre,
-    description: "Contesta a tus clientes por WhatsApp en segundos, les da cita y te avisa cuando te toca a ti.",
-    applicationName: "CRM de WhatsApp con IA",
+    description: "Responde aos teus clientes no WhatsApp em segundos, marca-lhes a entrega e avisa-te quando é a tua vez.",
+    applicationName: "CRM de WhatsApp com IA",
     icons: { icon: logo ?? "/icono.svg" },
   };
 }

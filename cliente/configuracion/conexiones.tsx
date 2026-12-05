@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, RotateCw } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useCallback, useEffect, useId, useRef, useState, type JSX } from "react";
 import type { EstadoConexiones, EstadoFila, EstadoPlantilla, FilaConexion, IdPlantillaApp } from "@/lib/api-tipos";
 import { NO_DISPONIBLE_EN_PRUEBA } from "@/lib/modo-prueba-reglas";
@@ -44,43 +45,43 @@ export const TEXTO_TONO: Record<Tono, string> = {
 /** «hace un momento», «hace 5 min», «hace 2 h», como lo cuenta el servidor. */
 export function hace(ts: number, ahora: number): string {
   const minutos = Math.floor(Math.max(0, ahora - ts) / MINUTO);
-  if (minutos < 1) return "hace un momento";
-  if (minutos < 60) return `hace ${minutos} min`;
+  if (minutos < 1) return "há um momento";
+  if (minutos < 60) return `há ${minutos} min`;
   const horas = Math.floor(minutos / 60);
-  if (horas < 24) return `hace ${horas} h`;
+  if (horas < 24) return `há ${horas} h`;
   const dias = Math.floor(horas / 24);
-  return dias === 1 ? "hace 1 día" : `hace ${dias} días`;
+  return dias === 1 ? "há 1 dia" : `há ${dias} dias`;
 }
 
-const CATEGORIAS: Record<string, string> = { UTILITY: "Utilidad", MARKETING: "Marketing", AUTHENTICATION: "Autenticación" };
+const CATEGORIAS: Record<string, string> = { UTILITY: "Utilidade", MARKETING: "Marketing", AUTHENTICATION: "Autenticação" };
 
 export const NOMBRES_PLANTILLA: Record<IdPlantillaApp, string> = {
-  bienvenida: "Mensaje de bienvenida",
-  aviso: "Aviso al comercial",
-  retomar: "Retomar la conversación",
+  bienvenida: "Mensagem de boas-vindas",
+  aviso: "Aviso ao responsável",
+  retomar: "Retomar a conversa",
 };
 
 /** Para qué sirve cada mensaje que no es imprescindible: así nadie lo toma por un fallo. */
 const PARA_QUE: Partial<Record<IdPlantillaApp, string>> = {
-  aviso: "Opcional. Sin este mensaje, los avisos solo te llegan si has escrito al número del negocio en las últimas 24 h.",
-  retomar: "Opcional. Para volver a escribir a un cliente que lleva más de 24 h sin contestar.",
+  aviso: "Opcional. Sem esta mensagem, os avisos só te chegam se escreveste ao número do negócio nas últimas 24 h.",
+  retomar: "Opcional. Para voltar a escrever a um cliente que está há mais de 24 h sem responder.",
 };
 
 /** Cómo se cuenta el estado de un mensaje aprobado, con su color. NO_EXISTE lleva su botón aparte. */
 export function textoPlantilla(p: Pick<EstadoPlantilla, "estado" | "motivo">): { texto: string; tono: Tono } | null {
   switch (p.estado) {
     case "APROBADA":
-      return { texto: "Aprobado", tono: "ok" };
+      return { texto: "Aprovado", tono: "ok" };
     case "EN_REVISION":
-      return { texto: "En revisión en Meta", tono: "atencion" };
+      return { texto: "Em revisão na Meta", tono: "atencion" };
     case "RECHAZADA":
-      return { texto: `Rechazado: ${p.motivo ?? "Meta no ha dicho por qué"}`, tono: "error" };
+      return { texto: `Rejeitado: ${p.motivo ?? "a Meta não disse porquê"}`, tono: "error" };
     case "PAUSADA":
-      return { texto: `Pausado por Meta: ${p.motivo ?? "Meta no ha dicho por qué"}`, tono: "error" };
+      return { texto: `Pausado pela Meta: ${p.motivo ?? "a Meta não disse porquê"}`, tono: "error" };
     case "SIN_CLAVES":
-      return { texto: "Conecta antes tu WhatsApp", tono: "gris" };
+      return { texto: "Liga primeiro o teu WhatsApp", tono: "gris" };
     case "ERROR":
-      return { texto: `No se ha podido consultar a Meta${p.motivo ? `: ${p.motivo}` : ""}`, tono: "error" };
+      return { texto: `Não foi possível consultar a Meta${p.motivo ? `: ${p.motivo}` : ""}`, tono: "error" };
     default:
       return null;
   }
@@ -88,7 +89,7 @@ export function textoPlantilla(p: Pick<EstadoPlantilla, "estado" | "motivo">): {
 
 /** «Categoría: Utilidad», si Meta la ha dicho. */
 export function textoCategoria(categoria?: string): string | null {
-  return categoria ? `Categoría: ${CATEGORIAS[categoria] ?? categoria}` : null;
+  return categoria ? `Categoria: ${CATEGORIAS[categoria] ?? categoria}` : null;
 }
 
 /** Un punto de color con sus palabras: el color nunca va solo. */
@@ -118,7 +119,7 @@ export function EstadoDeMensaje(p: { plantilla: EstadoPlantilla; crear: () => Pr
         }}
         className={ESTILOS_TOQUE.botonSecundario}
       >
-        {creando ? "Enviando…" : "Enviar a Meta para aprobar"}
+        {creando ? "A enviar…" : "Enviar à Meta para aprovar"}
       </button>
     );
   }
@@ -187,7 +188,7 @@ export function PruebaWhatsApp(): JSX.Element {
       >
         <div className="flex w-[200px] flex-col gap-1.5 max-lg:w-full">
           <label htmlFor={`${id}-movil`} className={ESTILOS_TOQUE.etiqueta}>
-            Tu móvil
+            O teu telemóvel
           </label>
           <input
             id={`${id}-movil`}
@@ -202,7 +203,7 @@ export function PruebaWhatsApp(): JSX.Element {
         </div>
         <div className="flex w-[200px] flex-col gap-1.5 max-lg:w-full">
           <label htmlFor={`${id}-nombre`} className={ESTILOS_TOQUE.etiqueta}>
-            Tu nombre (opcional)
+            O teu nome (opcional)
           </label>
           <input
             id={`${id}-nombre`}
@@ -215,13 +216,13 @@ export function PruebaWhatsApp(): JSX.Element {
           />
         </div>
         <button type="submit" disabled={!telefono.trim() || enviando} className={ESTILOS_TOQUE.boton}>
-          {enviando ? "Enviando…" : "Enviar"}
+          {enviando ? "A enviar…" : "Enviar"}
         </button>
       </form>
       {resultado?.ok === true && (
         <div aria-live="polite" className="flex flex-col gap-1">
           <Estado
-            texto={conBoton ? "Enviado. Mira tu móvil." : "Enviado. Mira tu móvil: es el primer WhatsApp que recibe un cliente."}
+            texto={conBoton ? "Enviado. Vê o teu telemóvel." : "Enviado. Vê o teu telemóvel: é o primeiro WhatsApp que um cliente recebe."}
             tono="ok"
             className="text-tinta"
           />
@@ -234,8 +235,8 @@ export function PruebaWhatsApp(): JSX.Element {
         </p>
       )}
       <div className="flex flex-col gap-0.5">
-        <p className={ESTILOS_TOQUE.ayuda}>No crea ningún cliente. Si contestas, tu asistente te responderá como a un cliente nuevo de WhatsApp.</p>
-        <p className={ESTILOS_TOQUE.ayuda}>Meta puede cobrar cada mensaje aprobado que envías, según el país.</p>
+        <p className={ESTILOS_TOQUE.ayuda}>Não cria nenhum cliente. Se responderes, o teu assistente responde-te como a um cliente novo do WhatsApp.</p>
+        <p className={ESTILOS_TOQUE.ayuda}>A Meta pode cobrar cada mensagem aprovada que envias, conforme o país.</p>
       </div>
     </div>
   );
@@ -271,10 +272,10 @@ function Fila(p: { fila: FilaConexion; comprobar: (forzar?: boolean) => Promise<
       <span aria-hidden className={`mt-[7px] size-2 shrink-0 rounded-full ${PUNTO[TONO_FILA[fila.estado]]}`} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="text-[14px] leading-5 font-medium text-tinta">
-          {fila.nombre}
+          {traducirServidor(fila.nombre)}
           <span className="sr-only">{fila.estado === "ok" ? ": funciona" : fila.estado === "atencion" ? ": te toca" : ": falla"}</span>
         </p>
-        <p className={`text-[13px] leading-[18px] [overflow-wrap:anywhere] ${prueba ? "font-medium text-atencion-texto" : "text-secundario"}`}>{fila.detalle}</p>
+        <p className={`text-[13px] leading-[18px] [overflow-wrap:anywhere] ${prueba ? "font-medium text-atencion-texto" : "text-secundario"}`}>{traducirServidor(fila.detalle)}</p>
         {prueba && <AccionesModoPrueba vinculado={fila.estado !== "error"} comprobar={p.comprobar} />}
         {error && (
           <p role="alert" className={`${ESTILOS_TOQUE.error} mt-1`}>
@@ -284,7 +285,7 @@ function Fila(p: { fila: FilaConexion; comprobar: (forzar?: boolean) => Promise<
       </div>
       {accion && (accion.arreglar || accion.paso) && (
         <button type="button" onClick={() => void hacer()} disabled={arreglando} aria-label={`${accion.texto}: ${fila.nombre}`} className={`${ESTILOS_TOQUE.botonSecundario} h-8 px-3 text-[13px]`}>
-          {arreglando ? "Arreglando…" : accion.texto}
+          {arreglando ? "A corrigir…" : accion.texto}
         </button>
       )}
     </li>
@@ -294,7 +295,7 @@ function Fila(p: { fila: FilaConexion; comprobar: (forzar?: boolean) => Promise<
 function FilaNumeroDePrueba(): JSX.Element {
   const { abrir } = usePuesta();
   const texto =
-    "Número de prueba de Meta: solo escribe a los 5 móviles de su lista. Para clientes reales necesitas tu número, un método de pago y la app en modo Live";
+    "Número de teste da Meta: só escreve aos 5 telemóveis da lista dela. Para clientes reais precisas do teu número, de um método de pagamento e da app em modo Live";
   return (
     <div className="flex items-start gap-3 rounded-[10px] border border-atencion/30 bg-atencion/10 px-3.5 py-3">
       <span aria-hidden className="mt-[7px] size-2 shrink-0 rounded-full bg-atencion" />
@@ -352,16 +353,16 @@ function MensajesAprobados(): JSX.Element {
   return (
     <section aria-labelledby="titulo-mensajes-aprobados" className="flex flex-col gap-1">
       <h3 id="titulo-mensajes-aprobados" className="text-[14px] leading-5 font-medium text-tinta">
-        Mensajes aprobados por WhatsApp
+        Mensagens aprovadas pelo WhatsApp
       </h3>
       {conBoton && (
-        <p className={ESTILOS_TOQUE.ayuda}>No hacen falta para empezar: tus clientes te escriben desde tu web y tu asistente les contesta.</p>
+        <p className={ESTILOS_TOQUE.ayuda}>Não são precisas para começar: os teus clientes escrevem-te e o teu assistente responde-lhes.</p>
       )}
       {plantillas === null ? (
-        <p className={`${ESTILOS_TOQUE.ayuda} py-3`}>Comprobando…</p>
+        <p className={`${ESTILOS_TOQUE.ayuda} py-3`}>A verificar…</p>
       ) : plantillas.length === 0 ? (
         <p className="py-3">
-          <Estado texto="Conecta antes tu WhatsApp" tono="gris" />
+          <Estado texto="Liga primeiro o teu WhatsApp" tono="gris" />
         </p>
       ) : (
         <ul className="flex flex-col divide-y divide-linea">
@@ -397,7 +398,7 @@ function AccionesModoPrueba(p: { vinculado: boolean; comprobar: (forzar?: boolea
         </button>
       )}
       <button type="button" onClick={() => pasarAOficial(() => abrir("whatsapp"))} className={`${ESTILOS_TOQUE.botonSecundario} h-8 px-3 text-[13px]`}>
-        Pasar a WhatsApp oficial
+        Passar para o WhatsApp oficial
       </button>
     </div>
   );
@@ -464,11 +465,11 @@ export function Conexiones(): JSX.Element {
       <div className="flex flex-col">
         <div className="flex items-center justify-between gap-4 border-b border-linea pb-2.5">
           <p className="text-[13px] leading-[18px] text-secundario" aria-live="polite">
-            {estado ? `Comprobado ${hace(estado.comprobadoEn, ahora)}` : "Comprobando…"}
+            {estado ? `Verificado ${hace(estado.comprobadoEn, ahora)}` : "A verificar…"}
           </p>
           <button type="button" onClick={() => void volverAComprobar()} disabled={esperar || estado === null} className={`${ESTILOS_TOQUE.botonTexto} text-[13px] leading-[18px]`}>
             <RotateCw aria-hidden className="size-3.5" strokeWidth={2} />
-            Volver a comprobar
+            Verificar outra vez
           </button>
         </div>
         {estado === null ? <FilasCargando /> : <ListaFilas estado={estado} comprobar={comprobar} prueba={prueba} />}
@@ -477,8 +478,8 @@ export function Conexiones(): JSX.Element {
       {prueba ? (
         <>
           <PermitidosModoPrueba />
-          <NoDisponible id="titulo-mensajes-aprobados" titulo="Mensajes aprobados por WhatsApp" />
-          <NoDisponible id="titulo-whatsapp-prueba" titulo="Enviarme un WhatsApp de prueba" />
+          <NoDisponible id="titulo-mensajes-aprobados" titulo="Mensagens aprovadas pelo WhatsApp" />
+          <NoDisponible id="titulo-whatsapp-prueba" titulo="Enviar-me um WhatsApp de teste" />
         </>
       ) : (
         <>
@@ -488,7 +489,7 @@ export function Conexiones(): JSX.Element {
 
           <section aria-labelledby="titulo-whatsapp-prueba" className="flex flex-col gap-3 border-t border-linea pt-5">
             <h3 id="titulo-whatsapp-prueba" className="text-[14px] leading-5 font-medium text-tinta">
-              Enviarme un WhatsApp de prueba
+              Enviar-me um WhatsApp de teste
             </h3>
             <PruebaWhatsApp />
           </section>

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Search, UserPlus, X } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { buscar } from "@/lib/buscar";
@@ -125,7 +126,7 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
     };
     if (r.tipo === "lead") {
       const etapa = etapas[r.lead.estado];
-      const detalle = [r.lead.zona, resumenDatos(r.lead, cfg.campos)].filter(Boolean).join(" · ");
+      const detalle = [r.lead.zona, traducirServidor(resumenDatos(r.lead, cfg.campos))].filter(Boolean).join(" · ");
       return (
         <li key={r.lead.id} {...comun}>
           <Avatar nombre={r.lead.nombre} />
@@ -133,7 +134,7 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
             <span className="flex items-center gap-2">
               <span className="truncate text-[14px] leading-5 font-medium">{r.lead.nombre}</span>
               {esEjemplo(r.lead) && (
-                <span className="shrink-0 rounded-[4px] bg-fondo px-1.5 text-[11px] leading-4 text-secundario">Ejemplo</span>
+                <span className="shrink-0 rounded-[4px] bg-fondo px-1.5 text-[11px] leading-4 text-secundario">Exemplo</span>
               )}
             </span>
             <span className="block truncate text-[12px] leading-4 text-secundario">{detalle}</span>
@@ -152,7 +153,7 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
             <UserPlus className="size-4" strokeWidth={1.75} />
           </span>
           <span className="min-w-0 truncate text-[14px] leading-5">
-            Añadir «{r.texto}» como {frases.cliente.toLowerCase()}
+            Adicionar «{r.texto}» como {frases.cliente.toLowerCase()}
           </span>
         </li>
       );
@@ -162,7 +163,7 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
         <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full bg-fondo">
           <ArrowRight className="size-4" strokeWidth={1.75} />
         </span>
-        <span className="text-[14px] leading-5">Ir a {r.seccion.nombre}</span>
+        <span className="text-[14px] leading-5">Ir para {r.seccion.nombre}</span>
       </li>
     );
   };
@@ -181,7 +182,7 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Buscar"
+        aria-label="Procurar"
         onMouseDown={(evento) => evento.stopPropagation()}
         className="w-full max-w-[600px] overflow-hidden rounded-[16px] bg-white shadow-[0_16px_48px_rgba(0,0,0,0.22)] max-lg:flex max-lg:h-[100dvh] max-lg:max-w-none max-lg:flex-col max-lg:rounded-none"
       >
@@ -210,7 +211,7 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
           <button
             type="button"
             onClick={cerrar}
-            aria-label="Cerrar"
+            aria-label="Fechar"
             className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[8px] text-secundario hover:bg-lienzo hover:text-tinta focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-tinta lg:hidden"
           >
             <X aria-hidden className="size-5" strokeWidth={1.75} />
@@ -219,19 +220,19 @@ function Contenido({ inicial, cerrar, leads, secciones }: Props) {
 
         <div className="max-h-[420px] overflow-y-auto p-2 max-lg:max-h-none max-lg:min-h-0 max-lg:flex-1">
           {resultados.length === 0 ? (
-            <p className="px-3 py-6 text-center text-[14px] text-secundario">Aún no tienes {frases.seccionClientes.toLowerCase()}.</p>
+            <p className="px-3 py-6 text-center text-[14px] text-secundario">Ainda não tens {frases.seccionClientes.toLowerCase()}.</p>
           ) : (
             <ul id={`${id}-lista`} role="listbox" aria-label="Resultados" className="flex flex-col">
-              {nClientes > 0 && titulo(q ? frases.seccionClientes : "Recientes")}
+              {nClientes > 0 && titulo(q ? frases.seccionClientes : "Recentes")}
               {resultados.slice(0, nClientes).map((r, i) => fila(r, i))}
-              {deSecciones.length > 0 && titulo("Secciones")}
+              {deSecciones.length > 0 && titulo("Secções")}
               {resultados.slice(nClientes).map((r, i) => fila(r, nClientes + i))}
             </ul>
           )}
         </div>
 
         <div className="flex items-center gap-4 border-t border-linea px-4 py-2.5 text-[12px] leading-4 text-secundario max-lg:hidden">
-          <span>↑ ↓ para moverte</span>
+          <span>↑ ↓ para te moveres</span>
           <span>Enter para abrir</span>
         </div>
       </div>

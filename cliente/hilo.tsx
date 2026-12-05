@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, CheckCheck, CircleAlert, Mic } from "lucide-react";
+import { traducirServidor } from "@/lib/pt";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { CUERPOS_CONOCIDOS } from "@/lib/configuracion";
 import { agruparMensajes, asistenteCallado, esperaDesde, type Grupo } from "@/lib/hilo";
@@ -20,9 +21,9 @@ function Entrega({ m }: { m: Mensaje }) {
     case "enviado":
       return <Check role="img" aria-label="Enviado" className="size-3.5 text-secundario" strokeWidth={2} />;
     case "entregado":
-      return <CheckCheck role="img" aria-label="Entregado" className="size-3.5 text-secundario" strokeWidth={2} />;
+      return <CheckCheck role="img" aria-label="Entregue" className="size-3.5 text-secundario" strokeWidth={2} />;
     case "leido":
-      return <CheckCheck role="img" aria-label="Leído" className="size-3.5 text-[#53bdeb]" strokeWidth={2} />;
+      return <CheckCheck role="img" aria-label="Lido" className="size-3.5 text-[#53bdeb]" strokeWidth={2} />;
     default:
       return null;
   }
@@ -57,8 +58,8 @@ function Burbuja({ m, tipo, ultima }: { m: Mensaje; tipo: Grupo["tipo"]; ultima:
       {fallido ? (
         <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 tabular-nums">
           <span className="text-secundario">{formato.hora(m.ts)}</span>
-          <span className="font-medium text-error-texto" title={m.fallo} aria-label={`No entregado: ${m.fallo ?? ""}`.trim()}>
-            No entregado
+          <span className="font-medium text-error-texto" title={m.fallo} aria-label={`Não entregue: ${m.fallo ?? ""}`.trim()}>
+            Não entregue
           </span>
         </span>
       ) : (
@@ -84,7 +85,7 @@ function Escribiendo() {
             />
           ))}
         </span>
-        Tu asistente está escribiendo…
+        O teu assistente está a escrever…
       </div>
     </div>
   );
@@ -116,21 +117,21 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
   }, [lead.id, total, escribiendo, callado]);
 
   return (
-    <div ref={caja} className="min-h-0 flex-1 overflow-y-auto bg-lienzo" aria-label="Mensajes" role="log">
+    <div ref={caja} className="min-h-0 flex-1 overflow-y-auto bg-lienzo" aria-label="Mensagens" role="log">
       <div className="flex min-h-full flex-col justify-end gap-3 px-5 py-5">
-        {total === 0 && <p className="m-auto text-[13px] leading-[18px] text-secundario">Aún no hay mensajes.</p>}
+        {total === 0 && <p className="m-auto text-[13px] leading-[18px] text-secundario">Ainda não há mensagens.</p>}
 
         {items.map((item, i) =>
           item.tipo === "dia" ? (
             <div key={`dia-${i}`} className="flex justify-center pt-1">
               <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[12px] leading-4 text-secundario shadow-[0_1px_1px_rgba(20,20,20,0.04)]">
-                {item.texto}
+                {traducirServidor(item.texto)}
               </span>
             </div>
           ) : (
             <div key={item.grupo.mensajes[0].id} className={`flex flex-col gap-0.5 ${item.grupo.tipo === "cliente" ? "items-start" : "items-end"}`}>
               {item.grupo.tipo !== "cliente" && (
-                <span className="mb-0.5 px-1 text-[11px] leading-4 font-medium text-secundario">{item.grupo.remitente}</span>
+                <span className="mb-0.5 px-1 text-[11px] leading-4 font-medium text-secundario">{traducirServidor(item.grupo.remitente)}</span>
               )}
               {item.grupo.mensajes.map((m, j) => (
                 <Burbuja key={m.id} m={m} tipo={item.grupo.tipo} ultima={j === item.grupo.mensajes.length - 1} />
@@ -145,21 +146,21 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 pt-1 text-[13px] leading-[18px] text-error-texto">
             <span className="flex items-center gap-1.5">
               <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-              Tu asistente no ha contestado · {haceCuanto(desde, new Date(ahora))}
+              O teu assistente não respondeu · {haceCuanto(desde, new Date(ahora))}
             </span>
             <button
               type="button"
               onClick={p.contestarYo}
               className="h-8 cursor-pointer rounded-[8px] border border-linea bg-white px-3 text-[13px] font-medium text-tinta transition-colors duration-150 ease-out hover:bg-lienzo focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
             >
-              Contestar yo
+              Responder eu
             </button>
           </div>
         )}
         {callado === "pausa" && (
           <p className="flex items-center justify-center gap-1.5 pt-1 text-[13px] leading-[18px] text-atencion-texto">
             <CircleAlert aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
-            Asistente apagado · espera respuesta
+            Assistente desligado · à espera de resposta
           </p>
         )}
       </div>
