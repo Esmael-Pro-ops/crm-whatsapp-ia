@@ -4,6 +4,7 @@
 
 import type { PeticionPrueba, ResultadoPrueba } from "./api-tipos";
 import type { Mutacion } from "./tipos";
+import { formatoImporte } from "./regional";
 import { formas, VOCABULARIO_REFORMAS, type Vocabulario } from "./vocabulario";
 
 type Prueba = PeticionPrueba["prueba"];
@@ -54,6 +55,16 @@ export function accionesDe(r: ResultadoPrueba, v: Vocabulario = VOCABULARIO_REFO
     else if (m.t === "estado" && m.estado === "spam") poner(`Lo marcaría como publicidad: ${m.motivo ?? "es publicidad"}`, "aviso");
     else if (m.t === "silencio") poner("Dejaría de escribirle: ha pedido que no le escriban", "aviso");
     else if (m.t === "permitir") poner("Volvería a contestarle: ha vuelto a escribir");
+    else if (m.t === "pedido") {
+      const e = m.entrega;
+      const partes = [
+        `${e.cantidad}× ${e.producto}`,
+        `${e.dia}${e.hora ? ` ${e.hora}` : ""}`,
+        e.localPorConfirmar ? "local por confirmar" : `${e.local}${e.zona ? ` (${e.zona})` : ""}`,
+        `total ${formatoImporte(e.total, "AOA")}${e.taxa > 0 ? ` com taxa de ${formatoImporte(e.taxa, "AOA")}` : ""}`,
+      ];
+      poner(`Marcaria a entrega: ${partes.join(" · ")} (no ensaio não se guarda)`);
+    } else if (m.t === "pedidoCancelar") poner("Anularia a entrega marcada");
   }
   for (const motivo of r.descartes) poner(`Respuesta descartada y repetida: ${motivo}`, "aviso");
   if (r.fallo) poner(`Le enviaría la disculpa: «${r.texto ?? ""}»`, "error");
