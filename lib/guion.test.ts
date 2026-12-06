@@ -568,3 +568,29 @@ describe("presentación en portugués", () => {
     expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá!", ts: 1 }])).toBe(true);
   });
 });
+
+describe("baja en portugués", () => {
+  it.each([
+    "Não me mandem mais mensagens",
+    "não me mande mais, por favor",
+    "Parem de me enviar mensagens!",
+    "deixem de me escrever",
+    "Não quero receber mais mensagens",
+    "Tirem o meu número da lista",
+    "Sair",
+    "não me voltem a contactar",
+  ])("«%s» es baja", async (t) => {
+    const { pideBaja } = await import("./guion");
+    expect(pideBaja(t)).toBe(true);
+  });
+  it.each([
+    "Não me mande mais fotos, já vi",
+    "quero mais um sabão",
+    "pode me mandar mais informação?",
+    "Não quero mais o sabão mulato, prefiro o preto",
+    "para de me mandar a mesma pergunta e diz o preço",
+  ])("«%s» no es baja", async (t) => {
+    const { pideBaja } = await import("./guion");
+    expect(pideBaja(t)).toBe(false);
+  });
+});

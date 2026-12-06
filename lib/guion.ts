@@ -41,6 +41,7 @@ const PIDE_PERSONA =
 // «Dame de baja» admite además una oración coordinada « y que …»: «quiero darme de baja y que borréis mis datos».
 const COLA = String.raw`(?:\s+(?:ya|nunca|jamas|mas|nada|por favor|porfa|gracias|de nuevo|otra vez|por aqui|por whatsapp|por este (?:numero|chat|medio)|a este numero|mensajes|whatsapps?|wasaps?|publicidad|propaganda|ofertas|promociones))*`;
 const FIN = String.raw`(?=\s*(?:[^\p{L}\p{N}\s]|$))`;
+const COLA_PT = String.raw`(?:\s+(?:ja|nunca|mais|nada|por favor|obrigad[oa]|aqui|por aqui|no whatsapp|neste numero|nesse numero|mensagens?|publicidade|propaganda))*`;
 export const PIDE_BAJA = new RegExp([
   String.raw`\bno (?:me|nos) (?:escrib(?:as|a|an|ais)|contact(?:es|e|en|eis)|(?:vuelvas|vuelva|volvais|vuelvan) a (?:escribir|contactar))${COLA}${FIN}`,
   String.raw`\bno (?:me|nos) (?:(?:mand|envi)(?:es|e|en|eis)|(?:vuelvas|vuelva|volvais|vuelvan) a (?:mandar|enviar)) (?:mas|nada)${COLA}${FIN}`,
@@ -49,6 +50,13 @@ export const PIDE_BAJA = new RegExp([
   String.raw`\b(?:dame|darme|denme|dadme|deme|me des|me deis) de baja(?: de (?:la lista|los mensajes|whatsapp|este (?:numero|chat|servicio)|aqui|esto))?${COLA}(?:${FIN}|\s+y\s+que\b)`,
   String.raw`\bno (?:quiero|queremos|deseo) (?:recibir )?(?:mas|ningun) (?:mensajes?|whatsapps?|wasaps?|publicidad|propaganda)(?: de (?:vosotros|ustedes|este numero))?${COLA}${FIN}`,
   String.raw`^\s*(?:baja|stop|para ya|parad|basta)\s*[^\p{L}\p{N}]*$`,
+  // Portugués (Angola): «não me mandem mais», «parem de me enviar mensagens», «não quero receber mais mensagens».
+  String.raw`\bnao (?:me|nos) (?:mand(?:e|em|es)|envi(?:e|em|es)|escrev(?:a|am|as)|contact(?:e|em|es)|ligu(?:e|em|es)) mais${COLA_PT}${FIN}`,
+  String.raw`\bnao (?:me|nos) (?:volt(?:e|em|es) a (?:mandar|enviar|escrever|contactar))${COLA_PT}${FIN}`,
+  String.raw`\b(?:para|pare|parem|parar|deixa|deixe|deixem|deixar) de (?:me |nos )?(?:mandar|enviar|escrever|contactar)(?:-?me)?(?: mensagens?)?${COLA_PT}${FIN}`,
+  String.raw`\bnao (?:quero|queremos|desejo) (?:receber )?mais (?:mensagens?|publicidade|propaganda|promocoes)${COLA_PT}${FIN}`,
+  String.raw`\b(?:tir(?:e|em|a)|retir(?:e|em|a)|remov(?:a|am|e)) (?:o )?(?:meu )?numero da (?:vossa |sua )?lista${COLA_PT}${FIN}`,
+  String.raw`^\s*(?:sair|parar|chega)\s*[^\p{L}\p{N}]*$`,
 ].join("|"), "u");
 // Las listas de casos están en lib/guion.test.ts.
 
