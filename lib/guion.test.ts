@@ -555,3 +555,16 @@ describe("conPresentacion", () => {
     expect(conPresentacion("Hola Laura, ¿cuántos metros tiene la cocina?", "")).toBe("Hola Laura, ¿cuántos metros tiene la cocina?");
   });
 });
+
+describe("presentación en portugués", () => {
+  it("«assistente virtual» cuenta como presentación y el saludo «Olá» no se repite", async () => {
+    const { conPresentacion, necesitaPresentacion } = await import("./guion");
+    const frase = "Olá! Sou o Isaías, o assistente virtual da E.I Store 😊";
+    expect(conPresentacion("Olá! Para manchas, o indicado é o sabão preto.", frase)).toBe(
+      "Olá! Sou o Isaías, o assistente virtual da E.I Store 😊 Para manchas, o indicado é o sabão preto.",
+    );
+    expect(conPresentacion("Sou o assistente virtual. Em que posso ajudar?", frase)).toBe("Sou o assistente virtual. Em que posso ajudar?");
+    expect(necesitaPresentacion([{ id: "1", de: "agente", texto: frase, ts: 1 }])).toBe(false);
+    expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá!", ts: 1 }])).toBe(true);
+  });
+});

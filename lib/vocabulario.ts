@@ -280,3 +280,8 @@ export function nombreDePila(nombre: string): string {
   if (!limpio || /^[+\d]/.test(limpio)) return limpio;
   return limpio.split(/\s+/)[0];
 }
+
+/** Si el texto dice que es un asistente virtual (en español o en portugués: «assistente virtual»). */
+export function diceAsistenteVirtual(texto: string): boolean {
+  return /\bas{1,2}istente virtual\b/.test(normalizar(texto));
+}

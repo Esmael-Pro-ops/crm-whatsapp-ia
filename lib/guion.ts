@@ -3,7 +3,7 @@
 import type { ReglaPase, TriEstado } from "./configuracion"; // type-only
 import { formatoImporte, MONEDAS, type Moneda } from "./regional";
 import type { Hueco, Mensaje } from "./tipos";
-import { formas, normalizar, VOCABULARIO_REFORMAS, type Vocabulario } from "./vocabulario";
+import { diceAsistenteVirtual, formas, normalizar, VOCABULARIO_REFORMAS, type Vocabulario } from "./vocabulario";
 
 // Dos reglas para todas las expresiones de este archivo:
 // - El fin de palabra entiende los acentos: `\b` no ve «á», «é»… como letras, así que una alternativa
@@ -376,10 +376,11 @@ export function revisarRespuesta(r: RevisionRespuesta): string | null {
 
 /** Si ningún mensaje del asistente se ha presentado aún como «asistente virtual». */
 export function necesitaPresentacion(mensajes: Mensaje[]): boolean {
-  return !mensajes.some((m) => m.de === "agente" && normalizar(m.texto).includes("asistente virtual"));
+  return !mensajes.some((m) => m.de === "agente" && diceAsistenteVirtual(m.texto));
 }
 
-const SALUDO = /^\s*¡?\s*(?:hola|buenas(?:\s+(?:tardes|noches))?|buenos\s+d[ií]as)\b[^.!?¿¡]*[.!?]?/i;
+// También los saludos en portugués (Angola): «Olá», «Oi», «Bom dia», «Boa tarde», «Boa noite».
+const SALUDO = /^\s*¡?\s*(?:hola|buenas(?:\s+(?:tardes|noches))?|buenos\s+d[ií]as|ol[áa]|oi|bom\s+dia|boa\s+(?:tarde|noite))(?![\p{L}])[^.!?¿¡]*[.!?]?/iu;
 
 const minuscula = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
 /** La primera letra en mayúscula, también detrás de un «¿» o un «¡» de apertura. */
@@ -391,11 +392,13 @@ const mayuscula = (s: string): string => s.replace(/^([¿¡]*\s*)(\S)/u, (_, sig
  */
 export function conPresentacion(texto: string, frase: string): string {
   const presentacion = frase.trim();
-  if (!presentacion || normalizar(texto).includes("asistente virtual")) return texto;
+  if (!presentacion || diceAsistenteVirtual(texto)) return texto;
   const m = SALUDO.exec(texto);
   if (!m) return [presentacion, mayuscula(texto.trim())].filter(Boolean).join(" ");
   const saludo = m[0].trim();
   const resto = mayuscula(texto.slice(m[0].length).trim());
+  // Si la presentación ya saluda («Olá! Sou o Isaías…»), su saludo sustituye al de la respuesta.
+  if (SALUDO.test(presentacion)) return [presentacion, resto].filter(Boolean).join(" ");
   const final = saludo.charAt(saludo.length - 1);
   const cabeza = /[.!?]/.test(final)
     ? `${saludo} ${presentacion}`

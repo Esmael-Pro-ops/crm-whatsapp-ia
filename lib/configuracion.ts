@@ -9,7 +9,7 @@ import type { Moneda, Regional } from "./regional";
 import type { OpcionesSemilla } from "./semillas/tipos";
 import { GANCHOS, ganchosEn } from "./spam";
 import type { ReglasAgenda } from "./tipos";
-import { CAMPOS_REFORMAS, normalizar, normalizarClave, seccionesDelPrompt, VOCABULARIO_REFORMAS } from "./vocabulario";
+import { CAMPOS_REFORMAS, diceAsistenteVirtual, normalizar, normalizarClave, seccionesDelPrompt, VOCABULARIO_REFORMAS } from "./vocabulario";
 import type { CampoLead, Vocabulario } from "./vocabulario";
 
 export type SectorPreset = "reformas" | "inmobiliaria" | "clinica" | "generico";
@@ -747,7 +747,7 @@ const ESQUEMA_PERFIL: Record<string, Esquema> = {
       audio: fraseFija(),
       baja: fraseFija(),
       presentacion: con(fraseFija(["{negocio}"]), (v) =>
-        normalizar(v as string).includes("asistente virtual") ? null : "La presentación tiene que decir que es un asistente virtual",
+        diceAsistenteVirtual(v as string) ? null : "La presentación tiene que decir que es un asistente virtual",
       ),
       borrarDatos: con(fraseFija(["{negocio}"]), (v) => ((v as string).includes("{negocio}") ? null : NOMBRA_NEGOCIO)),
     },
