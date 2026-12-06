@@ -677,7 +677,7 @@ async function pasoCuenta(p: PeticionConectarMeta): Promise<ResultadoPasoMeta> {
       // Lo que ha dicho Meta, ya censurado: sin eso no hay forma de saber por qué falla.
       const detalle = r.mensaje ? ` Resposta da Meta${r.codigoMeta !== undefined ? ` (código ${r.codigoMeta})` : ""}: ${r.mensaje}` : "";
       logAviso(`La cuenta de WhatsApp ${p.waba} no se puede leer con el token:${detalle || " sin detalle"}`);
-      return fallo("cuenta", { ...ajena, solucion: `${ajena.solucion}${detalle}` }, "cuenta");
+      return fallo("cuenta", { ...ajena, titulo: `${ajena.titulo}.${detalle}`, solucion: `${ajena.solucion}${detalle}` }, "cuenta");
     }
     const error = await guardarTodas([["WHATSAPP_BUSINESS_ACCOUNT_ID", p.waba]]);
     if (error) return fallo("cuenta", error, "cuenta");
