@@ -7,7 +7,8 @@
 //    contesta. Se puede apagar en Ajustes → Conexiones.
 //  - El historial (history) no se trata como mensajes nuevos: nunca provoca una respuesta.
 
-import { aplicarContactosTelemovel, guardarMutaciones, guardarNumeroNegocio, leerLead } from "./bd";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { aplicarContactosTelemovel, guardarMutaciones, guardarNumeroNegocio, leerLead, renovarSecretoWebhook, secretoWebhook } from "./bd";
 import { buzon } from "./buzon";
 import { configuracionActiva } from "./configuracion-servidor";
 import { log, logError } from "./log";
@@ -105,4 +106,30 @@ export async function procesarContactos(lista: ContactoSync[]): Promise<number> 
 export function recordarNumeroNegocio(numero: unknown): void {
   const n = digitos(numero);
   if (n.length >= 8) void guardarNumeroNegocio(n).catch((error) => logError("al guardar el número do negócio", error));
+}
+
+// ---- /webhook/<secreto>: los avisos de Meta que llegan por un socio (Dualhook) ----
+// Vienen firmados con la clave del socio, no con la tuya: la prueba es el secreto de la dirección,
+// largo y aleatorio, y que cada aviso sea de tu phone_number_id.
+
+export const FORMATO_SECRETO = /^[A-Za-z0-9_-]{40,128}$/;
+
+const nuevoSecreto = () => randomBytes(32).toString("base64url");
+
+export function secretoDelWebhook(): Promise<string> {
+  return secretoWebhook(nuevoSecreto);
+}
+
+export async function renovarSecreto(): Promise<string> {
+  const valor = nuevoSecreto();
+  await renovarSecretoWebhook(valor);
+  return valor;
+}
+
+/** Comparación en tiempo constante. */
+export async function secretoValido(recibido: string): Promise<boolean> {
+  if (!FORMATO_SECRETO.test(recibido)) return false;
+  const bueno = Buffer.from(await secretoDelWebhook());
+  const dado = Buffer.from(recibido);
+  return bueno.length === dado.length && timingSafeEqual(bueno, dado);
 }

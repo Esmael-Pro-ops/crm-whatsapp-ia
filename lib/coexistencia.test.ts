@@ -83,3 +83,36 @@ describe("contactos del móvil", () => {
     expect(recibidos).toEqual(["244911111111"]);
   });
 });
+
+describe("/webhook/<secreto> (Dualhook)", () => {
+  const cuerpoDe = (de: string, phoneId: string) =>
+    JSON.stringify({
+      entry: [{ changes: [{ field: "messages", value: { metadata: { phone_number_id: phoneId }, messages: [{ id: `wamid.s${de}${phoneId}`, from: de, timestamp: "300", type: "text", text: { body: "Olá" } }] } }] }],
+    });
+
+  it("sin firma, con el secreto; solo lo de tu número; secreto malo = 404", async () => {
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "111");
+    const { secretoDelWebhook, renovarSecreto } = await import("./coexistencia");
+    const ruta = await import("../app/webhook/[secreto]/route");
+    const secreto = await secretoDelWebhook();
+    expect(secreto.length).toBeGreaterThanOrEqual(40);
+    expect(await secretoDelWebhook()).toBe(secreto);
+    const ctx = (s: string) => ({ params: Promise.resolve({ secreto: s }) });
+
+    const ok = await ruta.POST(new Request(`https://x/webhook/${secreto}`, { method: "POST", body: cuerpoDe("244944444444", "111") }), ctx(secreto));
+    expect(ok.status).toBe(200);
+    await ruta.POST(new Request(`https://x/webhook/${secreto}`, { method: "POST", body: cuerpoDe("244955555555", "999") }), ctx(secreto));
+    expect(recibidos).toEqual(["244944444444"]);
+
+    const malo = await ruta.POST(new Request("https://x/webhook/x", { method: "POST", body: cuerpoDe("244966666666", "111") }), ctx("a".repeat(43)));
+    expect(malo.status).toBe(404);
+
+    const verif = await ruta.GET(new Request(`https://x/webhook/${secreto}?hub.mode=subscribe&hub.verify_token=${secreto}&hub.challenge=42`), ctx(secreto));
+    expect(await verif.text()).toBe("42");
+    expect((await ruta.GET(new Request(`https://x/webhook/${secreto}?hub.mode=subscribe&hub.verify_token=otro&hub.challenge=42`), ctx(secreto))).status).toBe(404);
+
+    const nuevo = await renovarSecreto();
+    expect(nuevo).not.toBe(secreto);
+    expect((await ruta.POST(new Request("https://x", { method: "POST", body: cuerpoDe("244977777777", "111") }), ctx(secreto))).status).toBe(404);
+  });
+});

@@ -204,6 +204,7 @@ const ESQUEMA = [
   // Coexistencia (la app WhatsApp Business del móvil y la API oficial en el mismo número): los
   // contactos guardados en el móvil, para no contestarles, y el número del negocio que dice Meta.
   "CREATE TABLE IF NOT EXISTS coexistencia (id integer PRIMARY KEY CHECK (id = 1), ignorar_contactos boolean NOT NULL DEFAULT true, numero_negocio text, actualizado_en bigint)",
+  "ALTER TABLE coexistencia ADD COLUMN IF NOT EXISTS webhook_secreto text",
   "CREATE TABLE IF NOT EXISTS contactos_telemovel (telefono text PRIMARY KEY, nombre text, actualizado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
@@ -1695,4 +1696,27 @@ export async function aplicarContactosTelemovel(cambios: { telefono: string; nom
 export async function esContactoTelemovel(telefono: string): Promise<boolean> {
   const [f] = await filas<{ telefono: string }>("SELECT telefono FROM contactos_telemovel WHERE telefono = $1", [telefono]);
   return !!f;
+}
+
+/** El secreto de /webhook/<secreto> (coexistencia con un socio de Meta). Se crea la primera vez. */
+export async function secretoWebhook(nuevo: () => string, ts = Date.now()): Promise<string> {
+  const [f] = await filas<{ webhook_secreto: string | null }>("SELECT webhook_secreto FROM coexistencia WHERE id = 1");
+  if (f?.webhook_secreto) return f.webhook_secreto;
+  const valor = nuevo();
+  await ejecutar(
+    `INSERT INTO coexistencia (id, webhook_secreto, actualizado_en) VALUES (1, $1, $2)
+     ON CONFLICT (id) DO UPDATE SET webhook_secreto = COALESCE(coexistencia.webhook_secreto, $1)`,
+    [valor, ts],
+  );
+  const [g] = await filas<{ webhook_secreto: string }>("SELECT webhook_secreto FROM coexistencia WHERE id = 1");
+  return g?.webhook_secreto ?? valor;
+}
+
+/** Cambia el secreto (si se ha filtrado): la dirección vieja deja de valer al momento. */
+export async function renovarSecretoWebhook(valor: string, ts = Date.now()): Promise<void> {
+  await ejecutar(
+    `INSERT INTO coexistencia (id, webhook_secreto, actualizado_en) VALUES (1, $1, $2)
+     ON CONFLICT (id) DO UPDATE SET webhook_secreto = $1, actualizado_en = $2`,
+    [valor, ts],
+  );
 }

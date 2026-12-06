@@ -530,7 +530,13 @@ function FilasCargando(): JSX.Element {
 
 /** Coexistencia: o mesmo número na app WhatsApp Business do telemóvel e na API oficial. */
 function Coexistencia(): JSX.Element {
-  const [dados, setDados] = useState<{ ignorarContactos: boolean; contactos: number; numeroNegocio: string | null } | null>(null);
+  const [dados, setDados] = useState<{
+    ignorarContactos: boolean;
+    contactos: number;
+    numeroNegocio: string | null;
+    webhook?: { url: string; token: string };
+  } | null>(null);
+  const [copiado, setCopiado] = useState("");
   const [aviso, setAviso] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
@@ -541,6 +547,22 @@ function Coexistencia(): JSX.Element {
   useEffect(() => {
     void carregar();
   }, []);
+
+  const copiar = async (texto: string, qual: string) => {
+    await navigator.clipboard.writeText(texto).catch(() => undefined);
+    setCopiado(qual);
+    setTimeout(() => setCopiado(""), 2000);
+  };
+
+  const renovar = async () => {
+    if (!window.confirm("Gerar um endereço novo? O antigo deixa de funcionar e tens de pôr o novo no Dualhook.")) return;
+    setOcupado(true);
+    const r = await fetch("/api/coexistencia", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ renovarSecreto: true }) })
+      .then((x) => x.json())
+      .catch(() => null);
+    setOcupado(false);
+    if (r?.ok) setDados(r);
+  };
 
   const mudar = async (ignorarContactos: boolean) => {
     setOcupado(true);
@@ -571,6 +593,33 @@ function Coexistencia(): JSX.Element {
         O que escreveres a um cliente pela app do telemóvel aparece na conversa dele aqui, e o assistente deixa de lhe responder: passas a ser tu. Para
         o devolver ao assistente, usa «Devolver ao teu assistente» na ficha.
       </p>
+      {dados?.webhook && (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-linea bg-fondo px-3 py-3">
+          <p className="text-[13px] leading-[18px] font-medium text-tinta">Para o parceiro da coexistência (Dualhook)</p>
+          <p className="text-[13px] leading-[18px] text-secundario">
+            No painel do Dualhook, antes de ligares o número, cola este endereço e este token. É um endereço secreto: não o partilhes com mais ninguém.
+          </p>
+          {(
+            [
+              ["Endereço do webhook (Callback URL)", dados.webhook.url, "url"],
+              ["Token de verificação (Verify token)", dados.webhook.token, "token"],
+            ] as const
+          ).map(([rotulo, valor, qual]) => (
+            <div key={qual} className="flex flex-col gap-1">
+              <span className="text-[12px] text-secundario">{rotulo}</span>
+              <div className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded-[6px] border border-linea bg-white px-2 py-1.5 text-[12px]">{valor}</code>
+                <button type="button" onClick={() => void copiar(valor, qual)} className={`${ESTILOS_TOQUE.botonSecundario} h-8 px-3 text-[13px]`}>
+                  {copiado === qual ? "Copiado" : "Copiar"}
+                </button>
+              </div>
+            </div>
+          ))}
+          <button type="button" onClick={() => void renovar()} disabled={ocupado} className={`${ESTILOS_TOQUE.botonTexto} self-start text-[13px]`}>
+            Gerar um endereço novo
+          </button>
+        </div>
+      )}
       <label className="flex items-start gap-2 text-[14px] leading-5">
         <input type="checkbox" className="mt-1" checked={dados?.ignorarContactos ?? true} disabled={!dados || ocupado} onChange={(e) => void mudar(e.target.checked)} />
         <span>

@@ -23,6 +23,9 @@ export type DecisionAcceso =
 
 const LOCALES = new Set(["localhost", "127.0.0.1", "[::1]"]);
 const PUBLICAS = new Set(["/webhook", "/api/whatsapp/webhook"]);
+/** /webhook/<secreto> (coexistencia): la ruta comprueba el secreto. */
+const WEBHOOK_SECRETO = /^\/webhook\/[A-Za-z0-9_-]{1,128}$/;
+const esWebhook = (ruta: string) => PUBLICAS.has(ruta) || WEBHOOK_SECRETO.test(ruta);
 
 const PASA: DecisionAcceso = { tipo: "pasa" };
 const NO_ENCONTRADO: DecisionAcceso = { tipo: "respuesta", status: 404, cuerpo: "No encontrado" };
@@ -52,7 +55,7 @@ const esJson = (tipo: string | null) => !!tipo?.includes("application/json");
 
 /** Modo local: exactamente el proxy.ts de siempre (I9). No mira nunca la sesión. */
 function decidirLocal(p: PeticionAcceso): DecisionAcceso {
-  if (PUBLICAS.has(p.ruta)) return PASA;
+  if (esWebhook(p.ruta)) return PASA;
 
   const host = hostSinPuerto(p.host);
   const reenviado = hostSinPuerto(p.reenviado);
@@ -81,6 +84,7 @@ export const RUTAS_PUBLICAS_SERVIDOR: readonly string[] = [
   "GET /api/logo",
   "POST /lead",
   "* /webhook",
+  "* /webhook/*",
   "* /api/whatsapp/webhook",
   "GET /api/estado?solo=firma",
   "GET /entrar",
@@ -124,7 +128,7 @@ const SIN_SESION = JSON.stringify({ ok: false, error: "Tienes que entrar con tu 
 
 function decidirServidor(p: PeticionAcceso, dominio: string, sesionValida?: (cookie: string | null) => boolean): DecisionAcceso {
   // 1. El webhook, desde donde sea: la ruta mira la firma de Meta.
-  if (PUBLICAS.has(p.ruta)) return PASA;
+  if (esWebhook(p.ruta)) return PASA;
 
   // 2. Solo el dominio, también detrás de Caddy. localhost no vale aquí.
   const host = hostSinPuerto(p.host);
