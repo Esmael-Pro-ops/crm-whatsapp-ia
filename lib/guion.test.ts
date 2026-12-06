@@ -566,6 +566,8 @@ describe("presentación en portugués", () => {
     expect(conPresentacion("Sou o assistente virtual. Em que posso ajudar?", frase)).toBe("Sou o assistente virtual. Em que posso ajudar?");
     expect(necesitaPresentacion([{ id: "1", de: "agente", texto: frase, ts: 1 }])).toBe(false);
     expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá!", ts: 1 }])).toBe(true);
+    expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá! Sou o Isaías, atendente virtual da E.I Store.", ts: 1 }])).toBe(false);
+    expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Sou o Isaías, atendente da E.I Store.", ts: 1 }])).toBe(true);
   });
 });
 
