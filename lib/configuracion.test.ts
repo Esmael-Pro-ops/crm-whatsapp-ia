@@ -126,7 +126,8 @@ const FILAS: Fila[] = [
   ["agente.frases.noTexto", "¿Me lo escribes?", "Uno\nDos", "Cada frase va en una línea de 1 a 200 caracteres"],
   ["agente.frases.audio", "No se oye.", "No se oye {negocio}.", "Cada frase va en una línea de 1 a 200 caracteres"],
   ["agente.frases.baja", "Hecho.", "Hecho {}.", "Cada frase va en una línea de 1 a 200 caracteres"],
-  ["agente.frases.presentacion", "Soy el Asistente Virtual de {negocio}.", "Soy el asistente de {negocio}.", "La presentación tiene que decir que es un asistente virtual"],
+  // La presentación es libre («Olá! Sou o Isaías, atendente da {negocio}»): solo cuenta el formato.
+  ["agente.frases.presentacion", "Olá! Sou o Isaías, atendente da {negocio}.", "Uno\nDos", "Cada frase va en una línea de 1 a 200 caracteres"],
   ["agente.frases.presentacion", "Soy el asistente virtual de {negocio}.", "Soy el asistente virtual de {empresa}.", "Cada frase va en una línea de 1 a 200 caracteres"],
   ["agente.frases.borrarDatos", "Se lo paso a {negocio}.", "Se lo paso a recepción.", "La frase tiene que nombrar al negocio: pon {negocio}"],
   ["spam.dominiosNormales", Array.from({ length: 30 }, (_, i) => `web${i}.es`), Array.from({ length: 31 }, (_, i) => `web${i}.es`), "Caben 30 dominios"],

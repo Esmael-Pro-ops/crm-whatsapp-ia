@@ -958,7 +958,7 @@ function montar(u: Uso, ctx: Contexto, reservadas: Reservada[], tomados: Set<str
     }
     const agenteLibre = m.de === "agente" && !m.manual;
     let frase = "";
-    if (agenteLibre && necesitaPresentacion(previos)) frase = presentacion;
+    if (agenteLibre && necesitaPresentacion(previos, presentacion)) frase = presentacion;
     const sustituciones: Record<string, string> = {
       "{nombre}": pila,
       "{negocio}": o.negocio,

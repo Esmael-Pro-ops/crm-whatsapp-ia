@@ -144,7 +144,9 @@ export async function probarAsistente(
   const notas: string[] = [];
   const mutaciones: Mutacion[] = [];
   const conPresentarse = (texto: string) =>
-    necesitaPresentacion(lead.mensajes) ? conPresentacion(texto, frases.presentacion.replace("{negocio}", negocio)) : texto;
+    necesitaPresentacion(lead.mensajes, frases.presentacion.replace("{negocio}", negocio))
+      ? conPresentacion(texto, frases.presentacion.replace("{negocio}", negocio))
+      : texto;
   const notaAviso = () => {
     const telefono = telefonoComercial(config.sistema, process.env.TELEFONO_COMERCIAL, prefijo);
     if (telefono) notas.push(`Te avisaría por WhatsApp al ${formatoTelefono(telefono, prefijo)}`);

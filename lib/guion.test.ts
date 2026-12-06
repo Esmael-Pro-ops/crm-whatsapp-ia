@@ -568,6 +568,12 @@ describe("presentación en portugués", () => {
     expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá!", ts: 1 }])).toBe(true);
     expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá! Sou o Isaías, atendente virtual da E.I Store.", ts: 1 }])).toBe(false);
     expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Sou o Isaías, atendente da E.I Store.", ts: 1 }])).toBe(true);
+    // Presentación libre, sin «virtual»: se nota igual que ya se ha presentado y no se repite.
+    const libre = "Olá! Sou o Isaías, atendente da E.I Store 😊";
+    const primera = conPresentacion("Olá! Para manchas, o indicado é o sabão preto.", libre);
+    expect(primera).toBe("Olá! Sou o Isaías, atendente da E.I Store 😊 Para manchas, o indicado é o sabão preto.");
+    expect(necesitaPresentacion([{ id: "1", de: "agente", texto: primera, ts: 1 }], libre)).toBe(false);
+    expect(necesitaPresentacion([{ id: "1", de: "agente", texto: "Olá!", ts: 1 }], libre)).toBe(true);
   });
 });
 

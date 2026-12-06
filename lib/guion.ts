@@ -382,9 +382,10 @@ export function revisarRespuesta(r: RevisionRespuesta): string | null {
 
 // ---- Presentación ----
 
-/** Si ningún mensaje del asistente se ha presentado aún como «asistente virtual». */
-export function necesitaPresentacion(mensajes: Mensaje[]): boolean {
-  return !mensajes.some((m) => m.de === "agente" && diceAsistenteVirtual(m.texto));
+/** Si ningún mensaje del asistente se ha presentado aún: con la frase de presentación o como «asistente virtual». */
+export function necesitaPresentacion(mensajes: Mensaje[], frase = ""): boolean {
+  const propia = normalizar(frase);
+  return !mensajes.some((m) => m.de === "agente" && (diceAsistenteVirtual(m.texto) || (!!propia && normalizar(m.texto).includes(propia))));
 }
 
 // También los saludos en portugués (Angola): «Olá», «Oi», «Bom dia», «Boa tarde», «Boa noite».
@@ -400,7 +401,7 @@ const mayuscula = (s: string): string => s.replace(/^([¿¡]*\s*)(\S)/u, (_, sig
  */
 export function conPresentacion(texto: string, frase: string): string {
   const presentacion = frase.trim();
-  if (!presentacion || diceAsistenteVirtual(texto)) return texto;
+  if (!presentacion || diceAsistenteVirtual(texto) || normalizar(texto).includes(normalizar(presentacion))) return texto;
   const m = SALUDO.exec(texto);
   if (!m) return [presentacion, mayuscula(texto.trim())].filter(Boolean).join(" ");
   const saludo = m[0].trim();

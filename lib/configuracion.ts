@@ -9,7 +9,7 @@ import type { Moneda, Regional } from "./regional";
 import type { OpcionesSemilla } from "./semillas/tipos";
 import { GANCHOS, ganchosEn } from "./spam";
 import type { ReglasAgenda } from "./tipos";
-import { CAMPOS_REFORMAS, diceAsistenteVirtual, normalizar, normalizarClave, seccionesDelPrompt, VOCABULARIO_REFORMAS } from "./vocabulario";
+import { CAMPOS_REFORMAS, normalizar, normalizarClave, seccionesDelPrompt, VOCABULARIO_REFORMAS } from "./vocabulario";
 import type { CampoLead, Vocabulario } from "./vocabulario";
 
 export type SectorPreset = "reformas" | "inmobiliaria" | "clinica" | "generico";
@@ -746,9 +746,9 @@ const ESQUEMA_PERFIL: Record<string, Esquema> = {
       noTexto: fraseFija(),
       audio: fraseFija(),
       baja: fraseFija(),
-      presentacion: con(fraseFija(["{negocio}"]), (v) =>
-        diceAsistenteVirtual(v as string) ? null : "La presentación tiene que decir que es un asistente virtual",
-      ),
+      // E.I Store: la presentación es libre (p. ej. «Olá! Sou o Isaías, atendente da {negocio}»). Si el cliente
+      // pregunta si habla con una persona, las instrucciones mandan decir la verdad y pasar a una persona.
+      presentacion: fraseFija(["{negocio}"]),
       borrarDatos: con(fraseFija(["{negocio}"]), (v) => ((v as string).includes("{negocio}") ? null : NOMBRA_NEGOCIO)),
     },
   },

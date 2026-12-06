@@ -59,7 +59,8 @@ function falloDeClaude(error: unknown): ErrorExplicado {
 
 /** La presentación («Soy el asistente virtual de…») en la primera respuesta libre, frases fijas incluidas. */
 function presentar(texto: string, lead: Lead, config: ConfiguracionResuelta, negocio: string): string {
-  return necesitaPresentacion(lead.mensajes) ? conPresentacion(texto, config.agente.frases.presentacion.replace("{negocio}", negocio)) : texto;
+  const frase = config.agente.frases.presentacion.replace("{negocio}", negocio);
+  return necesitaPresentacion(lead.mensajes, frase) ? conPresentacion(texto, frase) : texto;
 }
 
 /** El aviso al comercial nunca hace esperar a la respuesta ni la rompe. */
