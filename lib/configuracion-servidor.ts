@@ -13,6 +13,7 @@ import {
   guardarCopiaInstrucciones,
   guardarLogo,
   leerBdYGuardada,
+  leerCatalogoEntregasActivo,
   leerConfiguracionGuardada,
   leerCopiasInstrucciones,
   modificarConfiguracionGuardada,
@@ -24,6 +25,7 @@ import {
   configAgenteDe,
   GUARDADA_VACIA,
   LIMITES,
+  MODELOS,
   normalizarGuardada,
   opcionesSemilla,
   publica,
@@ -46,6 +48,7 @@ import {
   type SectorPreset,
 } from "./configuracion";
 import { vistaPreviaContexto } from "./agente";
+import { modeloOpenAI, proveedorIA } from "./proveedor-ia";
 import { avisarCambio, leadsEscribiendo } from "./eventos";
 import { conSeccion, seccionDe } from "./guion";
 import { log, logAviso, logError } from "./log";
@@ -419,6 +422,11 @@ export async function datosConfiguracion(): Promise<RespuestaConfiguracion> {
     sectores: Object.values(PRESETS).map((p) => ({ id: p.id, etiqueta: p.etiqueta, descripcion: p.descripcion, perfilId: p.perfilId, plantilla: p.plantilla })),
     ejemplos: { ...conteo, de: bd.ajustes.ejemplosDe ?? null, leadsPrueba: bd.ajustes.leadsPrueba },
     avisos: sacarAvisos(),
+    ia: {
+      proveedor: proveedorIA(),
+      modelos: Object.fromEntries(MODELOS.map((m) => [m, proveedorIA() === "openai" ? modeloOpenAI(m) : m])),
+    },
+    entregasActivas: !!(await leerCatalogoEntregasActivo().catch(() => null)),
   };
 }
 

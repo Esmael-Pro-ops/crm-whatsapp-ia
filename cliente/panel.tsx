@@ -24,6 +24,7 @@ import { ProveedorSistema } from "./sistema";
 import { desbloquearSonido, sonar, useSilencio } from "./sonido";
 import { VistaAgenda } from "./vista-agenda";
 import { BotaoAvisosPainel } from "./avisos-movil";
+import { useEntregasActivas } from "./entregas-activas";
 import { VistaEntregas } from "./vista-entregas";
 import { VistaVendas } from "./vista-vendas";
 import { VistaConfiguracion } from "./vista-configuracion";
@@ -247,10 +248,12 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   };
 
   // ─── La navegación ───
+  // Con entregas a domicilio la agenda de citas no se usa: no sale en el menú.
+  const entregasActivas = useEntregasActivas();
   const secciones: (SeccionPaleta & { Icono: typeof Users })[] = [
     { id: "hoy", nombre: "Hoje", Icono: Sun },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
-    { id: "agenda", nombre: "Agenda", Icono: CalendarDays },
+    ...(entregasActivas ? [] : [{ id: "agenda" as const, nombre: "Agenda", Icono: CalendarDays }]),
     { id: "entregas", nombre: "Entregas", Icono: Truck },
     { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
     { id: "configuracion", nombre: "Definições", Icono: SlidersHorizontal },

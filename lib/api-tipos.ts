@@ -43,6 +43,10 @@ export interface RespuestaConfiguracion {        // GET /api/configuracion
   sectores: { id: SectorPreset; etiqueta: string; descripcion: string; perfilId: string | null; plantilla: Plantilla }[];
   ejemplos: { ejemplo: number; reales: number; de: string | null; leadsPrueba: boolean };
   avisos: string[];
+  /** Qué IA contesta y qué modelo real hay detrás de «Rápido» y «Más cuidadoso». */
+  ia?: { proveedor: "claude" | "openai"; modelos: Record<string, string> };
+  /** Entregas a domicilio activas: la agenda de citas no se usa y se esconde. */
+  entregasActivas?: boolean;
 }
 export type EstadoFila = "ok" | "atencion" | "error";
 export interface FilaConexion {

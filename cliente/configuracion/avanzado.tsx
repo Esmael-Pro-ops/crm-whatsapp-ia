@@ -38,6 +38,9 @@ import {
 } from "./controles";
 import type { PropsBloque } from "./negocio";
 
+/** Los dos modelos, en portugués; el detalle dice el modelo real (OpenAI o Claude). */
+const ROTULO_MODELO: Record<string, string> = { "claude-haiku-5-5": "Rápido (recomendado)", "claude-sonnet-5-5": "Mais cuidadoso, mais caro" };
+
 // «Avanzado», cerrado: las instrucciones completas, la lista de pase, las frases fijas, el modelo, la
 // clave de las notas de voz, la agenda fina, el mensaje de bienvenida, el lema, la privacidad y
 // «Borrar todo».
@@ -72,9 +75,11 @@ export function Avanzado(p: PropsBloque & { alGuardarInstrucciones: (texto: stri
         <div className="py-4">
           <CampoClave nombre="GEMINI_API_KEY" etiqueta="Notas de voz" />
         </div>
-        <Seccion titulo="Agenda">
-          <AgendaFina {...p} />
-        </Seccion>
+        {!p.datos.entregasActivas && (
+          <Seccion titulo="Agenda">
+            <AgendaFina {...p} />
+          </Seccion>
+        )}
         <Seccion titulo="Mensagens aprovadas">
           <MensajeBienvenida {...p} />
         </Seccion>
@@ -449,7 +454,7 @@ function Modelo({ datos, recargar }: PropsBloque): JSX.Element {
   return (
     <Fila etiqueta="Modelo" idEtiqueta={idEtiqueta} g={g} en="linea">
       <Segmentado
-        opciones={MODELOS.map((m) => ({ valor: m, texto: NOMBRES_MODELO[m], detalle: m }))}
+        opciones={MODELOS.map((m) => ({ valor: m, texto: ROTULO_MODELO[m] ?? NOMBRES_MODELO[m], detalle: datos.ia?.modelos[m] ?? m }))}
         valor={modelo}
         idEtiqueta={idEtiqueta}
         describe={g.error ? g.idError : undefined}
@@ -710,7 +715,7 @@ function CampoNumero(p: { id: string; valor: number; min: number; max: number; g
 
 // ─── Mensaje de bienvenida ────────────────────────────────────────────────────────────────────────
 
-const IDIOMAS = ["es_ES", "es_MX", "es_AR", "es"];
+const IDIOMAS = ["pt_PT", "pt_BR", "es_ES", "es_MX", "es_AR", "es"];
 
 type Comprobacion = { tono: "ok" | "atencion" | "error" | "gris"; texto: string; enlace?: boolean; meta?: EstadoPlantilla } | null;
 

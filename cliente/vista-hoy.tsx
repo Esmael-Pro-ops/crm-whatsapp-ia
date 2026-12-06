@@ -2,7 +2,10 @@
 
 import { ExternalLink, MessageCircle, Zap } from "lucide-react";
 import { traducirServidor } from "@/lib/pt";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { fechaEn, sumarDias } from "@/lib/agenda";
+import type { Entrega } from "@/lib/entregas";
+import { formatoImporte } from "@/lib/regional";
 import type { EstadoLlegada } from "@/lib/api-tipos";
 import { explicar } from "@/lib/errores";
 import { citasHoyYManana, duracion, pendientes, resumenMes, ultimaLlegada, type FilaTeToca } from "@/lib/inicio";
@@ -19,6 +22,7 @@ import { useNegocio } from "./negocio";
 import { Avatar, sinCorte } from "./piezas";
 import { usePuesta } from "./puesta-en-marcha";
 import { useEstado } from "./sistema";
+import { useEntregasActivas } from "./entregas-activas";
 
 // «Hoy»: lo que te toca hoy, de un vistazo y en este orden. (0) los pasos que faltan si dejaste la
 // puesta en marcha para luego, (1) la última llegada, en directo si está pasando, (2) quién te espera,
@@ -211,6 +215,58 @@ function TeTocaATi({ bd, ahora, filas }: { bd: Bd; ahora: Date; filas: FilaTeToc
 
 // ─── (3) Citas de hoy y mañana ──────────────────────────────────────────────────────────────────────
 
+/** Con entregas a domicilio: las de hoy y mañana que faltan por hacer, en vez de las citas de la agenda. */
+function EntregasHoy({ bd, ahora }: { bd: Bd; ahora: Date }) {
+  const { zona, moneda } = useNegocio();
+  const hoy = fechaEn(ahora, zona).fecha;
+  const manana = sumarDias(hoy, 1);
+  const [lista, setLista] = useState<Entrega[] | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    fetch(`/api/entregas?desde=${hoy}&hasta=${manana}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((c: { entregas?: Entrega[] }) => vivo && setLista(c.entregas ?? []))
+      .catch(() => vivo && setLista([]));
+    return () => {
+      vivo = false;
+    };
+  }, [bd, hoy, manana]);
+  const abiertas = (lista ?? []).filter((e) => e.estado === "agendada" || e.estado === "em_rota" || e.estado === "remarcada");
+  const grupos = [
+    { titulo: "Hoje", filas: abiertas.filter((e) => e.dia === hoy) },
+    { titulo: "Amanhã", filas: abiertas.filter((e) => e.dia === manana) },
+  ].filter((g) => g.filas.length > 0);
+  return (
+    <Bloque titulo="Entregas de hoje e amanhã" id="hoy-citas">
+      {lista === null ? (
+        <Vacio>A carregar…</Vacio>
+      ) : grupos.length === 0 ? (
+        <Vacio>Nem hoje nem amanhã tens entregas por fazer.</Vacio>
+      ) : (
+        grupos.map((g) => (
+          <div key={g.titulo} className="flex flex-col [&+&]:mt-1 [&+&]:border-t [&+&]:border-linea [&+&]:pt-1">
+            <h3 className="px-3 pt-2 pb-1 text-[12px] leading-4 font-medium text-secundario">{g.titulo}</h3>
+            <ul className="flex flex-col">
+              {g.filas.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => irA("entregas")} className={FILA}>
+                    <span className="w-12 shrink-0 text-[14px] leading-5 font-medium tabular-nums">{e.hora || "--:--"}</span>
+                    <span className={`min-w-0 truncate text-[14px] leading-5 ${NOMBRE_ESTRECHO}`}>{e.nombre}</span>
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-secundario">
+                      {e.producto} · {e.localPorConfirmar ? "local por confirmar" : e.local}
+                    </span>
+                    <span className="shrink-0 text-[13px] tabular-nums">{formatoImporte(e.total, moneda)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+    </Bloque>
+  );
+}
+
 function Citas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const { cfg, frases, zona } = useNegocio();
   const citas = citasHoyYManana(bd, ahora, zona);
@@ -400,6 +456,7 @@ export function VistaHoy(props: {
   refrescar: () => Promise<void>;
 }) {
   const { bd, ahora, filas, llegadas, refrescar } = props;
+  const entregasActivas = useEntregasActivas();
   const vacio = Object.keys(bd.leads).length === 0;
   return (
     <div className="flex w-full flex-col gap-7">
@@ -410,7 +467,7 @@ export function VistaHoy(props: {
         <>
           <Cabecera bd={bd} ahora={ahora} llegadas={llegadas} />
           <TeTocaATi bd={bd} ahora={ahora} filas={filas} />
-          <Citas bd={bd} ahora={ahora} />
+          {entregasActivas ? <EntregasHoy bd={bd} ahora={ahora} /> : <Citas bd={bd} ahora={ahora} />}
           <Pendientes bd={bd} ahora={ahora} refrescar={refrescar} />
           <LineaMes bd={bd} ahora={ahora} />
         </>

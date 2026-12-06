@@ -103,9 +103,11 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
       <Bloque id={SECCION.asistente.ancla} titulo={traducirServidor(SECCION.asistente.nombre)} tituloRef={refTitulo("asistente")}>
         <BloqueAsistente {...comun} bd={bd} plantillas={plantillas} releerPlantillas={releerPlantillas} informacionNueva={informacionNueva} />
       </Bloque>
-      <Bloque id={SECCION.agenda.ancla} titulo={traducirServidor(SECCION.agenda.nombre)} tituloRef={refTitulo("agenda")}>
-        <BloqueAgenda {...comun} bd={bd} />
-      </Bloque>
+      {!datos.entregasActivas && (
+        <Bloque id={SECCION.agenda.ancla} titulo={traducirServidor(SECCION.agenda.nombre)} tituloRef={refTitulo("agenda")}>
+          <BloqueAgenda {...comun} bd={bd} />
+        </Bloque>
+      )}
       <Bloque id={SECCION.whatsapp.ancla} titulo={traducirServidor(SECCION.whatsapp.nombre)} tituloRef={refTitulo("whatsapp")}>
         <div className="pt-3 pb-4">
           <Conexiones />
