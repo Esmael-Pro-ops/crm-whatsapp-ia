@@ -516,7 +516,7 @@ describe("conectarPaso", () => {
       opciones: [],
       siguiente: "cuenta",
     });
-    expect(await paso("cuenta", { waba: "555" })).toMatchObject({ ok: false, error: { titulo: "Esa cuenta de WhatsApp no es de tu token", codigo: "meta.permisos" } });
+    expect(await paso("cuenta", { waba: "555" })).toMatchObject({ ok: false, error: { titulo: expect.stringContaining("Esa cuenta de WhatsApp no es de tu token. Resposta da Meta (código 100)"), codigo: "meta.permisos" } });
     // Los pasos siguientes sin cuenta mandan a elegirla; sin claves, a pegarlas.
     expect((await paso("numero")).siguiente).toBe("cuenta");
     vi.stubEnv("WHATSAPP_TOKEN", undefined);
