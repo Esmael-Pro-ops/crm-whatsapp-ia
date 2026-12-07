@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, X } from "lucide-react";
+import { Download } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 // «Instalar a app»: el panel y la página del entregador son apps web (PWA). Un navegador no deja que
@@ -75,67 +75,50 @@ function useInstalar() {
   return { ja: estado.ja, nav: estado.nav, pode: aviso !== null, instalar };
 }
 
-/** Lo que tarda Chrome, como mucho, en dejar instalar con un toque antes de enseñar los pasos a mano. */
-const ESPERA_CHROME_MS = 60_000;
-
 /**
- * El botón: en Chrome espera a que Chrome deje instalar (unos segundos de uso) y entonces un toque abre
- * su ventana «Instalar». En otro navegador o dentro de WhatsApp, abre la página en Chrome. Solo si Chrome
- * no lo ofrece en un minuto, el toque enseña los pasos.
+ * El botón: si Chrome ya deja instalar, un toque abre su ventana «Instalar». Si no, enseña al momento
+ * dónde tocar para «Adicionar ao ecrã principal» (una flecha hacia el menú ⋮). Dentro de WhatsApp o en
+ * otro navegador, abre la página en Chrome. Una página no puede añadirse sola al ecrã: lo hace Chrome.
  */
 function useBotao() {
   const i = useInstalar();
   const [ajuda, setAjuda] = useState(false);
-  const [esgotado, setEsgotado] = useState(false);
-  useEffect(() => {
-    if (i.nav !== "chrome" || i.pode) return;
-    const t = setTimeout(() => setEsgotado(true), ESPERA_CHROME_MS);
-    return () => clearTimeout(t);
-  }, [i.nav, i.pode]);
   const mostrar = !i.ja && (i.pode || i.nav !== "computador");
-  const aPreparar = !i.pode && i.nav === "chrome" && !esgotado;
   const tocar = async () => {
     if (await i.instalar()) return;
     if (i.nav === "dentro-de-app" || i.nav === "outro") return abrirNoChrome();
-    if (aPreparar) return;
     setAjuda(true);
   };
-  const texto = i.pode ? "Instalar a app" : i.nav === "dentro-de-app" || i.nav === "outro" ? "Abrir no Chrome para instalar" : aPreparar ? "A preparar a app…" : "Instalar a app";
-  return { mostrar, tocar, ajuda, fecharAjuda: () => setAjuda(false), nav: i.nav, texto, aPreparar };
+  const texto = i.pode ? "Instalar a app" : i.nav === "dentro-de-app" || i.nav === "outro" ? "Abrir no Chrome para instalar" : "Adicionar ao ecrã principal";
+  return { mostrar, tocar, ajuda, fecharAjuda: () => setAjuda(false), nav: i.nav, texto, aPreparar: false };
 }
 
+/** Por encima de todo: una flecha hacia el menú ⋮ de Chrome y lo que hay que tocar allí. */
 function Ajuda({ nav, fechar }: { nav: Navegador; fechar: () => void }) {
   return (
-    <div role="dialog" aria-modal="true" aria-label="Instalar a app" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" onClick={fechar}>
-      <div className="w-full max-w-[420px] rounded-[16px] bg-white p-5 text-tinta" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-[17px] font-medium">Instalar a app</p>
-          <button type="button" aria-label="Fechar" onClick={fechar} className="-mt-1 -mr-1 cursor-pointer rounded-[8px] p-1.5 text-secundario">
-            <X className="size-5" aria-hidden />
-          </button>
+    <div role="dialog" aria-modal="true" aria-label="Adicionar ao ecrã principal" className="fixed inset-0 z-50 bg-black/70 text-white" onClick={fechar}>
+      {nav === "iphone" ? (
+        <div className="absolute inset-x-4 bottom-24 text-center">
+          <p className="text-[20px] leading-7 font-medium">Toca em Partilhar ⬆️ em baixo</p>
+          <p className="mt-2 text-[17px] leading-6">e depois em «Adicionar ao ecrã principal»</p>
+          <p className="mt-6 text-[40px] leading-none">↓</p>
         </div>
-        {nav === "iphone" ? (
-          <ol className="mt-3 list-decimal space-y-2 pl-5 text-[15px] leading-6">
-            <li>No Safari, toca no botão Partilhar (o quadrado com a seta para cima).</li>
-            <li>Escolhe «Adicionar ao ecrã principal».</li>
-          </ol>
-        ) : (
-          <>
-            <p className="mt-2 text-[14px] text-secundario">O Chrome ainda não deixou instalar com um toque. Faz assim, é só uma vez:</p>
-            <ol className="mt-3 list-decimal space-y-2 pl-5 text-[15px] leading-6">
-              <li>Toca nos <b>três pontinhos (⋮)</b> no canto de cima, à direita do endereço.</li>
-              <li>
-                Procura <b>«Adicionar ao ecrã principal»</b> (ou «Instalar app»). Pode ser preciso deslizar o menu para baixo.
-              </li>
-              <li>Toca em <b>«Instalar»</b> ou <b>«Adicionar»</b>.</li>
-            </ol>
-            <p className="mt-3 text-[13px] text-secundario">Ou espera uns 30 segundos a usar a página e toca outra vez no botão: o Chrome costuma deixar instalar diretamente.</p>
-          </>
-        )}
-        <button type="button" onClick={fechar} className="mt-4 w-full cursor-pointer rounded-[10px] bg-tinta py-3 text-[15px] font-medium text-white">
-          Percebi
-        </button>
-      </div>
+      ) : (
+        <>
+          <p className="absolute top-1 right-3 text-[44px] leading-none" aria-hidden>
+            ↑
+          </p>
+          <div className="absolute top-16 right-4 left-4 text-right">
+            <p className="text-[20px] leading-7 font-medium">1. Toca nos três pontinhos ⋮ aqui em cima</p>
+            <p className="mt-3 text-[20px] leading-7 font-medium">2. Toca em «Adicionar ao ecrã principal»</p>
+            <p className="mt-3 text-[20px] leading-7 font-medium">3. Toca em «Adicionar»</p>
+            <p className="mt-5 text-[15px] leading-5 text-white/80">Fica um ícone no ecrã do telemóvel que abre a app direto.</p>
+          </div>
+        </>
+      )}
+      <button type="button" onClick={fechar} className="absolute inset-x-4 bottom-6 cursor-pointer rounded-[12px] bg-white py-3.5 text-[16px] font-medium text-tinta">
+        Percebi
+      </button>
     </div>
   );
 }
