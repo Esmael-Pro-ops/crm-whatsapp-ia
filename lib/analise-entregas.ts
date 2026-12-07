@@ -1,0 +1,200 @@
+import { generateText, Output } from "ai";
+import { z } from "zod";
+import { fechaEn, sumarDias } from "./agenda";
+import { guardarMutaciones, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
+import { configuracionActiva } from "./configuracion-servidor";
+import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, revisarDia } from "./entregas";
+import { log, logError } from "./log";
+import { esEjemplo } from "./negocio";
+import { hayClaveIA, modeloDeIA } from "./proveedor-ia";
+import type { Lead, Mutacion } from "./tipos";
+
+// Lee una conversación (la lleve el asistente, el dueño desde el móvil o el panel, o quien sea) y, si en
+// ella se ha acordado, cancelado o cambiado una entrega, lo apunta en Entregas sin que nadie lo teclee.
+// El modelo solo dice lo que ve; el código valida producto, día y hora y decide qué se guarda. Solo con
+// certeza «alta». Lo ya mirado no se vuelve a mirar (analise_entregas.ultimo_ts).
+
+const MODELO_ANALISE = "claude-haiku-5-5";
+const MENSAGENS = 40;
+/** Tras el último mensaje, lo que se espera antes de mirar la conversación: así ya está entera. */
+export const ESPERA_ANALISE_MS = 3 * 60_000;
+
+const DECISAO = z.object({
+  acao: z.enum(["nada", "agendar", "remarcar", "cancelar"]),
+  certeza: z.enum(["alta", "media", "baixa"]),
+  produto: z.string().nullable(),
+  quantidade: z.number().int().nullable(),
+  dia: z.string().nullable().describe("AAAA-MM-DD"),
+  hora: z.string().nullable().describe("HH:MM, ou null se não combinaram hora"),
+  local: z.string().nullable(),
+  motivo: z.string().nullable().describe("Em poucas palavras, porquê"),
+});
+export type DecisaoAnalise = z.infer<typeof DECISAO>;
+
+export interface ResultadoAnalise {
+  leadId: string;
+  feito: "nada" | "agendada" | "remarcada" | "cancelada" | "sem-mudancas" | "ignorada";
+  detalhe?: string;
+}
+
+function hora(ts: number, zona: string): string {
+  return new Intl.DateTimeFormat("pt-PT", { timeZone: zona, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(ts);
+}
+
+function transcricao(lead: Lead, zona: string): string {
+  return lead.mensajes
+    .slice(-MENSAGENS)
+    .map((m) => `[${hora(m.ts, zona)}] ${m.de === "cliente" ? "Cliente" : m.manual ? "Loja (pessoa)" : "Loja (assistente)"}: ${m.texto.replace(/\s+/g, " ").slice(0, 600)}`)
+    .join("\n");
+}
+
+function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string): string {
+  const dias = Array.from({ length: 8 }, (_, i) => {
+    const d = sumarDias(hoy, i);
+    return `${i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(d)} (${nomeDoDia(d)}) = ${d}`;
+  });
+  return [
+    "Analisas uma conversa de WhatsApp de uma loja que vende com entrega e pagamento na entrega.",
+    "Diz só o que a conversa mostra sobre a entrega deste cliente. Não inventes nada.",
+    "",
+    "Ações:",
+    "- agendar: o cliente e a loja combinaram claramente uma entrega (pelo menos o produto e o dia) e ainda não há entrega marcada.",
+    "- remarcar: já há entrega marcada e combinaram outro dia, outra hora, outro local ou outra quantidade.",
+    "- cancelar: já há entrega marcada e o cliente desistiu ou cancelou de forma clara.",
+    "- nada: tudo o resto (só perguntas, ainda a negociar, a entrega marcada já está certa, conversa que não é sobre comprar).",
+    "certeza «alta» só quando não há dúvida nenhuma. Se a loja ainda não confirmou, ou o cliente disse «talvez», «vou ver», é «media» ou «baixa».",
+    "Converte «amanhã», «sábado», etc. para AAAA-MM-DD com esta lista: " + dias.join("; ") + ".",
+    "A hora em HH:MM (24 h). Se não combinaram hora, hora = null. Se não disseram o local, local = null.",
+    "",
+    `Produtos: ${cat.productos.map((p) => `${p.nombre} (${p.precio})`).join(", ")}.`,
+    `Zonas de entrega: ${cat.zonas.map((z) => z.nombre).join(", ")}.`,
+    pedido
+      ? `Entrega já marcada: ${pedido.cantidad}× ${pedido.producto}, dia ${pedido.dia}${pedido.hora ? ` às ${pedido.hora}` : ""}, ${pedido.local || "local por confirmar"}.`
+      : "Este cliente não tem nenhuma entrega marcada.",
+  ].join("\n");
+}
+
+/** Lo que el código hace con la decisión del modelo. Exportado para las pruebas. */
+export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | null, cat: CatalogoEntregas, hoy: string, ts: number): { mutaciones: Mutacion[]; resultado: ResultadoAnalise } {
+  const nada = (detalhe?: string) => ({ mutaciones: [], resultado: { leadId: lead.id, feito: "nada" as const, ...(detalhe ? { detalhe } : {}) } });
+  if (d.acao === "nada" || d.certeza !== "alta") return nada(d.acao === "nada" ? undefined : `certeza ${d.certeza}`);
+  const atividade = (texto: string): Mutacion => ({ t: "actividad", leadId: lead.id, id: `analise-${lead.id}-${ts}`, texto, ts });
+
+  if (d.acao === "cancelar") {
+    if (!pedido) return nada("não há entrega para cancelar");
+    const motivo = d.motivo?.trim() || "Cancelada na conversa";
+    return {
+      mutaciones: [{ t: "pedidoCancelar", leadId: lead.id, ts, motivo }, atividade(`Entrega cancelada automaticamente (análise da conversa): ${motivo}`)],
+      resultado: { leadId: lead.id, feito: "cancelada", detalhe: motivo },
+    };
+  }
+
+  // agendar o remarcar: lo que falte se toma de la entrega que ya hay.
+  const produto = d.produto?.trim() || pedido?.producto || "";
+  const quantidade = d.quantidade && d.quantidade > 0 ? d.quantidade : (pedido?.cantidad ?? 1);
+  const dia = (d.dia ?? pedido?.dia ?? "").trim();
+  const h = (d.hora ?? (d.dia && d.dia !== pedido?.dia ? "" : (pedido?.hora ?? ""))).trim();
+  const local = (d.local ?? pedido?.local ?? "").trim();
+  if (!dia || revisarDia(dia, hoy)) return nada("dia inválido ou passado");
+  if (!horaValida(h)) return nada("hora inválida");
+  // Un sitio que no está en la tabla no impide apuntarla: queda con el local por confirmar.
+  let r = calcularEntrega({ producto: produto, cantidad: quantidade, local: local || undefined }, cat);
+  if (!r.ok && (r.motivo === "zona_desconocida" || r.motivo === "sin_entrega")) r = calcularEntrega({ producto: produto, cantidad: quantidade }, cat);
+  if (!r.ok) return nada(r.motivo === "producto_desconocido" ? `produto desconhecido: ${produto}` : "quantidade inválida");
+
+  const nova: Entrega = {
+    id: pedido?.id ?? `${lead.id}:${ts}`,
+    leadId: lead.id,
+    nombre: lead.nombre,
+    telefono: lead.telefono,
+    producto: r.producto,
+    cantidad: r.cantidad,
+    precio: r.precio,
+    subtotal: r.subtotal,
+    zona: r.zona,
+    taxa: r.taxa,
+    total: r.total,
+    dia,
+    hora: h,
+    local,
+    localPorConfirmar: r.localPorConfirmar,
+    estado: "agendada",
+    motivo: null,
+    pagamento: null,
+    audio: null,
+    creadoEn: pedido?.creadoEn ?? ts,
+    actualizadoEn: ts,
+  };
+  if (pedido && pedido.producto === nova.producto && pedido.cantidad === nova.cantidad && pedido.dia === nova.dia && pedido.hora === nova.hora && pedido.local === nova.local) {
+    return { mutaciones: [], resultado: { leadId: lead.id, feito: "sem-mudancas" } };
+  }
+  const feito = pedido ? "remarcada" : "agendada";
+  const resumo = `${nova.cantidad}× ${nova.producto}, ${nova.dia}${nova.hora ? ` às ${nova.hora}` : ""}${nova.local ? `, ${nova.local}` : ", local por confirmar"}`;
+  return {
+    mutaciones: [{ t: "pedido", entrega: nova }, atividade(`Entrega ${feito} automaticamente (análise da conversa): ${resumo}`)],
+    resultado: { leadId: lead.id, feito, detalhe: resumo },
+  };
+}
+
+/** Mira una conversación. Con `forcar`, aunque no haya mensajes nuevos desde la última vez. */
+export async function analisarConversa(leadId: string, o: { forcar?: boolean; decidir?: (sistema: string, conversa: string) => Promise<DecisaoAnalise> } = {}): Promise<ResultadoAnalise> {
+  const lead = await leerLead(leadId);
+  if (!lead || esEjemplo(lead) || lead.mensajes.length === 0) return { leadId, feito: "ignorada" };
+  const cat = await leerCatalogoEntregasActivo();
+  if (!cat) return { leadId, feito: "ignorada", detalhe: "entregas desligadas" };
+  const ultimo = Math.max(...lead.mensajes.map((m) => m.ts));
+  if (!o.forcar && (await ultimaAnalise(leadId)) >= ultimo) return { leadId, feito: "ignorada", detalhe: "sem mensagens novas" };
+  if (!o.decidir && !hayClaveIA()) return { leadId, feito: "ignorada", detalhe: "sem chave da IA" };
+
+  const { config } = await configuracionActiva();
+  const zona = config.calendario.zona;
+  const hoy = fechaEn(new Date(), zona).fecha;
+  const pedido = await leerPedidoActivo(leadId);
+  const sistema = instrucoes(cat, pedido, hoy);
+  const conversa = transcricao(lead, zona);
+  const decidir =
+    o.decidir ??
+    (async (s: string, c: string) => {
+      const r = await generateText({ model: modeloDeIA(MODELO_ANALISE), system: s, prompt: c, output: Output.object({ schema: DECISAO }), maxRetries: 1 });
+      return r.output as DecisaoAnalise;
+    });
+  const decisao = await decidir(sistema, conversa);
+  const ts = Date.now();
+  const { mutaciones, resultado } = aplicarDecisao(decisao, lead, pedido, cat, hoy, ts);
+  if (mutaciones.length) await guardarMutaciones(mutaciones);
+  await marcarAnalise(leadId, ultimo, ts);
+  if (resultado.feito !== "nada" && resultado.feito !== "sem-mudancas") log(`${lead.nombre}: entrega ${resultado.feito} pela análise da conversa (${resultado.detalhe ?? ""})`);
+  return resultado;
+}
+
+// ---- Cuándo se mira: unos minutos después del último mensaje de una conversación ----
+
+const g = globalThis as unknown as { __crmAnalise?: Map<string, ReturnType<typeof setTimeout>> };
+const pendentes = (g.__crmAnalise ??= new Map());
+
+/** Cada mensaje nuevo (del cliente o de la loja) aplaza el análisis de esa conversación. */
+export function programarAnalise(leadId: string, espera = ESPERA_ANALISE_MS): void {
+  if (process.env.BD_LOCAL) return;
+  clearTimeout(pendentes.get(leadId));
+  const t = setTimeout(() => {
+    pendentes.delete(leadId);
+    void analisarConversa(leadId).catch((e) => logError("na análise das entregas", e));
+  }, espera);
+  t.unref?.();
+  pendentes.set(leadId, t);
+}
+
+/** Las conversaciones con mensajes de los últimos `dias`, de una en una. */
+export async function analisarRecentes(dias: number): Promise<ResultadoAnalise[]> {
+  const ids = await leadsComMensagensDesde(Date.now() - dias * 86_400_000);
+  const resultados: ResultadoAnalise[] = [];
+  for (const id of ids) {
+    try {
+      resultados.push(await analisarConversa(id));
+    } catch (e) {
+      logError("na análise das entregas", e);
+      resultados.push({ leadId: id, feito: "ignorada", detalhe: "erro" });
+    }
+  }
+  return resultados;
+}

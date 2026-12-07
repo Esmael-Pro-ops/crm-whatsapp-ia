@@ -208,10 +208,12 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS contactos_telemovel (telefono text PRIMARY KEY, nombre text, actualizado_en bigint NOT NULL)",
   // Cada vez que el dueño recibe del entregador el dinero que traía en mano: lo que trae es lo cobrado
   // en dinero menos lo ya entregado. Va por nombre, como las entregas.
+  // Hasta qué mensaje se ha mirado cada conversación buscando entregas acordadas (lib/analise-entregas.ts).
+  "CREATE TABLE IF NOT EXISTS analise_entregas (lead_id text PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, ultimo_ts bigint NOT NULL, analisado_em bigint NOT NULL)",
   "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1789,4 +1791,28 @@ export async function contactoRespondesTu(leadId: string, de: string, para: stri
   });
   if (cambio > 0) avisarCambio("leads");
   return cambio > 0;
+}
+
+// ---- Análisis de las conversaciones (entregas acordadas fuera del asistente) ----
+
+export async function ultimaAnalise(leadId: string): Promise<number> {
+  const [f] = await filas<{ ultimo_ts: string | number }>("SELECT ultimo_ts FROM analise_entregas WHERE lead_id = $1", [leadId]);
+  return f ? Number(f.ultimo_ts) : 0;
+}
+
+export async function marcarAnalise(leadId: string, ultimoTs: number, ts = Date.now()): Promise<void> {
+  await ejecutar(
+    `INSERT INTO analise_entregas (lead_id, ultimo_ts, analisado_em) SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM leads WHERE id = $1)
+     ON CONFLICT (lead_id) DO UPDATE SET ultimo_ts = $2, analisado_em = $3`,
+    [leadId, ultimoTs, ts],
+  );
+}
+
+/** Los clientes (no de ejemplo) con algún mensaje desde `desde`. */
+export async function leadsComMensagensDesde(desde: number): Promise<string[]> {
+  const r = await filas<{ lead_id: string }>(
+    "SELECT DISTINCT m.lead_id FROM mensajes m JOIN leads l ON l.id = m.lead_id WHERE m.ts >= $1 AND NOT l.ejemplo AND l.origen <> 'prueba'",
+    [desde],
+  );
+  return r.map((f) => f.lead_id);
 }

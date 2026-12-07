@@ -1,5 +1,6 @@
 import { ejecutarAgente, type SalidaAgente } from "./agente";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
+import { programarAnalise } from "./analise-entregas";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
 import { guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, mensajesDeClientesDesde } from "./bd";
@@ -119,6 +120,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       entrada.push({ t: "estado", leadId, estado: "conversacion", ts: ultimo.ts });
     }
     await guardarMutaciones(entrada);
+    // La conversación la lleva una persona (no el asistente): se mira en unos minutos si se acordó una entrega.
+    if (deContacto || previo?.estado === "persona") programarAnalise(leadId);
     if (deContacto) {
       buzon.empezarEnvio(ejecucion, lote);
       log(`Contacto do telemóvel (${primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo)}): à espera de que decidas se o assistente responde`);

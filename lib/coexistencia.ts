@@ -9,6 +9,7 @@
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { aplicarContactosTelemovel, guardarMutaciones, guardarNumeroNegocio, leerLead, renovarSecretoWebhook, secretoWebhook } from "./bd";
+import { programarAnalise } from "./analise-entregas";
 import { buzon } from "./buzon";
 import { configuracionActiva } from "./configuracion-servidor";
 import { log, logError } from "./log";
@@ -75,6 +76,8 @@ export async function procesarEco(e: EcoMeta): Promise<"guardado" | "ignorado"> 
   const tomar = lead.estado !== "persona" && lead.estado !== "spam";
   if (tomar) mutaciones.push({ t: "estado", leadId: lead.id, estado: "persona", ts, motivo: MOTIVO_TELEMOVEL });
   await guardarMutaciones(mutaciones);
+  // Lo que escribes desde el móvil puede ser una entrega acordada: se mira la conversación en unos minutos.
+  programarAnalise(lead.id);
   // Después de guardar: si el asistente iba a contestarle, ya no lo hace.
   if (tomar) {
     buzon.tomarControl(lead.telefono, procesarLote);

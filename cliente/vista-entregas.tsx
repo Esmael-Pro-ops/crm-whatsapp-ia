@@ -103,6 +103,8 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         </p>
       </div>
 
+      <AnalisarConversas depois={cargar} />
+
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Resumo titulo="Por entregar" valor={String(activas.length)} detalhe={activas.length ? `${kz(activas.reduce((s, e) => s + e.total, 0))} a cobrar` : ""} />
         <Resumo titulo="Entregues" valor={String(entregues.length)} detalhe={entregues.length ? kz(entregues.reduce((s, e) => s + e.total, 0)) : ""} />
@@ -245,6 +247,45 @@ function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string
         </div>
       )}
     </li>
+  );
+}
+
+/** Mira las conversaciones de los últimos días y apunta en Entregas lo que se acordó fuera del asistente. */
+function AnalisarConversas({ depois }: { depois: () => Promise<void> }) {
+  const [aAnalisar, setAAnalisar] = useState(false);
+  const [texto, setTexto] = useState("");
+  const analisar = async () => {
+    setAAnalisar(true);
+    setTexto("");
+    try {
+      const r = await pedir<{ analisadas: number; agendadas: number; remarcadas: number; canceladas: number }>("/api/entregas/analisar", { method: "POST", body: JSON.stringify({ dias: 7 }) });
+      setTexto(
+        r.agendadas + r.remarcadas + r.canceladas === 0
+          ? `Vi ${r.analisadas} ${r.analisadas === 1 ? "conversa" : "conversas"}: nada de novo para as entregas.`
+          : `Vi ${r.analisadas} conversas: ${r.agendadas} marcadas, ${r.remarcadas} remarcadas e ${r.canceladas} canceladas.`,
+      );
+      await depois();
+    } catch (e) {
+      setTexto(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAAnalisar(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] border border-linea bg-white px-4 py-3">
+      <p className="min-w-0 flex-1 text-[13px] text-secundario">
+        As entregas que combinas tu pelo WhatsApp entram aqui sozinhas, uns minutos depois da conversa. Para rever as dos últimos 7 dias:
+      </p>
+      <button
+        type="button"
+        disabled={aAnalisar}
+        onClick={() => void analisar()}
+        className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] font-medium text-white disabled:cursor-wait disabled:opacity-60"
+      >
+        {aAnalisar ? "A analisar… (pode demorar)" : "Analisar conversas"}
+      </button>
+      {texto && <p role="status" className="w-full text-[13px]">{texto}</p>}
+    </div>
   );
 }
 

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ErrorApi } from "@/lib/api-tipos";
 import { guardarMutaciones, leerLead } from "@/lib/bd";
+import { programarAnalise } from "@/lib/analise-entregas";
 import { configuracionParaPintar } from "@/lib/configuracion-servidor";
 import { explicar, type ErrorExplicado } from "@/lib/errores";
 import { ventana24h } from "@/lib/hilo";
@@ -54,6 +55,8 @@ export async function POST(request: Request) {
       },
     ]);
     log(`Respuesta a mano a ${lead.nombre}: ${recortar(texto)}`);
+    // Puede ser una entrega acordada contigo: se mira la conversación en unos minutos.
+    programarAnalise(lead.id);
     return Response.json({ ok: true });
   } catch (e) {
     logError(`al contestar a mano a ${lead.nombre}`, e);
