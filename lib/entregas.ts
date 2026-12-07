@@ -167,6 +167,30 @@ export function revisarDia(dia: string, hoy: string): string {
   return "";
 }
 
+/** Cuándo se reparte: de lunes a sábado (0 = domingo), de 09:00 a 17:00. Lo decide el código, no el modelo. */
+export const HORARIO_ENTREGAS = { dias: [1, 2, 3, 4, 5, 6], desde: "09:00", hasta: "17:00" } as const;
+const DIAS_PT = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
+
+export function diaDaSemana(dia: string): number {
+  return new Date(`${dia}T00:00:00Z`).getUTCDay();
+}
+
+export function nomeDoDia(dia: string): string {
+  return DIAS_PT[diaDaSemana(dia)];
+}
+
+/** "" si se puede entregar ese día a esa hora (sin hora vale); si no, lo que hay que decirle al cliente. */
+export function revisarHorario(dia: string, hora: string): string {
+  const texto = `trabalhamos de segunda a sábado, das ${HORARIO_ENTREGAS.desde} às ${HORARIO_ENTREGAS.hasta}`;
+  if (!(HORARIO_ENTREGAS.dias as readonly number[]).includes(diaDaSemana(dia))) {
+    return `${dia} é ${nomeDoDia(dia)}: não fazemos entregas nesse dia (${texto}). Não marques: diz-lho e pede outro dia.`;
+  }
+  if (hora && (hora < HORARIO_ENTREGAS.desde || hora > HORARIO_ENTREGAS.hasta)) {
+    return `Às ${hora} não fazemos entregas (${texto}). Não marques: diz-lho e pede outra hora dentro desse horário.`;
+  }
+  return "";
+}
+
 export function horaValida(hora: string): boolean {
   return hora === "" || HORA.test(hora);
 }

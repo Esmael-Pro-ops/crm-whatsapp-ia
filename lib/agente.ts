@@ -24,7 +24,8 @@ import { CONFIG_AGENTE_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
 import { modeloDeIA } from "./proveedor-ia";
-import { calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, horaValida, importesDeCalculo, revisarDia } from "./entregas";
+import { sumarDias } from "./agenda";
+import { calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, revisarDia, revisarHorario } from "./entregas";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
@@ -83,6 +84,17 @@ function del(s: Sustantivo): string {
   return el === "el" ? "del" : `de ${el}`;
 }
 
+/** Hoy y los seis días siguientes, con su nombre: «amanhã» o «sábado» sin hacer cuentas. */
+function proximosDias(ahora: Date, zona: string): string[] {
+  const hoy = fechaEn(ahora, zona).fecha;
+  return Array.from({ length: 7 }, (_, i) => {
+    const dia = sumarDias(hoy, i);
+    const nome = i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(dia);
+    const semEntregas = revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
+    return `  - ${nome}${i <= 1 ? ` (${nomeDoDia(dia)})` : ""}: ${dia}${semEntregas}`;
+  });
+}
+
 function contexto(
   cfg: ConfigAgente,
   lead: Lead,
@@ -116,7 +128,9 @@ function contexto(
         : "- Ainda não tem nenhuma entrega marcada.",
       "",
       "## Como funcionam as entregas",
-      "- Não há horários fixos: o cliente escolhe o dia e a hora. Converte «segunda-feira», «amanhã» etc. para AAAA-MM-DD a partir da data de hoje.",
+      `- Horário de entregas: de segunda a sábado, das ${HORARIO_ENTREGAS.desde} às ${HORARIO_ENTREGAS.hasta}. Ao domingo não há entregas. Se o cliente pedir um domingo ou uma hora fora desse horário, diz-lhe que nesse dia ou a essa hora não fazemos entregas, explica o horário e pede outro dia ou outra hora. Não marques fora do horário.`,
+      "- Dentro desse horário o cliente escolhe o dia e a hora. Converte «segunda-feira», «amanhã» etc. para AAAA-MM-DD com esta lista:",
+      ...proximosDias(ahora, zona),
       "- Antes de dizer qualquer preço, taxa ou total, usa calcular_entrega. Diz os valores exatamente como ela os devolve.",
       "- Se houver taxa de entrega, diz o valor e o total e pergunta se o cliente aceita. Só depois de ele aceitar usa agendar_entrega com aceitou_taxa=true.",
       "- Se o cliente não souber ou não quiser dizer o local, marca na mesma sem local: a equipa liga-lhe no dia para combinar.",
@@ -232,7 +246,8 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   const catalogoEntregas = entrada.catalogoEntregas;
   let pedido = entrada.pedidoActivo ?? null;
   const importesExtra: number[] = pedido ? [pedido.precio, pedido.subtotal, pedido.taxa, pedido.total].filter((n) => n > 0) : [];
-  const horasExtra: string[] = pedido?.hora ? [pedido.hora] : [];
+  // Las horas del horario de entregas se pueden citar siempre: «das 09:00 às 17:00».
+  const horasExtra: string[] = [...(pedido?.hora ? [pedido.hora] : []), ...(catalogoEntregas ? [HORARIO_ENTREGAS.desde, HORARIO_ENTREGAS.hasta] : [])];
 
   const ofrecer = (huecos: Hueco[]): Hueco[] => {
     ofrecidos = juntarOfrecidos(huecos, ofrecidos);
@@ -405,6 +420,8 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           if (erroDia) return { ok: false, motivo: `${erroDia} Hoje é ${hoy}.` };
           const h = (hora ?? "").trim();
           if (!horaValida(h)) return { ok: false, motivo: "A hora tem de ir no formato HH:MM." };
+          const foraDeHorario = revisarHorario(dia, h);
+          if (foraDeHorario) return { ok: false, motivo: foraDeHorario };
           if (r.taxa > 0 && !aceitou_taxa) {
             return { ok: false, motivo: `Primeiro confirma com o cliente a taxa de entrega de ${r.taxa} (total ${r.total}). Só marca depois de ele aceitar.`, taxa: r.taxa, total: r.total };
           }

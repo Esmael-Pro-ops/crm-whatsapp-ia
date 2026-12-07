@@ -129,14 +129,48 @@ describe("entregas a domicilio", () => {
   it("sin local: marca igual, sin tasa y por confirmar", async () => {
     const salida = await ejecutarAgente(
       entrada(
-        lead("Quero 1 para amanhã às 10h"),
+        lead("Quero 1 para segunda às 10h"),
         modelo(
-          herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-06", hora: "10:00", aceitou_taxa: true }),
-          texto("Marcado para amanhã, 6/12, às 10:00. Total 6.000 Kz. No dia combinamos o local."),
+          herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-07", hora: "10:00", aceitou_taxa: true }),
+          texto("Marcado para segunda-feira, 7/12, às 10:00. Total 6.000 Kz. No dia combinamos o local."),
         ),
       ),
     );
     expect(salida.mutaciones.find((x) => x.t === "pedido")).toMatchObject({ entrega: { localPorConfirmar: true, taxa: 0, total: 6000 } });
+  });
+
+  it("no marca en domingo ni fuera de las 09:00 a 17:00, y dice por qué", async () => {
+    for (const [dia, hora, espera] of [
+      ["2026-12-06", "10:00", "domingo"],
+      ["2026-12-07", "20:00", "Às 20:00 não fazemos entregas"],
+      ["2026-12-07", "08:30", "Às 08:30 não fazemos entregas"],
+    ] as const) {
+      const llamadas: unknown[] = [];
+      const m = new MockLanguageModelV4({
+        doGenerate: async (o) => {
+          llamadas.push(o.prompt.at(-1));
+          return llamadas.length === 1
+            ? herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia, hora, aceitou_taxa: true })
+            : texto("Nesse horário não fazemos entregas: trabalhamos de segunda a sábado, das 09:00 às 17:00. Pode ser outro dia ou hora?");
+        },
+      });
+      const salida = await ejecutarAgente(entrada(lead("Quero para amanhã"), m));
+      expect(salida.mutaciones.some((x) => x.t === "pedido")).toBe(false);
+      expect(JSON.stringify(llamadas[1])).toContain(espera);
+    }
+  });
+
+  it("las 17:00 y un sábado sí valen; el contexto dice qué día es mañana", async () => {
+    let prompt = "";
+    const m = new MockLanguageModelV4({
+      doGenerate: async (o) => {
+        prompt ||= JSON.stringify(o.prompt[0]);
+        return prompt && o.prompt.length > 2 ? texto("Marcado para sábado às 17:00.") : herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-12", hora: "17:00", aceitou_taxa: true });
+      },
+    });
+    const salida = await ejecutarAgente(entrada(lead("Sábado às 17h"), m));
+    expect(salida.mutaciones.some((x) => x.t === "pedido")).toBe(true);
+    expect(prompt).toContain("amanhã (domingo): 2026-12-06 (domingo: sem entregas)");
   });
 
   it("no acepta un día que ya ha pasado", async () => {
