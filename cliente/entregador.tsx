@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Entrega, Pagamento } from "@/lib/entregas";
 import { formatoImporte, type Moneda } from "@/lib/regional";
 import { CartaoAvisosEntregador } from "./avisos-movil";
+import { CartaoInstalarEntregador } from "./instalar-app";
 
 // La app del entregador, en el móvil: su código, las entregas del día y el desenlace de cada una,
 // con un audio si hace falta. Botones grandes, el total a cobrar bien visible.
@@ -109,6 +110,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
     return (
       <main className="min-h-dvh bg-fondo">
         {cabecalho}
+        <CartaoInstalarEntregador />
         <Entrar entrou={() => void carregar()} />
       </main>
     );
@@ -131,6 +133,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
   return (
     <main className="min-h-dvh bg-fondo pb-10">
       {cabecalho}
+      <CartaoInstalarEntregador />
       <CartaoAvisosEntregador />
       <div className="mx-4 mt-4 grid grid-cols-2 gap-1 rounded-[12px] border border-linea bg-white p-1" role="tablist" aria-label="Secções">
         {(["entregas", "resumo"] as const).map((a) => (
