@@ -641,8 +641,27 @@ async function pasoClaves(p: PeticionConectarMeta): Promise<ResultadoPasoMeta> {
   const token = p.token || env("WHATSAPP_TOKEN");
   const secreto = p.secreto || env("META_APP_SECRET");
   if (!token || !secreto) return fallo("claves", FALTAN_CLAVES, "claves");
-  const app = await appDelToken(token);
-  if (!app) return fallo("claves", aErrorPaso(explicar("meta.token")), "claves");
+  const r = await pedirGraph("/app?fields=id", { token });
+  if (r.error || r.datos?.id === undefined || r.datos?.id === null) {
+    // Solo el 190 es «el token no vale»; un límite de peticiones (4, 17, 32, 613) o un fallo de Meta no lo es.
+    const detalle = r.mensaje ? ` Resposta da Meta${r.codigoMeta !== undefined ? ` (código ${r.codigoMeta})` : ""}: ${r.mensaje}` : "";
+    logAviso(`Meta no acepta el token:${detalle || " sin detalle"}`);
+    if (r.codigoMeta !== undefined && r.codigoMeta !== 190 && r.codigoMeta !== 102) {
+      const limite = [4, 17, 32, 613].includes(r.codigoMeta);
+      return fallo(
+        "claves",
+        {
+          titulo: limite ? `A Meta está a limitar os pedidos da tua app; o token não foi recusado.${detalle}` : `A Meta não respondeu bem ao comprovar o token.${detalle}`,
+          solucion: limite ? "Espera uma hora e carrega em Tentar de novo uma só vez." : "Tenta de novo daqui a uns minutos.",
+          codigo: "meta.otro",
+        },
+        "claves",
+      );
+    }
+    const base = aErrorPaso(explicar("meta.token"));
+    return fallo("claves", { ...base, titulo: detalle ? `${base.titulo}.${detalle}` : base.titulo }, "claves");
+  }
+  const app = { id: String(r.datos.id) };
   // En una instalación nueva el secreto solo viene en la petición: la caducidad se lee con este.
   const expira = await caducidadCon(token, secreto, app.id);
   if (caducaPronto(expira)) {

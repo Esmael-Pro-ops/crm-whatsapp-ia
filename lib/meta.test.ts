@@ -526,7 +526,7 @@ describe("conectarPaso", () => {
   it("el paso de claves no guarda nada si algo falla", async () => {
     metaNormal();
     expect(await paso("claves", { token: TOKEN })).toMatchObject({ ok: false, siguiente: "claves", error: { titulo: "Faltan las claves de Meta", codigo: "meta.token" } });
-    expect(await paso("claves", { token: "token-que-no-vale-1", secreto: SECRETO })).toMatchObject({ ok: false, error: { codigo: "meta.token", titulo: "El token de Meta no vale o ha caducado" } });
+    expect(await paso("claves", { token: "token-que-no-vale-1", secreto: SECRETO })).toMatchObject({ ok: false, error: { codigo: "meta.token", titulo: expect.stringContaining("El token de Meta no vale o ha caducado. Resposta da Meta (código 190)") } });
     expect(await paso("claves", { token: TOKEN, secreto: "secreto-de-otra-app" })).toMatchObject({
       ok: false,
       error: { titulo: "Esa clave secreta no es de la app de tu token", solucion: "Cópiala otra vez de la configuración básica de tu app en Meta.", codigo: "meta.firma" },
