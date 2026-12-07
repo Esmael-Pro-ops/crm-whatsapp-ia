@@ -909,15 +909,15 @@ describe("configuración guardada", () => {
     expect(await leerLogo("reformas-ana")).toBeNull();
   });
 
-  it("las copias de las instrucciones se guardan, se leen y se quitan; más de 12.000 caracteres no", async () => {
+  it("las copias de las instrucciones se guardan, se leen y se quitan; más de 50.000 caracteres no", async () => {
     const copia: CopiaInstrucciones = { texto: "Eres el asistente de Reformas Ana.", hash: "abc", origen: null, guardadaEn: 5 };
     await guardarCopiaInstrucciones("reformas-ana", copia);
     await guardarCopiaInstrucciones("otro", { ...copia, origen: "reformas" });
     expect(await leerCopiasInstrucciones()).toEqual({ "reformas-ana": copia, otro: { ...copia, origen: "reformas" } });
     await guardarCopiaInstrucciones("otro", null);
     expect(await leerCopiasInstrucciones()).toEqual({ "reformas-ana": copia });
-    await expect(guardarCopiaInstrucciones("largo", { ...copia, texto: "x".repeat(12_001) })).rejects.toThrow(
-      "Las instrucciones guardadas no pueden pasar de 12.000 caracteres",
+    await expect(guardarCopiaInstrucciones("largo", { ...copia, texto: "x".repeat(50_001) })).rejects.toThrow(
+      "Las instrucciones guardadas no pueden pasar de 50.000 caracteres",
     );
     expect(Object.keys(await leerCopiasInstrucciones())).toEqual(["reformas-ana"]);
   });

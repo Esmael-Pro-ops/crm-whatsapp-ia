@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entrega } from "./entregas";
 import type { Lead } from "./tipos";
-import { agruparPipeline, etapaPipeline, resumirEntregas, SEM_ENTREGADOR } from "./vendas";
+import { agruparPipeline, etapaPipeline, rangoDoPeriodo, resumirEntregas, SEM_ENTREGADOR } from "./vendas";
 
 let n = 0;
 function entrega(c: Partial<Entrega> = {}): Entrega {
@@ -81,5 +81,14 @@ describe("resumirEntregas", () => {
 
   it("sin nada cerrado no hay tasa de éxito", () => {
     expect(resumirEntregas([], "2026-12-01", "2026-12-01").taxaSucesso).toBeNull();
+  });
+});
+
+describe("resumen del entregador", () => {
+  it("los periodos: el día, la semana de lunes a domingo y el mes entero", () => {
+    expect(rangoDoPeriodo("dia", "2026-12-09")).toEqual(["2026-12-09", "2026-12-09"]);
+    expect(rangoDoPeriodo("semana", "2026-12-09")).toEqual(["2026-12-07", "2026-12-13"]);
+    expect(rangoDoPeriodo("semana", "2026-12-13")).toEqual(["2026-12-07", "2026-12-13"]);
+    expect(rangoDoPeriodo("mes", "2026-02-10")).toEqual(["2026-02-01", "2026-02-28"]);
   });
 });

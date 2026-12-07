@@ -174,3 +174,46 @@ export function resumirEntregas(entregas: Entrega[], desde: string, hasta: strin
   r.porZona = [...zonas.values()].sort((a, b) => b.valor - a.valor);
   return r;
 }
+
+export const PERIODOS_ENTREGADOR = ["dia", "semana", "mes"] as const;
+export type PeriodoEntregador = (typeof PERIODOS_ENTREGADOR)[number];
+
+/** Los días del periodo: hoy; la semana de lunes a domingo; el mes del día 1 al último. */
+export function rangoDoPeriodo(periodo: PeriodoEntregador, hoy: string): [string, string] {
+  const d = new Date(`${hoy}T00:00:00Z`);
+  const mas = (n: number) => new Date(d.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+  if (periodo === "dia") return [hoy, hoy];
+  if (periodo === "semana") {
+    const desdeLunes = (d.getUTCDay() + 6) % 7;
+    return [mas(-desdeLunes), mas(6 - desdeLunes)];
+  }
+  const fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  return [`${hoy.slice(0, 7)}-01`, fin];
+}
+
+export interface ResumoDoEntregador {
+  entregues: number;
+  cobrado: number;
+  /** Las tasas de entrega de lo que ha entregado. */
+  taxas: number;
+  /** Lo cobrado en dinero en el periodo (lo que trae en mano es otra cuenta: ver dinheiroDoEntregador). */
+  dinheiro: number;
+  falhadas: number;
+  remarcadas: number;
+}
+
+/** Lo que ha hecho un entregador en esos días (cuentan las entregas que cerró él). */
+export function resumirDoEntregador(entregas: Entrega[], nome: string, desde: string, hasta: string): ResumoDoEntregador {
+  const r: ResumoDoEntregador = { entregues: 0, cobrado: 0, taxas: 0, dinheiro: 0, falhadas: 0, remarcadas: 0 };
+  for (const e of entregas) {
+    if (e.dia < desde || e.dia > hasta || (e.entregador ?? "").trim() !== nome) continue;
+    if (e.estado === "entregue") {
+      r.entregues += 1;
+      r.cobrado += e.total;
+      r.taxas += e.taxa;
+      if (e.pagamento === "dinheiro") r.dinheiro += e.total;
+    } else if (e.estado === "cancelada" || e.estado === "imprevisto") r.falhadas += 1;
+    else if (e.estado === "remarcada") r.remarcadas += 1;
+  }
+  return r;
+}

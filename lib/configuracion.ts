@@ -146,7 +146,7 @@ export const LIMITES = {
   excepciones: 20, excepcionMin: 3, excepcionMax: 60, fraseFija: 200, dominios: 30,
   antetitulo: 24, titular: 40, subtitulo: 90, descripcion: 160, textoEstudio: 400, servicios: 6, pasosMin: 3, pasosMax: 6, tarjetas: 9,
   ejemploMin: 2, ejemploMax: 8, lineaEjemplo: 200, urlPrivacidad: 200, consentimiento: 200, mensajeWeb: 300,
-  plantillaTexto: 1024, guardadaBytes: 512 * 1024, copia: 12_000, promptMin: 50, promptMax: 12_000, promptAviso: 8_000, informacion: 4_000,
+  plantillaTexto: 1024, guardadaBytes: 512 * 1024, copia: 50_000, promptMin: 50, promptMax: 50_000, promptAviso: 30_000, informacion: 4_000,
   quiere: 200, notaCierre: 500, cuerpoConfigBytes: 200 * 1024, cuerpoLogoBytes: 450 * 1024, logoBytes: 300 * 1024, logoLado: 512,
 } as const;
 
@@ -1100,7 +1100,7 @@ export function revisarInstrucciones(
   const base = { avisos: [] as string[], info: [] as string[], catalogo, negociarAPersona };
 
   if (t.length < LIMITES.promptMin || t.length > LIMITES.promptMax || t.includes("\u0000")) {
-    return { error: "Las instrucciones necesitan entre 50 y 12.000 caracteres", ...base };
+    return { error: "Las instrucciones necesitan entre 50 y 50.000 caracteres", ...base };
   }
   if (!/^#\s+(.+)$/m.test(t)) return { error: "Falta la primera línea: # Asistente de WhatsApp · <Nombre>", ...base };
   if (leerTitulo(t).id !== ctx.perfilId) {

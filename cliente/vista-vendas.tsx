@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
+import type { DinheiroEntregador } from "@/lib/bd";
 import type { Entrega } from "@/lib/entregas";
 import { formatoImporte } from "@/lib/regional";
 import type { Bd } from "@/lib/tipos";
@@ -109,6 +110,8 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         />
       </div>
 
+      <DinheiroEmMao bd={bd} kz={kz} />
+
       <div className="grid gap-3 lg:grid-cols-2">
         <Bloco titulo="Como pagaram">
           <Linha a="TPA" b={kz(resumo.porPagamento.tpa)} />
@@ -201,6 +204,99 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Lo que trae en mano cada entregador, con su botón para dejarlo a cero cuando te lo entrega. */
+function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
+  const [lista, setLista] = useState<DinheiroEntregador[] | null>(null);
+  const [confirmar, setConfirmar] = useState<string | null>(null);
+  const [aGuardar, setAGuardar] = useState(false);
+  const [aviso, setAviso] = useState("");
+
+  useEffect(() => {
+    let vivo = true;
+    fetch("/api/vendas/dinheiro", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((c: { entregadores?: DinheiroEntregador[] }) => vivo && setLista(c.entregadores ?? []))
+      .catch(() => vivo && setLista([]));
+    return () => {
+      vivo = false;
+    };
+  }, [bd]);
+
+  async function zerar(nome: string) {
+    setAGuardar(true);
+    setAviso("");
+    try {
+      const r = await fetch("/api/vendas/dinheiro", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entregador: nome }) });
+      const c = (await r.json()) as { ok?: boolean; recebido?: number; entregadores?: DinheiroEntregador[]; error?: string };
+      if (!r.ok || !c.ok) throw new Error(c.error ?? "Não foi possível zerar");
+      setLista(c.entregadores ?? []);
+      setAviso(`Registado: recebeste ${kz(c.recebido ?? 0)} de ${nome}.`);
+      setConfirmar(null);
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  }
+
+  const total = (lista ?? []).reduce((s, d) => s + Math.max(0, d.emMao), 0);
+  return (
+    <Bloco titulo={`Dinheiro em mão dos entregadores · ${kz(total)}`}>
+      {lista === null ? (
+        <p className="text-[13px] text-secundario">A carregar…</p>
+      ) : lista.length === 0 ? (
+        <p className="text-[13px] text-secundario">Ainda não tens entregadores.</p>
+      ) : (
+        <ul className="flex flex-col">
+          {lista.map((d) => (
+            <li key={d.entregador} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-linea py-2 first:border-t-0">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium">{d.entregador}</p>
+                <p className="text-[12px] text-secundario tabular-nums">
+                  {d.ultimoAcerto
+                    ? `Última entrega de dinheiro: ${kz(d.ultimoAcerto.valor)} em ${new Date(d.ultimoAcerto.ts).toLocaleDateString("pt-PT")}`
+                    : "Ainda não te entregou dinheiro"}
+                </p>
+              </div>
+              <p className={`text-[16px] font-medium tabular-nums ${d.emMao > 0 ? "" : "text-secundario"}`}>{kz(d.emMao)}</p>
+              {confirmar === d.entregador ? (
+                <span className="flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={aGuardar}
+                    onClick={() => void zerar(d.entregador)}
+                    className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50"
+                  >
+                    {aGuardar ? "A guardar…" : `Sim, recebi ${kz(d.emMao)}`}
+                  </button>
+                  <button type="button" onClick={() => setConfirmar(null)} className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px]">
+                    Cancelar
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={d.emMao <= 0}
+                  onClick={() => setConfirmar(d.entregador)}
+                  className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px] hover:bg-fondo disabled:cursor-default disabled:opacity-40"
+                >
+                  Zerar
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {aviso && (
+        <p role="status" className="text-[13px] text-secundario">
+          {aviso}
+        </p>
+      )}
+      <p className="text-[12px] leading-4 text-secundario">É o que cada um cobrou em dinheiro e ainda não te entregou. Quando te entregar, carrega em «Zerar»: fica a zero aqui e no telemóvel dele.</p>
+    </Bloco>
   );
 }
 

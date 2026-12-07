@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  dinheiroDoEntregador,
+  dinheiroDosEntregadores,
   editarEntregaDomicilio,
+  zerarDinheiroEntregador,
   guardarAjustes,
   guardarCatalogoEntregas,
   guardarMutaciones,
@@ -88,5 +91,28 @@ describe("catálogo de entregas", () => {
 
   it("no guarda un catálogo roto", async () => {
     await expect(guardarCatalogoEntregas({ productos: [{ nombre: "", alias: [], precio: -1 }], zonas: [], zonaGratisPorDefecto: null })).rejects.toThrow();
+  });
+});
+
+describe("dinero en mano de los entregadores", () => {
+  it("suma lo cobrado en dinero por cada uno; zerar lo deja a cero y lo nuevo vuelve a sumar", async () => {
+    await guardarMutaciones([
+      { t: "lead", lead },
+      { t: "pedido", entrega: entrega({ id: "d1" }) },
+    ]);
+    await editarEntregaDomicilio("d1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "d2", dia: "2026-12-08", total: 6000, taxa: 0, creadoEn: 20, actualizadoEn: 20 }) }]);
+    await editarEntregaDomicilio("d2", { estado: "entregue", pagamento: "tpa", entregador: "João" });
+    expect(await dinheiroDoEntregador("João")).toMatchObject({ cobrado: 9000, emMao: 9000, ultimoAcerto: null });
+
+    expect(await zerarDinheiroEntregador("João", 100)).toBe(9000);
+    expect(await dinheiroDoEntregador("João")).toMatchObject({ emMao: 0, entregue: 9000, ultimoAcerto: { valor: 9000, ts: 100 } });
+    // Sin nada en mano, zerar otra vez no apunta nada.
+    expect(await zerarDinheiroEntregador("João", 200)).toBe(0);
+
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "d3", dia: "2026-12-09", total: 7000, creadoEn: 30, actualizadoEn: 30 }) }]);
+    await editarEntregaDomicilio("d3", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(7000);
+    expect((await dinheiroDosEntregadores()).map((d) => d.entregador)).toEqual(["João"]);
   });
 });

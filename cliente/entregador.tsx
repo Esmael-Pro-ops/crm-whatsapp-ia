@@ -61,6 +61,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
   const [semSessao, setSemSessao] = useState(false);
   const [dia, setDia] = useState<string | null>(null);
   const [erro, setErro] = useState("");
+  const [aba, setAba] = useState<"entregas" | "resumo">("entregas");
 
   const carregar = useCallback(async () => {
     try {
@@ -131,6 +132,24 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
     <main className="min-h-dvh bg-fondo pb-10">
       {cabecalho}
       <CartaoAvisosEntregador />
+      <div className="mx-4 mt-4 grid grid-cols-2 gap-1 rounded-[12px] border border-linea bg-white p-1" role="tablist" aria-label="Secções">
+        {(["entregas", "resumo"] as const).map((a) => (
+          <button
+            key={a}
+            type="button"
+            role="tab"
+            aria-selected={aba === a}
+            onClick={() => setAba(a)}
+            className={`cursor-pointer rounded-[9px] py-2.5 text-[15px] font-medium ${aba === a ? "bg-tinta text-white" : "text-secundario"}`}
+          >
+            {a === "entregas" ? "Entregas" : "Resumo"}
+          </button>
+        ))}
+      </div>
+      {aba === "resumo" ? (
+        <Resumo kz={kz} erro={setErro} />
+      ) : (
+        <>
       <div className="flex items-center gap-2 px-4 pt-4">
         <button type="button" aria-label="Dia anterior" onClick={() => setDia(sumarDias(dados.dia, -1))} className="cursor-pointer rounded-[10px] border border-linea bg-white p-3">
           <ChevronLeft className="size-5" aria-hidden />
@@ -154,7 +173,97 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
           <Cartao key={e.id} e={e} kz={kz} hoy={dados.hoy} mudou={carregar} erro={setErro} />
         ))}
       </ul>
+        </>
+      )}
     </main>
+  );
+}
+
+interface DadosResumo {
+  periodo: "dia" | "semana" | "mes";
+  desde: string;
+  hasta: string;
+  resumo: { entregues: number; cobrado: number; taxas: number; dinheiro: number; falhadas: number; remarcadas: number };
+  emMao: number;
+  ultimoAcerto: { valor: number; ts: number } | null;
+}
+
+const PERIODOS_RESUMO = [
+  { id: "dia", texto: "Hoje" },
+  { id: "semana", texto: "Semana" },
+  { id: "mes", texto: "Mês" },
+] as const;
+
+/** O resumo do entregador: o que fez no dia, na semana ou no mês, e o dinheiro que tem em mão. */
+function Resumo({ kz, erro }: { kz: (n: number) => string; erro: (s: string) => void }) {
+  const [periodo, setPeriodo] = useState<DadosResumo["periodo"]>("dia");
+  const [d, setD] = useState<DadosResumo | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    const ler = () =>
+      pedir<DadosResumo>(`/api/entregador/resumo?periodo=${periodo}`)
+        .then((x) => vivo && setD(x))
+        .catch((e) => vivo && erro(e instanceof Error ? e.message : String(e)));
+    void ler();
+    const t = setInterval(() => void ler(), 30_000);
+    return () => {
+      vivo = false;
+      clearInterval(t);
+    };
+  }, [periodo, erro]);
+
+  const dataCurta = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+  return (
+    <div className="flex flex-col gap-3 px-4 pt-4">
+      <div className="rounded-[12px] bg-tinta px-4 py-4 text-white">
+        <p className="text-[14px] opacity-80">Dinheiro em mão</p>
+        <p className="text-[30px] leading-9 font-medium tabular-nums">{d ? kz(d.emMao) : "…"}</p>
+        <p className="text-[13px] opacity-80">
+          {d?.ultimoAcerto
+            ? `Última vez que entregaste: ${kz(d.ultimoAcerto.valor)} em ${new Date(d.ultimoAcerto.ts).toLocaleDateString("pt-PT")}`
+            : "Cobrado em dinheiro e ainda não entregue"}
+        </p>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Período">
+        {PERIODOS_RESUMO.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={periodo === p.id}
+            onClick={() => setPeriodo(p.id)}
+            className={`cursor-pointer rounded-full border py-2 text-[15px] ${periodo === p.id ? "border-tinta bg-tinta text-white" : "border-linea bg-white"}`}
+          >
+            {p.texto}
+          </button>
+        ))}
+      </div>
+      {d && (
+        <>
+          <p className="text-center text-[13px] text-secundario">{d.desde === d.hasta ? dataCurta(d.desde) : `${dataCurta(d.desde)} a ${dataCurta(d.hasta)}`}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Numero titulo="Entregas feitas" valor={String(d.resumo.entregues)} />
+            <Numero titulo="Taxas de entrega" valor={kz(d.resumo.taxas)} />
+            <Numero titulo="Total cobrado" valor={kz(d.resumo.cobrado)} />
+            <Numero titulo="Cobrado em dinheiro" valor={kz(d.resumo.dinheiro)} />
+          </div>
+          {(d.resumo.falhadas > 0 || d.resumo.remarcadas > 0) && (
+            <p className="text-center text-[13px] text-secundario">
+              {d.resumo.falhadas} {d.resumo.falhadas === 1 ? "falhada" : "falhadas"} · {d.resumo.remarcadas} {d.resumo.remarcadas === 1 ? "remarcada" : "remarcadas"}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Numero({ titulo, valor }: { titulo: string; valor: string }) {
+  return (
+    <div className="rounded-[12px] border border-linea bg-white px-3 py-3">
+      <p className="text-[13px] text-secundario">{titulo}</p>
+      <p className="text-[20px] leading-7 font-medium tabular-nums">{valor}</p>
+    </div>
   );
 }
 

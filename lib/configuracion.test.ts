@@ -672,9 +672,9 @@ describe("revisarInstrucciones: cada comprobación", () => {
   });
 
   it("errores: tamaño, primera línea y perfil", () => {
-    const TAMANO = "Las instrucciones necesitan entre 50 y 12.000 caracteres";
+    const TAMANO = "Las instrucciones necesitan entre 50 y 50.000 caracteres";
     expect(revisarInstrucciones("# Asistente de WhatsApp · Prueba", ctx).error).toBe(TAMANO);
-    expect(revisarInstrucciones(BASE + x(12_000), ctx).error).toBe(TAMANO);
+    expect(revisarInstrucciones(BASE + x(50_000), ctx).error).toBe(TAMANO);
     expect(revisarInstrucciones(BASE + "\u0000", ctx).error).toBe(TAMANO);
     expect(revisarInstrucciones(BASE.replace("# Asistente de WhatsApp · Prueba", "Asistente de WhatsApp · Prueba"), ctx).error).toBe(
       "Falta la primera línea: # Asistente de WhatsApp · <Nombre>",
@@ -738,7 +738,7 @@ describe("revisarInstrucciones: cada comprobación", () => {
   });
 
   it("instrucciones largas", () => {
-    const relleno = "- Atendemos con calma y sin prisas a todo el mundo.\n".repeat(160);
+    const relleno = "- Atendemos con calma y sin prisas a todo el mundo.\n".repeat(620);
     const largo = BASE + relleno;
     expect(largo.length).toBeGreaterThan(LIMITES.promptAviso);
     expect(avisos(largo)).toEqual(["Es largo: cada respuesta reenvía todo y irá más lento"]);

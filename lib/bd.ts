@@ -206,9 +206,12 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS coexistencia (id integer PRIMARY KEY CHECK (id = 1), ignorar_contactos boolean NOT NULL DEFAULT true, numero_negocio text, actualizado_en bigint)",
   "ALTER TABLE coexistencia ADD COLUMN IF NOT EXISTS webhook_secreto text",
   "CREATE TABLE IF NOT EXISTS contactos_telemovel (telefono text PRIMARY KEY, nombre text, actualizado_en bigint NOT NULL)",
+  // Cada vez que el dueño recibe del entregador el dinero que traía en mano: lo que trae es lo cobrado
+  // en dinero menos lo ya entregado. Va por nombre, como las entregas.
+  "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -616,7 +619,7 @@ export async function guardarCopiaInstrucciones(perfilId: string, copia: CopiaIn
   if (copia === null) {
     await ejecutar("UPDATE ajustes SET instrucciones = instrucciones - $1::text WHERE id = 1", [perfilId]);
   } else {
-    if (copia.texto.length > LIMITES.copia) throw new Error("Las instrucciones guardadas no pueden pasar de 12.000 caracteres");
+    if (copia.texto.length > LIMITES.copia) throw new Error("Las instrucciones guardadas no pueden pasar de 50.000 caracteres");
     await ejecutar("UPDATE ajustes SET instrucciones = jsonb_set(instrucciones, ARRAY[$1::text], $2::text::jsonb) WHERE id = 1", [
       perfilId,
       json(copia),
@@ -1607,7 +1610,8 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
  */
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados"]) {
+    // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
@@ -1719,4 +1723,59 @@ export async function renovarSecretoWebhook(valor: string, ts = Date.now()): Pro
      ON CONFLICT (id) DO UPDATE SET webhook_secreto = $1, actualizado_en = $2`,
     [valor, ts],
   );
+}
+
+// ---- Dinero en mano de los entregadores ----
+
+export interface DinheiroEntregador {
+  entregador: string;
+  /** Todo lo cobrado en dinero por él, desde siempre. */
+  cobrado: number;
+  /** Lo que ya ha entregado al dueño. */
+  entregue: number;
+  /** Lo que trae en mano ahora. */
+  emMao: number;
+  ultimoAcerto: { valor: number; ts: number } | null;
+}
+
+/** Para cada entregador (los dados de alta y los que han cerrado entregas en dinero), lo que trae en mano. */
+export async function dinheiroDosEntregadores(): Promise<DinheiroEntregador[]> {
+  const cobrado = await filas<{ entregador: string; v: string | number }>(
+    "SELECT entregador, COALESCE(SUM(total), 0) AS v FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador IS NOT NULL GROUP BY entregador",
+  );
+  const acertos = await filas<{ entregador: string; v: string | number }>("SELECT entregador, COALESCE(SUM(valor), 0) AS v FROM acertos_entregador GROUP BY entregador");
+  const ultimos = await filas<{ entregador: string; valor: string | number; criado_em: string | number }>(
+    "SELECT DISTINCT ON (entregador) entregador, valor, criado_em FROM acertos_entregador ORDER BY entregador, criado_em DESC",
+  );
+  const nomes = new Set<string>([...(await leerEntregadores()).map((e) => e.nombre), ...cobrado.map((f) => f.entregador)]);
+  return [...nomes]
+    .map((n) => {
+      const c = Number(cobrado.find((f) => f.entregador === n)?.v ?? 0);
+      const e = Number(acertos.find((f) => f.entregador === n)?.v ?? 0);
+      const u = ultimos.find((f) => f.entregador === n);
+      return { entregador: n, cobrado: c, entregue: e, emMao: c - e, ultimoAcerto: u ? { valor: Number(u.valor), ts: Number(u.criado_em) } : null };
+    })
+    .sort((a, b) => b.emMao - a.emMao || a.entregador.localeCompare(b.entregador));
+}
+
+export async function dinheiroDoEntregador(nome: string): Promise<DinheiroEntregador> {
+  return (await dinheiroDosEntregadores()).find((d) => d.entregador === nome) ?? { entregador: nome, cobrado: 0, entregue: 0, emMao: 0, ultimoAcerto: null };
+}
+
+/**
+ * El dueño ha recibido todo lo que traía el entregador: queda a cero. El valor se calcula en la misma
+ * sentencia, para que una entrega cobrada a la vez no se pierda. Devuelve lo recibido (0 si no traía nada).
+ */
+export async function zerarDinheiroEntregador(nome: string, ts = Date.now()): Promise<number> {
+  const id = `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const r = await filas<{ valor: string | number }>(
+    `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
+     SELECT $1, $2, s.v, $3 FROM (
+       SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
+            - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
+     ) s WHERE s.v > 0
+     RETURNING valor`,
+    [id, nome, ts],
+  );
+  return r.length ? Number(r[0].valor) : 0;
 }
