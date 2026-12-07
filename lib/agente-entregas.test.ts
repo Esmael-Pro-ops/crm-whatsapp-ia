@@ -55,6 +55,33 @@ const entrada = (l: Lead, m: MockLanguageModelV4, pedidoActivo: Entrega | null =
 });
 
 describe("entregas a domicilio", () => {
+  it("un local que no está en la tabla: no contesta nada y pasa a una persona", async () => {
+    const salida = await ejecutarAgente(
+      entrada(
+        lead("Quero 1 sabão preto, entrega no Huambo"),
+        modelo(
+          herramienta("calcular_entrega", { produto: "sabão preto", quantidade: 1, local: "Huambo" }),
+          texto("Não entregamos no Huambo."),
+        ),
+      ),
+    );
+    expect(salida.silencio).toBe(true);
+    expect(salida.texto).toBe("");
+    expect(salida.persona).toContain("Huambo");
+    expect(salida.mutaciones).toEqual([expect.objectContaining({ t: "estado", estado: "persona" })]);
+  });
+
+  it("también al marcar con un local que no está en la tabla", async () => {
+    const salida = await ejecutarAgente(
+      entrada(
+        lead("Quero para segunda às 15h no Huambo"),
+        modelo(herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-07", hora: "15:00", local: "Huambo", aceitou_taxa: true }), texto("Marcado.")),
+      ),
+    );
+    expect(salida).toMatchObject({ silencio: true, texto: "" });
+    expect(salida.mutaciones.some((x) => x.t === "pedido")).toBe(false);
+  });
+
   it("calcula y puede citar el total con la tasa, aunque no esté en las instrucciones", async () => {
     const salida = await ejecutarAgente(
       entrada(

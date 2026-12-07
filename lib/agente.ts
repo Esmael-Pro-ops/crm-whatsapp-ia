@@ -68,6 +68,8 @@ export interface SalidaAgente {
   eventos: string[];
   /** El motivo, si ha pasado la conversación a una persona: hay que avisar al comercial. */
   persona?: string;
+  /** Pasada a una persona sin contestar nada al cliente (un local que no está en la tabla de entregas). */
+  silencio?: boolean;
 }
 
 /** Un nombre de perfil de WhatsApp lo elige el cliente: no puede colar instrucciones. */
@@ -226,6 +228,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   let spam = false;
   let notaDevuelta = false;
   let persona: string | undefined;
+  let silencio = false;
   const catalogoEntregas = entrada.catalogoEntregas;
   let pedido = entrada.pedidoActivo ?? null;
   const importesExtra: number[] = pedido ? [pedido.precio, pedido.subtotal, pedido.taxa, pedido.total].filter((n) => n > 0) : [];
@@ -236,12 +239,25 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
     mutaciones.push({ t: "huecos", leadId: lead.id, huecos: ofrecidos });
     return huecos;
   };
+  // Un local que no está en la tabla lo decide el código, no el modelo: no se contesta nada y pasa a una
+  // persona, que sabrá si se entrega allí (el CRM la avisa).
+  const pasarSinResponder = (local: string | undefined) => {
+    const motivo = `Local fora da tabela de entregas: «${(local ?? "").trim() || "sem local"}»`;
+    if (!silencio) {
+      silencio = true;
+      persona = motivo;
+      mutaciones.push({ t: "estado", leadId: lead.id, estado: "persona", ts: ahora.getTime(), motivo });
+      eventos.push(`⚠ PASADO A PERSONA (sin responder): ${lead.nombre}. Motivo: ${motivo}`);
+    }
+    return { ok: false, motivo: "Esse local não está na tabela. Não escrevas nada ao cliente: a conversa passa a uma pessoa." };
+  };
   const disponibles = () => fichas.filter((f) => f.disponible).map((f) => `${f.ref} · ${f.descripcion}`);
 
   const agente = new ToolLoopAgent({
     model: entrada.modelo ?? modeloDeIA(idModelo),
     instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido } : undefined)}`,
-    stopWhen: isStepCount(MAXIMO_PASOS),
+    // Un local que no está en la tabla corta aquí: el cliente no recibe nada y avisa a una persona.
+    stopWhen: [isStepCount(MAXIMO_PASOS), () => silencio],
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.
     prepareStep: ({ stepNumber }) => (stepNumber === MAXIMO_PASOS - 1 ? { toolChoice: "none" } : {}),
     toolCallConcurrency: 1,
@@ -364,7 +380,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           importesExtra.push(...importesDeCalculo(r));
           if (r.ok) return { ok: true, produto: r.producto, quantidade: r.cantidad, preco: r.precio, subtotal: r.subtotal, zona: r.zona, taxa: r.taxa, total: r.total, local_por_confirmar: r.localPorConfirmar };
           if (r.motivo === "sin_entrega") return { ok: false, motivo: `Não entregamos em ${r.zona}. Propõe levantar numa zona grátis: ${r.zonasGratis.join(", ")}. Se não der, usa pasar_a_persona.` };
-          if (r.motivo === "zona_desconocida") return { ok: false, motivo: `Esse local não está na tabela de zonas. Não inventes a taxa: pergunta se fica numa destas zonas (${r.zonas.join(", ")}) ou usa pasar_a_persona.` };
+          if (r.motivo === "zona_desconocida") return pasarSinResponder(local);
           if (r.motivo === "producto_desconocido") return { ok: false, motivo: `Esse produto não existe. Os produtos são: ${r.productos.join(", ")}.` };
           return { ok: false, motivo: "Quantidade inválida." };
         },
@@ -383,6 +399,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
         execute: async ({ produto, quantidade, dia, hora, local, aceitou_taxa }) => {
           const r = calcularEntrega({ producto: produto, cantidad: quantidade, local }, cat);
           importesExtra.push(...importesDeCalculo(r));
+          if (!r.ok && r.motivo === "zona_desconocida") return pasarSinResponder(local);
           if (!r.ok) return { ok: false, motivo: "Não é possível marcar: usa primeiro calcular_entrega e segue o que ela disser." };
           const erroDia = revisarDia(dia, hoy);
           if (erroDia) return { ok: false, motivo: `${erroDia} Hoje é ${hoy}.` };
@@ -489,6 +506,10 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   });
 
   const uso = resultado.usage;
+  const validas0 = lead.visita ? [...ofrecidos, lead.visita] : ofrecidos;
+  if (silencio) {
+    return { texto: "", mutaciones, eventos, persona, silencio: true, uso, reservo, cancelo, pasoAPersona: true, spam: false, validas: validas0, notaDevuelta, importesExtra, horasExtra };
+  }
   if (resultado.finishReason === "content-filter") throw conUso(new Error("el modelo ha rechazado la petición"), uso);
   const texto = resultado.text.trim();
   if (!texto) throw conUso(new Error("el modelo no ha devuelto texto"), uso);
@@ -563,6 +584,10 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
   for (let vez = 0; vez < 2; vez++) {
     try {
       const salida = await intento(entrada, recordatorio);
+      if (salida.silencio) {
+        avisarIntento(entrada, { uso: salida.uso, descartada: null });
+        return { texto: "", mutaciones: salida.mutaciones, eventos: salida.eventos, persona: salida.persona, silencio: true };
+      }
       const problema =
         revisarRespuesta({
           texto: salida.texto,

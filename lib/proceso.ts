@@ -287,6 +287,19 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       }
       if (senal.aborted) return;
 
+      // Un local fuera de la tabla: no se contesta nada; pasa a una persona y se la avisa.
+      if (salida?.silencio) {
+        buzon.empezarEnvio(ejecucion, lote);
+        await guardarMutaciones(salida.mutaciones);
+        log(`Sin responder a ${lead.nombre}: ${salida.persona ?? "pasado a una persona"}`);
+        for (const evento of salida.eventos) logAviso(evento);
+        if (salida.persona) {
+          const actualizado = (await leerLead(leadId)) ?? lead;
+          avisarSinEsperar(actualizado, salida.persona, entrantes.map((e) => e.mensaje.texto).join(" "), config);
+        }
+        return;
+      }
+
       texto = presentar(texto, lead, config, negocio);
 
       // Punto sin retorno: a partir de aquí, lo que entre será un lote nuevo.
