@@ -37,11 +37,20 @@ function instalada(): boolean {
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 }
 
+/** Abierto desde WhatsApp o Instagram: es su navegador de dentro, que no deja instalar. */
+function navegadorDeOutraApp(): boolean {
+  return /FBAN|FBAV|Instagram|WhatsApp|; wv\)/i.test(navigator.userAgent);
+}
+
 function useInstalar() {
   const aviso = useSyncExternalStore(suscribir, () => guardado, () => null);
   const [ja, setJa] = useState(true);
+  const [android, setAndroid] = useState(false);
+  const [dentroDeApp, setDentroDeApp] = useState(false);
   useEffect(() => {
     setJa(instalada());
+    setAndroid(/Android/i.test(navigator.userAgent));
+    setDentroDeApp(navegadorDeOutraApp());
     // Sin el service worker, Chrome no la ofrece para instalar.
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
   }, []);
@@ -52,13 +61,20 @@ function useInstalar() {
     guardado = null;
     avisar();
   };
-  return { instalada: ja, pode: aviso !== null, instalar };
+  return { instalada: ja, pode: aviso !== null, instalar, android, dentroDeApp };
 }
 
 /** En el menú oscuro del panel. */
+const COMO_INSTALAR = "No Chrome: toca nos três pontinhos (⋮) em cima, à direita, e depois em «Instalar app» ou «Adicionar ao ecrã principal».";
+const ABRIR_NO_CHROME = "Abriste o link dentro de outra app: toca nos três pontinhos (⋮) e escolhe «Abrir no Chrome». Lá já podes instalar.";
+
 export function BotaoInstalarPainel({ grande }: { grande?: boolean }) {
-  const { instalada: ja, pode, instalar } = useInstalar();
-  if (ja || !pode) return null;
+  const { instalada: ja, pode, instalar, android, dentroDeApp } = useInstalar();
+  if (ja) return null;
+  if (!pode) {
+    if (!android) return null;
+    return <p className="px-2.5 py-1.5 text-[12px] leading-4 text-white/50">{dentroDeApp ? ABRIR_NO_CHROME : `Instalar a app: ${COMO_INSTALAR}`}</p>;
+  }
   return (
     <button
       type="button"
@@ -73,7 +89,7 @@ export function BotaoInstalarPainel({ grande }: { grande?: boolean }) {
 
 /** En la página del entregador. Si Chrome aún no lo ofrece, explica cómo hacerlo desde el menú. */
 export function CartaoInstalarEntregador() {
-  const { instalada: ja, pode, instalar } = useInstalar();
+  const { instalada: ja, pode, instalar, dentroDeApp } = useInstalar();
   if (ja) return null;
   return (
     <div className="mx-4 mt-3 flex flex-col gap-2 rounded-[12px] border border-linea bg-white px-4 py-3">
@@ -88,7 +104,7 @@ export function CartaoInstalarEntregador() {
           Instalar a app
         </button>
       ) : (
-        <p className="text-[13px] text-secundario">No Chrome: toca nos três pontinhos (⋮) e depois em «Instalar app» ou «Adicionar ao ecrã principal».</p>
+        <p className="text-[13px] text-secundario">{dentroDeApp ? ABRIR_NO_CHROME : COMO_INSTALAR}</p>
       )}
     </div>
   );

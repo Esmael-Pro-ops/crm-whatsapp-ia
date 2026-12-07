@@ -4,6 +4,21 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (evento) => evento.waitUntil(self.clients.claim()));
 
+// Las páginas van siempre a la red (sin caché). Sin conexión, una página sencilla en vez del error del
+// navegador. Chrome en Android pide este manejador para ofrecer «Instalar app».
+self.addEventListener("fetch", (evento) => {
+  if (evento.request.mode !== "navigate") return;
+  evento.respondWith(
+    fetch(evento.request).catch(
+      () =>
+        new Response(
+          '<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sem internet</title><body style="font-family:sans-serif;padding:24px;color:#102040"><h1 style="font-size:20px">Sem internet</h1><p>Não há ligação neste momento. Volta a tentar daqui a pouco.</p><button onclick="location.reload()" style="padding:12px 16px;border-radius:10px;border:0;background:#102040;color:#fff;font-size:16px">Tentar de novo</button></body></html>',
+          { headers: { "Content-Type": "text/html; charset=utf-8" } },
+        ),
+    ),
+  );
+});
+
 self.addEventListener("push", (evento) => {
   let aviso = { titulo: "Novidades", cuerpo: "", url: "/" };
   try {

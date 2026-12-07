@@ -42,7 +42,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     color && COLOR_VALIDO.test(color) ? ({ "--color-marca": color, "--color-marca-texto": colorTexto(color) } as CSSProperties) : undefined;
 
   return (
-    <html lang="es" className={`${interTight.variable} ${dmMono.variable}`} style={estilo}>
+    // En portugués y sin traducir: con «es», Chrome traducía «Vendas» como si fuera español («bandagens»).
+    <html lang="pt" translate="no" className={`${interTight.variable} ${dmMono.variable}`} style={estilo}>
+      <head>
+        <meta name="google" content="notranslate" />
+      </head>
       <body>{children}</body>
     </html>
   );

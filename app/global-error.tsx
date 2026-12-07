@@ -15,7 +15,7 @@ export default function ErrorGlobal({ error, retry }: { error: unknown; retry: (
   }, [error]);
 
   return (
-    <html lang="es" className={interTight.variable}>
+    <html lang="pt" className={interTight.variable}>
       <body>
         <title>Algo correu mal</title>
         <main className="flex min-h-screen flex-col items-center justify-center bg-fondo px-5 text-center text-tinta">
