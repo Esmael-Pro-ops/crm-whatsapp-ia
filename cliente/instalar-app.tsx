@@ -75,17 +75,33 @@ function useInstalar() {
   return { ja: estado.ja, nav: estado.nav, pode: aviso !== null, instalar };
 }
 
-/** Lo que pasa al tocar «Instalar»: la instalación de verdad si Chrome la ofrece; si no, la ayuda. */
+/** Lo que tarda Chrome, como mucho, en dejar instalar con un toque antes de enseñar los pasos a mano. */
+const ESPERA_CHROME_MS = 60_000;
+
+/**
+ * El botón: en Chrome espera a que Chrome deje instalar (unos segundos de uso) y entonces un toque abre
+ * su ventana «Instalar». En otro navegador o dentro de WhatsApp, abre la página en Chrome. Solo si Chrome
+ * no lo ofrece en un minuto, el toque enseña los pasos.
+ */
 function useBotao() {
   const i = useInstalar();
   const [ajuda, setAjuda] = useState(false);
+  const [esgotado, setEsgotado] = useState(false);
+  useEffect(() => {
+    if (i.nav !== "chrome" || i.pode) return;
+    const t = setTimeout(() => setEsgotado(true), ESPERA_CHROME_MS);
+    return () => clearTimeout(t);
+  }, [i.nav, i.pode]);
   const mostrar = !i.ja && (i.pode || i.nav !== "computador");
+  const aPreparar = !i.pode && i.nav === "chrome" && !esgotado;
   const tocar = async () => {
     if (await i.instalar()) return;
     if (i.nav === "dentro-de-app" || i.nav === "outro") return abrirNoChrome();
+    if (aPreparar) return;
     setAjuda(true);
   };
-  return { mostrar, tocar, ajuda, fecharAjuda: () => setAjuda(false), nav: i.nav };
+  const texto = i.pode ? "Instalar a app" : i.nav === "dentro-de-app" || i.nav === "outro" ? "Abrir no Chrome para instalar" : aPreparar ? "A preparar a app…" : "Instalar a app";
+  return { mostrar, tocar, ajuda, fecharAjuda: () => setAjuda(false), nav: i.nav, texto, aPreparar };
 }
 
 function Ajuda({ nav, fechar }: { nav: Navegador; fechar: () => void }) {
@@ -132,11 +148,12 @@ export function BotaoInstalarPainel({ grande }: { grande?: boolean }) {
     <>
       <button
         type="button"
+        disabled={b.aPreparar}
         onClick={() => void b.tocar()}
-        className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 text-left text-white/65 transition-colors duration-150 ease-out hover:bg-white/5 hover:text-white ${grande ? "min-h-12 py-2 text-[15px] leading-5" : "min-h-9 py-1.5 text-[13px] leading-5"}`}
+        className={`flex w-full items-center gap-2.5 rounded-[8px] px-2.5 text-left text-white/65 transition-colors duration-150 ease-out enabled:cursor-pointer enabled:hover:bg-white/5 enabled:hover:text-white disabled:opacity-60 ${grande ? "min-h-12 py-2 text-[15px] leading-5" : "min-h-9 py-1.5 text-[13px] leading-5"}`}
       >
         <Download aria-hidden className={`${grande ? "size-[17px]" : "size-4"} shrink-0 text-atencion`} strokeWidth={1.75} />
-        Instalar a app
+        {b.texto}
       </button>
       {b.ajuda && <Ajuda nav={b.nav} fechar={b.fecharAjuda} />}
     </>
@@ -151,11 +168,12 @@ export function CartaoInstalarEntregador() {
     <div className="mx-4 mt-3">
       <button
         type="button"
+        disabled={b.aPreparar}
         onClick={() => void b.tocar()}
-        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-tinta px-4 py-3.5 text-[16px] font-medium text-white"
+        className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-tinta px-4 py-3.5 text-[16px] font-medium text-white disabled:cursor-wait disabled:opacity-60"
       >
         <Download className="size-5" aria-hidden />
-        Instalar a app das entregas
+        {b.texto === "Instalar a app" ? "Instalar a app das entregas" : b.texto}
       </button>
       {b.ajuda && <Ajuda nav={b.nav} fechar={b.fecharAjuda} />}
     </div>
