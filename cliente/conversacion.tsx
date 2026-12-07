@@ -1,13 +1,14 @@
 "use client";
 
-import { BellOff, ChevronDown, LoaderCircle, PowerOff, SendHorizontal, X } from "lucide-react";
+import { BellOff, ChevronDown, Contact, LoaderCircle, PowerOff, SendHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { esperaDecisaoContacto } from "@/lib/contacto-telemovel";
 import { vinoDeLaWeb } from "@/lib/fuente";
 import { textoVentana, ventana24h, volvioAEscribir } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
 import { confirmar } from "./confirmaciones";
-import { cerrarVisita, desfaseServidor, permitirMensajes, responderAMano } from "./datos";
+import { cerrarVisita, decidirContacto, desfaseServidor, permitirMensajes, responderAMano } from "./datos";
 import { Ficha } from "./ficha";
 import { Hilo } from "./hilo";
 import { useNegocio } from "./negocio";
@@ -125,6 +126,56 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
 }
 
 // ---- Avisos encima del hilo ----
+
+/** Un contacto del móvil ha escrito: el asistente no le contesta hasta que decides. */
+function ContactoTelemovel({ lead, refrescar }: { lead: Lead; refrescar: () => Promise<void> }) {
+  const [enviando, setEnviando] = useState<"sim" | "nao" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const decidir = async (responder: boolean) => {
+    setEnviando(responder ? "sim" : "nao");
+    setError(null);
+    const fallo = await decidirContacto(lead.id, responder);
+    setEnviando(null);
+    if (fallo) return setError(fallo);
+    confirmar(responder ? "O assistente vai responder-lhe agora" : "Respondes tu a este contacto");
+    await refrescar();
+  };
+
+  return (
+    <div role="status" className="border-b border-linea bg-white px-5 py-3.5 text-[13px] leading-[18px]">
+      <div className="flex gap-3">
+        <Contact aria-hidden className="mt-px size-4 shrink-0 text-atencion-texto" strokeWidth={1.75} />
+        <div className="min-w-0 flex-1">
+          <p>
+            <span className="font-medium">É um contacto guardado no teu telemóvel.</span>{" "}
+            <span className="text-secundario">O assistente ainda não lhe respondeu. Queres que responda?</span>
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void decidir(true)}
+              disabled={enviando !== null}
+              className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[8px] bg-tinta px-3.5 text-[13px] font-medium text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:cursor-wait"
+            >
+              {enviando === "sim" && <LoaderCircle aria-hidden className="size-4 animate-spin" strokeWidth={1.75} />}
+              Sim, o assistente responde
+            </button>
+            <button type="button" onClick={() => void decidir(false)} disabled={enviando !== null} className={BOTON_SECUNDARIO}>
+              {enviando === "nao" && <LoaderCircle aria-hidden className="size-4 animate-spin" strokeWidth={1.75} />}
+              Não, respondo eu
+            </button>
+          </div>
+          {error && (
+            <p role="alert" className="mt-2 text-[12px] leading-4 text-error-texto">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function Silenciado({ lead }: { lead: Lead }) {
   const { formato } = useNegocio();
@@ -357,6 +408,7 @@ function Contenido({ lead, escribiendo, cerrar, refrescar, idTitulo }: {
       <Cabecera lead={lead} idTitulo={idTitulo} cerrar={cerrar} refrescar={refrescar} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1fr)_300px] md:overflow-hidden">
         <section aria-label="Conversa" className="flex min-h-[60vh] flex-col bg-lienzo md:min-h-0 max-sm:h-full max-sm:shrink-0">
+          {esperaDecisaoContacto(lead) && <ContactoTelemovel lead={lead} refrescar={refrescar} />}
           {lead.silenciadoEn && <Silenciado lead={lead} />}
           {apagado && (
             <p role="status" className="flex items-center gap-2 border-b border-linea bg-white px-5 py-3 text-[13px] leading-[18px]">

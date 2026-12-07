@@ -623,7 +623,7 @@ function Coexistencia(): JSX.Element {
       <label className="flex items-start gap-2 text-[14px] leading-5">
         <input type="checkbox" className="mt-1" checked={dados?.ignorarContactos ?? true} disabled={!dados || ocupado} onChange={(e) => void mudar(e.target.checked)} />
         <span>
-          Não responder aos contactos guardados no telemóvel (família, amigos, fornecedores) que não sejam clientes do CRM.
+          Contactos guardados no telemóvel (família, amigos, fornecedores): o assistente não lhes responde sem a tua autorização. Recebes um aviso e decides na conversa se ele responde ou se respondes tu.
           <span className="block text-[13px] text-secundario">
             {dados ? `${dados.contactos} contactos do telemóvel recebidos.` : "A carregar…"}
             {dados?.numeroNegocio ? ` Número do negócio: +${dados.numeroNegocio}.` : ""}

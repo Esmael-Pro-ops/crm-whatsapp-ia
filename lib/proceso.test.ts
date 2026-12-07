@@ -163,6 +163,15 @@ describe("procesarLote", () => {
     expect(e.enviando).toBe(true);
   });
 
+  it("un contacto del móvil que escribe por primera vez: se guarda, pasa a ti y el asistente no contesta", async () => {
+    const e = await procesar(lote("Olá mano, tudo bem?", { contactoTelemovel: true }));
+    expect(leadGuardado()?.mensajes.map((m) => m.texto)).toEqual(["Olá mano, tudo bem?"]);
+    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "estado", estado: "persona", motivo: "Contacto do teu telemóvel: deixas o assistente responder?" }));
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    expect(enviarTexto).not.toHaveBeenCalled();
+    expect(e.enviando).toBe(true);
+  });
+
   it("la baja: una confirmación, la mutación silencio y después silencio", async () => {
     existente();
     await procesar(lote("No me escribáis más, por favor"));

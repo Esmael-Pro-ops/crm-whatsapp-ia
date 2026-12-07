@@ -142,16 +142,18 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
     }
   }
 
-  // Los contactos guardados en el móvil que no son clientes del CRM: ni se guardan ni se contestan.
+  // Los contactos guardados en el móvil que no son clientes del CRM: se guardan, pero el asistente no les
+  // contesta hasta que el dueño lo decide (lib/proceso.ts).
   const coexistencia = prueba ? null : await leerCoexistencia().catch(() => null);
   const perfilId = coexistencia?.ignorarContactos && coexistencia.contactos > 0 ? (await configuracionActiva()).perfil.id : null;
 
   for (const valor of valores) {
     for (const mensaje of valor?.messages ?? []) {
       if (mensaje.type === "reaction") continue;
+      let contactoTelemovel = false;
       if (perfilId) {
         const tel = unificarTelefono(String(mensaje.from ?? ""));
-        if ((await esContactoTelemovel(tel)) && !(await leerLead(idDeLead(tel, perfilId)))) continue;
+        contactoTelemovel = (await esContactoTelemovel(tel)) && !(await leerLead(idDeLead(tel, perfilId)));
       }
       // Modo prueba: quien no está en la lista de números permitidos no existe (ni se guarda ni se contesta).
       if (prueba && !estaPermitido(String(mensaje.from ?? ""), leerModoPrueba()?.permitidos ?? [])) continue;
@@ -168,6 +170,7 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
         recibidoEn,
         ...(esAudio ? { mediaId: mensaje.audio?.id } : {}),
         ...(referido ? { referido } : {}),
+        ...(contactoTelemovel ? { contactoTelemovel: true } : {}),
       };
       if (await buzon.recibir(entrante, procesarLote)) {
         log(`Mensaje de ${entrante.nombrePerfil || "cliente"}: ${recortar(entrante.texto)}`);

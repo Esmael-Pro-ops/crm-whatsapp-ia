@@ -1779,3 +1779,14 @@ export async function zerarDinheiroEntregador(nome: string, ts = Date.now()): Pr
   );
   return r.length ? Number(r[0].valor) : 0;
 }
+
+/** El dueño contesta él a un contacto del móvil: sigue en «persona», con un motivo que ya no pregunta. */
+export async function contactoRespondesTu(leadId: string, de: string, para: string, ts = Date.now()): Promise<boolean> {
+  let cambio = 0;
+  await transaccion(async (c) => {
+    cambio = await c.ejecutar("UPDATE leads SET motivo_persona = $1, actualizado_en = $2 WHERE id = $3 AND estado = 'persona' AND motivo_persona = $4", [para, ts, leadId, de]);
+    if (cambio > 0) await registrarActividad(c, leadId, `contacto-${leadId}-${ts}`, para, ts);
+  });
+  if (cambio > 0) avisarCambio("leads");
+  return cambio > 0;
+}

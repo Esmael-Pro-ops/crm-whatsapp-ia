@@ -5,7 +5,9 @@ vi.mock("./configuracion-servidor", () => ({
   configuracionActiva: async () => ({ perfil: { id: "p", nombre: "E.I Store" }, config: { calendario: { zona: "Africa/Luanda" }, regional: { moneda: "AOA", prefijo: "244" } } }),
 }));
 const recibidos: string[] = [];
-vi.mock("./buzon", () => ({ buzon: { tomarControl: vi.fn(), recibir: async (e: { telefono: string }) => (recibidos.push(e.telefono), true) } }));
+vi.mock("./buzon", () => ({
+  buzon: { tomarControl: vi.fn(), recibir: async (e: { telefono: string; contactoTelemovel?: boolean }) => (recibidos.push(e.contactoTelemovel ? `${e.telefono} (contacto)` : e.telefono), true) },
+}));
 
 import { aplicarContactosTelemovel, guardarAjustes, guardarIgnorarContactos, guardarMutaciones, leerCoexistencia, leerLead, reiniciarBd } from "./bd";
 import { cambiosDeContactos, MOTIVO_TELEMOVEL, procesarEco, textoDeEco } from "./coexistencia";
@@ -58,7 +60,7 @@ describe("contactos del móvil", () => {
     ]);
   });
 
-  it("el webhook no guarda ni contesta a un contacto del móvil que no es cliente; a los clientes, sí", async () => {
+  it("el webhook marca al contacto del móvil que no es cliente (se pregunta antes de contestar); a los clientes, no", async () => {
     vi.stubEnv("META_APP_SECRET", "secreto");
     await aplicarContactosTelemovel([{ telefono: "244911111111", nombre: "Mãe", quitar: false }, { telefono: "244923000002", nombre: "Ana", quitar: false }]);
     await guardarIgnorarContactos(true);
@@ -73,7 +75,7 @@ describe("contactos del móvil", () => {
     await enviar("244911111111");
     await enviar("244923000002");
     await enviar("244933333333");
-    expect(recibidos).toEqual(["244923000002", "244933333333"]);
+    expect(recibidos).toEqual(["244911111111 (contacto)", "244923000002", "244933333333"]);
     await new Promise((r) => setTimeout(r, 30));
     expect((await leerCoexistencia()).numeroNegocio).toBe("244900000000");
 

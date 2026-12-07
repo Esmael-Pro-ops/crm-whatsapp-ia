@@ -1,4 +1,5 @@
 import { ejecutarAgente, type SalidaAgente } from "./agente";
+import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
 import { guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, mensajesDeClientesDesde } from "./bd";
@@ -110,10 +111,19 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       });
     }
     for (const { mensaje } of entrantes) entrada.push({ t: "mensaje", leadId, mensaje });
-    if (!previo || previo.estado === "nuevo" || previo.estado === "conversacion") {
+    // Un contacto del móvil del dueño que escribe por primera vez: se guarda y se le pregunta al dueño.
+    const deContacto = nuevo && lote.mensajes.some((m) => m.contactoTelemovel);
+    if (deContacto) {
+      entrada.push({ t: "estado", leadId, estado: "persona", ts: ultimo.ts, motivo: MOTIVO_CONTACTO });
+    } else if (!previo || previo.estado === "nuevo" || previo.estado === "conversacion") {
       entrada.push({ t: "estado", leadId, estado: "conversacion", ts: ultimo.ts });
     }
     await guardarMutaciones(entrada);
+    if (deContacto) {
+      buzon.empezarEnvio(ejecucion, lote);
+      log(`Contacto do telemóvel (${primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo)}): à espera de que decidas se o assistente responde`);
+      return;
+    }
 
     // El cronómetro del panel cuenta desde que llegó el webhook, no desde que se cerró el lote.
     if (nuevo) {

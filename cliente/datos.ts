@@ -371,6 +371,11 @@ export function pasarAPersona(leadId: string): Promise<string | null> {
   return accion("/api/pasar-a-persona", { leadId });
 }
 
+/** Un contacto del móvil: si el asistente le responde (true) o respondes tú (false). */
+export function decidirContacto(leadId: string, responder: boolean): Promise<string | null> {
+  return accion("/api/contacto-telemovel", { leadId, responder });
+}
+
 export function cambiarEtapa(leadId: string, a: "asistente" | "persona" | "spam" | "no-spam"): Promise<string | null> {
   return accion("/api/etapa", { leadId, a });
 }

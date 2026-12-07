@@ -226,6 +226,8 @@ export interface Entrante {
   referido?: ReferidoMeta;
   /** Ms del reloj del servidor al llegar el webhook (la llegada y msPrimeraRespuesta). */
   recibidoEn?: number;
+  /** Lo manda un contacto del móvil del dueño que aún no es cliente: se pregunta antes de contestar. */
+  contactoTelemovel?: boolean;
 }
 
 export interface CambioEntrega { wamid: string; estado: EstadoEntrega; ts: number; fallo?: string }

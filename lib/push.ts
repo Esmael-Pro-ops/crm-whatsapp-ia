@@ -16,6 +16,7 @@ import {
   type SuscripcionPush,
 } from "./bd";
 import { MOTIVO_TELEMOVEL } from "./coexistencia";
+import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { configuracionActiva } from "./configuracion-servidor";
 import type { Entrega } from "./entregas";
 import { logError } from "./log";
@@ -126,7 +127,9 @@ export const avisarDeMutaciones: GanchoPush = async (mutaciones, previos) => {
   const texto = (m: Mutacion) => (m.t === "mensaje" && m.mensaje.de === "cliente" ? m.mensaje.texto : "");
 
   for (const m of mutaciones) {
-    if (m.t === "lead" && !previos.leads.has(m.lead.id) && !omitir.has(m.lead.id)) {
+    // Un contacto del móvil lleva su propio aviso (abajo), no el de cliente nuevo.
+    const esContacto = (id: string) => mutaciones.some((x) => x.t === "estado" && x.leadId === id && x.motivo === MOTIVO_CONTACTO);
+    if (m.t === "lead" && !previos.leads.has(m.lead.id) && !omitir.has(m.lead.id) && !esContacto(m.lead.id)) {
       const primero = mutaciones.find((x) => x.t === "mensaje" && x.leadId === m.lead.id && texto(x));
       avisarPush({ a: "equipo" }, {
         titulo: `Novo cliente: ${nombres.get(m.lead.id)}`,
@@ -141,6 +144,16 @@ export const avisarDeMutaciones: GanchoPush = async (mutaciones, previos) => {
       const quem = nombres.get(m.leadId) ?? (await leerLead(m.leadId).catch(() => undefined));
       if (typeof quem === "object" && (quem.origen === "prueba" || quem.ejemplo)) continue;
       const nome = typeof quem === "string" ? quem : quem ? quem.nombre || `+${quem.telefono}` : "um cliente";
+      if (m.t === "estado" && m.motivo === MOTIVO_CONTACTO) {
+        const escreveu = mutaciones.find((x) => x.t === "mensaje" && x.leadId === m.leadId && texto(x));
+        avisarPush({ a: "equipo" }, {
+          titulo: `Contacto do telemóvel: ${nome}`,
+          cuerpo: `${escreveu ? `«${texto(escreveu).slice(0, 100)}» · ` : ""}Deixas o assistente responder? Toca para decidir.`,
+          url: linkCliente(m.leadId),
+          tag: `persona-${m.leadId}`,
+        });
+        continue;
+      }
       avisarPush({ a: "equipo" }, {
         titulo: `Precisa de ti: ${nome}`,
         cuerpo: m.motivo?.slice(0, 160) || "O assistente passou-te a conversa.",

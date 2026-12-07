@@ -69,6 +69,18 @@ class Buzon {
     this.cola = this.cola.then(() => procesar(lote, ejecucion)).catch((error) => logError("al procesar un lote", error));
   }
 
+  /**
+   * El dueño deja que el asistente conteste a lo que ya estaba guardado (un contacto del móvil): se
+   * procesa en la cola, como cualquier lote.
+   */
+  procesarAhora(lote: Lote, procesar: Procesador): void {
+    const hilo = this.hilos.get(lote.telefono) ?? { acumulado: [] };
+    this.hilos.set(lote.telefono, hilo);
+    const ejecucion: Ejecucion = { controlador: new AbortController(), enviando: false };
+    hilo.ejecucion = ejecucion;
+    this.cola = this.cola.then(() => procesar(lote, ejecucion)).catch((error) => logError("al procesar un lote", error));
+  }
+
   /** Marca el punto sin retorno: lo que lleva este lote ya está contestado. */
   empezarEnvio(ejecucion: Ejecucion, lote: Lote): void {
     ejecucion.enviando = true;
