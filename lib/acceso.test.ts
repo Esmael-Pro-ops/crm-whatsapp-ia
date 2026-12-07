@@ -331,6 +331,7 @@ describe("la lista pública es exactamente la de I21", () => {
       "GET /panel.webmanifest",
       "GET /entregador.webmanifest",
       "GET /icones/*",
+      "GET /.well-known/assetlinks.json",
     ]);
   });
 });

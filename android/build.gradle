@@ -1,0 +1,5 @@
+// A app Android do CRM: uma Trusted Web Activity (o Chrome a abrir o CRM em ecrã inteiro, como uma app).
+// Duas apps a partir do mesmo código: «painel» (o CRM) e «entregas» (a página do entregador).
+plugins {
+    id "com.android.application" version "8.5.2" apply false
+}

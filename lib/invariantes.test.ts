@@ -556,7 +556,7 @@ function peticionServidor(metodo: string, ruta: string, consulta = ""): Peticion
 }
 
 /** Lo único que pasa sin sesión entre las rutas de app/ (I21): método y ruta; «*» es cualquier método. */
-const PUBLICAS_DE_LA_APP = new Set(["GET /", "HEAD /", "GET /entrar", "HEAD /entrar", "POST /lead", "* /webhook", "* /api/whatsapp/webhook", "GET /api/logo", "POST /api/sesion", "GET /entregador", "HEAD /entregador"]);
+const PUBLICAS_DE_LA_APP = new Set(["GET /", "HEAD /", "GET /entrar", "HEAD /entrar", "POST /lead", "* /webhook", "* /api/whatsapp/webhook", "GET /api/logo", "POST /api/sesion", "GET /entregador", "HEAD /entregador", "GET /.well-known/assetlinks.json"]);
 
 // Las rutas del entregador pasan sin la sesión del panel: cada una comprueba la cookie del entregador.
 const esPublicaDeLaApp = (r: { metodo: string; ruta: string }) =>
@@ -647,6 +647,7 @@ describe("I21: la lista pública es exactamente la acordada", () => {
       "GET /panel.webmanifest",
       "GET /entregador.webmanifest",
       "GET /icones/*",
+      "GET /.well-known/assetlinks.json",
     ]);
   });
 });

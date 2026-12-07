@@ -83,3 +83,10 @@ scripts/audios/
 
 # el modo prueba: Baileys se instala aquí solo si se elige (no es parte del CRM)
 /.herramientas/
+
+# App Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.jks

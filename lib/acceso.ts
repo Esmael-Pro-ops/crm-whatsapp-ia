@@ -97,6 +97,8 @@ export const RUTAS_PUBLICAS_SERVIDOR: readonly string[] = [
   "GET /panel.webmanifest",
   "GET /entregador.webmanifest",
   "GET /icones/*",
+  // La app Android: Android comprueba aquí la firma de la app (nada con datos).
+  "GET /.well-known/assetlinks.json",
 ];
 
 interface ReglaPublica {

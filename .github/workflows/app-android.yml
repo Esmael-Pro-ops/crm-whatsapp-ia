@@ -1,0 +1,52 @@
+# Constrói as duas apps Android (o CRM e a das entregas) e publica-as na release «app-android».
+# Precisa dos segredos ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASSWORD: é sempre a mesma chave, para
+# que cada versão nova se instale por cima da anterior e o CRM (/.well-known/assetlinks.json) a reconheça.
+name: App Android
+
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/app-android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Chave de assinatura
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Falta o segredo ANDROID_KEYSTORE_B64"; exit 1; fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/eistore.jks"
+
+      - name: Construir
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/eistore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSAO: ${{ github.run_number }}
+          CRM_DOMINIO: ${{ vars.CRM_DOMINIO || 'crm.77-216-204-94.sslip.io' }}
+        run: gradle -p android assemblePainelRelease assembleEntregasRelease --no-daemon
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/painel/release/app-painel-release.apk EI-Store-CRM.apk
+          cp android/app/build/outputs/apk/entregas/release/app-entregas-release.apk EI-Store-Entregas.apk
+          gh release view app-android >/dev/null 2>&1 || gh release create app-android --title "App Android" --notes "As apps Android do CRM: EI-Store-CRM.apk (para ti) e EI-Store-Entregas.apk (para o entregador)." --latest=false
+          gh release upload app-android EI-Store-CRM.apk EI-Store-Entregas.apk --clobber

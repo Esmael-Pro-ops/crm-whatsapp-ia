@@ -1,0 +1,60 @@
+plugins {
+    id "com.android.application"
+}
+
+// O endereço do CRM (modo servidor). No GitHub Actions vem da variável CRM_DOMINIO.
+def dominio = System.getenv("CRM_DOMINIO") ?: "crm.77-216-204-94.sslip.io"
+def versao = (System.getenv("VERSAO") ?: "1").toInteger()
+
+android {
+    namespace "ao.eistore.app"
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 21
+        targetSdk 34
+        versionCode versao
+        versionName "1.${versao}"
+    }
+
+    flavorDimensions "app"
+    productFlavors {
+        painel {
+            dimension "app"
+            applicationId "ao.eistore.crm"
+            resValue "string", "app_name", "E.I Store"
+            resValue "string", "launch_url", "https://${dominio}/panel"
+        }
+        entregas {
+            dimension "app"
+            applicationId "ao.eistore.entregas"
+            resValue "string", "app_name", "Entregas"
+            resValue "string", "launch_url", "https://${dominio}/entregador"
+        }
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("KEYSTORE_PATH") ?: "sem-chave.jks")
+            storePassword System.getenv("KEYSTORE_PASSWORD")
+            keyAlias "eistore"
+            keyPassword System.getenv("KEYSTORE_PASSWORD")
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.5.0"
+}
