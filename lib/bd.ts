@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Lancamento } from "./financas";
+import { CONFIG_FINANCAS, type ConfigFinancas, type Lancamento } from "./financas";
 import type { DatosDeCliente } from "./api-tipos";
 import {
   type ConfiguracionGuardada,
@@ -207,6 +207,12 @@ const ESQUEMA = [
     criado_em bigint NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS lancamentos_por_data ON lancamentos (data)",
+  // Ajustes de las finanzas (pago por entrega, cambio del dólar, cuenta de anuncios, gastos fijos).
+  "CREATE TABLE IF NOT EXISTS financas_config (id integer PRIMARY KEY CHECK (id = 1), dados jsonb NOT NULL)",
+  // Lo que se paga a cada entregador (por nombre, como las entregas).
+  "CREATE TABLE IF NOT EXISTS pagamentos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
+  // El gasto de cada día en Meta Ads, en la moneda de la cuenta (céntimos), copiado de Meta.
+  "CREATE TABLE IF NOT EXISTS gasto_anuncios (dia text PRIMARY KEY, centimos bigint NOT NULL, moeda text NOT NULL, atualizado_em bigint NOT NULL)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_dia ON entregas_domicilio (dia, hora)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_lead ON entregas_domicilio (lead_id)",
   "CREATE TABLE IF NOT EXISTS catalogo_entregas (id integer PRIMARY KEY CHECK (id = 1), catalogo jsonb NOT NULL)",
@@ -241,7 +247,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1985,4 +1991,57 @@ export async function leerLancamentos(f: { desde?: string; hasta?: string } = {}
   }
   const r = await filas<FilaLancamento>(`SELECT * FROM lancamentos ${cond.length ? `WHERE ${cond.join(" AND ")}` : ""} ORDER BY data DESC, criado_em DESC`, valores);
   return r.map(aLancamento);
+}
+
+// ---- Ajustes de las finanzas ----
+
+export async function leerConfigFinancas(): Promise<ConfigFinancas> {
+  const [f] = await filas<{ dados: Partial<ConfigFinancas> }>("SELECT dados FROM financas_config WHERE id = 1");
+  return { ...CONFIG_FINANCAS, ...(f?.dados ?? {}) };
+}
+
+export async function guardarConfigFinancas(cambios: Partial<ConfigFinancas>): Promise<ConfigFinancas> {
+  const nova = { ...(await leerConfigFinancas()), ...cambios };
+  await ejecutar("INSERT INTO financas_config (id, dados) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET dados = EXCLUDED.dados", [json(nova)]);
+  avisarCambio("leads");
+  return nova;
+}
+
+// ---- Pagos a los entregadores ----
+
+export async function leerPagamentosEntregador(): Promise<{ entregador: string; valor: number; ts: number }[]> {
+  const r = await filas<{ entregador: string; valor: number; criado_em: string | number }>("SELECT entregador, valor, criado_em FROM pagamentos_entregador ORDER BY criado_em");
+  return r.map((f) => ({ entregador: f.entregador, valor: Number(f.valor), ts: Number(f.criado_em) }));
+}
+
+export async function registrarPagamentoEntregador(entregador: string, valor: number, ts = Date.now()): Promise<void> {
+  await ejecutar("INSERT INTO pagamentos_entregador (id, entregador, valor, criado_em) VALUES ($1, $2, $3, $4)", [`pag-${ts}-${Math.random().toString(36).slice(2, 8)}`, entregador, valor, ts]);
+  avisarCambio("leads");
+}
+
+// ---- Gasto en anuncios ----
+
+export async function guardarGastoAnuncios(dias: { dia: string; centimos: number; moeda: string }[], ts = Date.now()): Promise<void> {
+  if (!dias.length) return;
+  await transaccion(async (c) => {
+    for (const d of dias) {
+      await c.ejecutar(
+        "INSERT INTO gasto_anuncios (dia, centimos, moeda, atualizado_em) VALUES ($1, $2, $3, $4) ON CONFLICT (dia) DO UPDATE SET centimos = EXCLUDED.centimos, moeda = EXCLUDED.moeda, atualizado_em = EXCLUDED.atualizado_em",
+        [d.dia, d.centimos, d.moeda, ts],
+      );
+    }
+  });
+}
+
+export async function leerGastoAnuncios(): Promise<{ dia: string; centimos: number; moeda: string; atualizadoEm: number }[]> {
+  const r = await filas<{ dia: string; centimos: string | number; moeda: string; atualizado_em: string | number }>("SELECT * FROM gasto_anuncios ORDER BY dia");
+  return r.map((f) => ({ dia: f.dia, centimos: Number(f.centimos), moeda: f.moeda, atualizadoEm: Number(f.atualizado_em) }));
+}
+
+/** Los clientes que llegaron por un anuncio de Meta (con su id): para saber qué anuncio vende. */
+export async function leadsDeAnuncios(): Promise<{ leadId: string; anuncioId: string; criadoEm: number }[]> {
+  const r = await filas<{ id: string; anuncio: string; creado_en: string | number }>(
+    "SELECT id, fuente->>'anuncioId' AS anuncio, creado_en FROM leads WHERE fuente->>'anuncioId' IS NOT NULL AND NOT ejemplo",
+  );
+  return r.map((f) => ({ leadId: f.id, anuncioId: f.anuncio, criadoEm: Number(f.creado_en) }));
 }

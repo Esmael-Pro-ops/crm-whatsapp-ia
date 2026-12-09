@@ -7,7 +7,52 @@ import { type Entrega, normalizarTexto } from "./entregas";
 export const TIPOS_LANCAMENTO = ["compra", "despesa", "entrada"] as const;
 export type TipoLancamento = (typeof TIPOS_LANCAMENTO)[number];
 
-export const CATEGORIAS_DESPESA = ["Transporte e entregas", "Publicidade", "Salários", "Internet e telefone", "Embalagens", "Renda", "Outras"] as const;
+/** Gastos personales del dueño: salen de la caja, pero no son de la empresa (no cuentan en el beneficio). */
+export const CATEGORIA_PESSOAL = "Pessoal (retiradas do dono)";
+export const CATEGORIAS_DESPESA = ["Transporte e entregas", "Publicidade", "Salários", "Salário do dono", "Internet e telefone", "Embalagens", "Renda", "Outras", CATEGORIA_PESSOAL] as const;
+
+/** Lo que cobra un entregador por entrega entregada, antes de la tasa de la zona y la adicional. */
+export const PAGAMENTO_BASE_ENTREGADOR = 1000;
+
+export interface DespesaFixa {
+  id: string;
+  descricao: string;
+  categoria: string;
+  valor: number;
+  /** Día del mes en que se apunta (1-28). */
+  dia: number;
+  /** AAAA-MM: desde qué mes. */
+  desde: string;
+}
+
+export interface ConfigFinancas {
+  pagamentoBaseEntregador: number;
+  /** Kz por 1 USD, cada uno a partir de un día (AAAA-MM-DD). El último que ya empezó es el que vale. */
+  cambio: { desde: string; kz: number }[];
+  /** act_… de la cuenta de anuncios de Meta. */
+  contaAnuncios: string | null;
+  despesasFixas: DespesaFixa[];
+}
+
+export const CONFIG_FINANCAS: ConfigFinancas = { pagamentoBaseEntregador: PAGAMENTO_BASE_ENTREGADOR, cambio: [], contaAnuncios: null, despesasFixas: [] };
+
+/** Lo que gana el entregador por una entrega: el fijo, la tasa de la zona y la adicional. Fallida: nada. */
+export function ganhoDaEntrega(e: Entrega, base: number): number {
+  return e.estado === "entregue" && (e.entregador ?? "").trim() ? base + e.taxa + (e.taxaExtra ?? 0) : 0;
+}
+
+/** Kz por dólar un día; 0 si aún no se ha apuntado ninguno. */
+export function cambioDoDia(cambio: ConfigFinancas["cambio"], dia: string): number {
+  const validos = cambio.filter((c) => c.desde <= dia).sort((a, b) => a.desde.localeCompare(b.desde));
+  return validos.at(-1)?.kz ?? [...cambio].sort((a, b) => a.desde.localeCompare(b.desde))[0]?.kz ?? 0;
+}
+
+/** El gasto de un día en Kz: en dólares se multiplica por el cambio de ese día; en kwanzas, tal cual. */
+export function gastoEmKz(g: { dia: string; centimos: number; moeda: string }, cambio: ConfigFinancas["cambio"]): number {
+  const valor = g.centimos / 100;
+  if (g.moeda === "AOA") return Math.round(valor);
+  return Math.round(valor * cambioDoDia(cambio, g.dia));
+}
 
 export interface Lancamento {
   id: string;
@@ -129,4 +174,150 @@ export function calcularStock(lancamentos: Lancamento[], entregas: Entrega[], pr
   }
   for (const e of entregas) if (e.estado === "entregue") linha(e.producto).vendido += e.cantidad;
   return [...linhas.values()].map(({ produto, comprado, vendido, gasto }) => ({ produto, comprado, vendido, stock: comprado - vendido, custoMedio: comprado > 0 ? Math.round(gasto / comprado) : 0 }));
+}
+
+/** El coste medio de cada producto (por nombre normalizado), de las compras con cantidad y precio. */
+export function custosMedios(lancamentos: Lancamento[]): Map<string, number> {
+  const soma = new Map<string, { q: number; v: number }>();
+  for (const l of lancamentos) {
+    if (l.tipo !== "compra" || !l.produto || l.quantidade <= 0 || l.valor <= 0) continue;
+    const k = normalizarTexto(l.produto);
+    const x = soma.get(k) ?? { q: 0, v: 0 };
+    x.q += l.quantidade;
+    x.v += l.valor;
+    soma.set(k, x);
+  }
+  return new Map([...soma].map(([k, x]) => [k, x.v / x.q]));
+}
+
+export interface Dashboard {
+  faturamento: number;
+  entregasEntregues: number;
+  /** Coste de los productos vendidos (coste medio × unidades entregadas). */
+  custoProdutos: number;
+  /** Entregas vendidas de productos sin coste conocido (sin compras con precio). */
+  semCusto: number;
+  entregadores: number;
+  anuncios: number;
+  despesas: number;
+  outrasEntradas: number;
+  /** Lo real de la empresa: ventas y entradas menos coste de producto, entregadores, anuncios y gastos. */
+  lucro: number;
+  retiradas: number;
+  compras: number;
+  porCategoria: { categoria: string; valor: number }[];
+}
+
+/** Los números de la empresa en unos días (AAAA-MM-DD, ambos incluidos). */
+export function calcularDashboard(
+  d: { lancamentos: Lancamento[]; entregas: Entrega[]; gastoAnuncios: { dia: string; centimos: number; moeda: string }[]; config: ConfigFinancas },
+  desde: string,
+  hasta: string,
+): Dashboard {
+  const dentro = (dia: string) => dia >= desde && dia <= hasta;
+  const custos = custosMedios(d.lancamentos);
+  const entregues = d.entregas.filter((e) => e.estado === "entregue" && dentro(e.dia));
+  let custoProdutos = 0;
+  let semCusto = 0;
+  for (const e of entregues) {
+    const c = custos.get(normalizarTexto(e.producto));
+    if (c === undefined) semCusto += 1;
+    else custoProdutos += c * e.cantidad;
+  }
+  const ls = d.lancamentos.filter((l) => dentro(l.data));
+  const despesasTodas = ls.filter((l) => l.tipo === "despesa");
+  const retiradas = despesasTodas.filter((l) => l.categoria === CATEGORIA_PESSOAL).reduce((s, l) => s + l.valor, 0);
+  const despesas = despesasTodas.filter((l) => l.categoria !== CATEGORIA_PESSOAL).reduce((s, l) => s + l.valor, 0);
+  const cats = new Map<string, number>();
+  for (const l of despesasTodas) cats.set(l.categoria || "Outras", (cats.get(l.categoria || "Outras") ?? 0) + l.valor);
+  const faturamento = entregues.reduce((s, e) => s + e.total, 0);
+  const outrasEntradas = ls.filter((l) => l.tipo === "entrada").reduce((s, l) => s + l.valor, 0);
+  const entregadores = entregues.reduce((s, e) => s + ganhoDaEntrega(e, d.config.pagamentoBaseEntregador), 0);
+  const anuncios = d.gastoAnuncios.filter((g) => dentro(g.dia)).reduce((s, g) => s + gastoEmKz(g, d.config.cambio), 0);
+  const cp = Math.round(custoProdutos);
+  return {
+    faturamento,
+    entregasEntregues: entregues.length,
+    custoProdutos: cp,
+    semCusto,
+    entregadores,
+    anuncios,
+    despesas,
+    outrasEntradas,
+    lucro: faturamento + outrasEntradas - cp - entregadores - anuncios - despesas,
+    retiradas,
+    compras: ls.filter((l) => l.tipo === "compra").reduce((s, l) => s + l.valor, 0),
+    porCategoria: [...cats].map(([categoria, valor]) => ({ categoria, valor })).sort((a, b) => b.valor - a.valor),
+  };
+}
+
+/**
+ * La caja: todo lo que ha entrado (ventas entregadas, entradas) menos todo lo que ha salido (compras,
+ * gastos y retiradas, pagos a los entregadores, anuncios). Incluye lo que aún traen los entregadores.
+ */
+export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gastoAnuncios: { dia: string; centimos: number; moeda: string }[]; config: ConfigFinancas; pagamentos: { valor: number }[] }): number {
+  const vendas = d.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
+  const soma = (t: TipoLancamento) => d.lancamentos.filter((l) => l.tipo === t).reduce((s, l) => s + l.valor, 0);
+  const anuncios = d.gastoAnuncios.reduce((s, g) => s + gastoEmKz(g, d.config.cambio), 0);
+  const pagos = d.pagamentos.reduce((s, p) => s + p.valor, 0);
+  return vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios;
+}
+
+export interface GanhosEntregador {
+  entregador: string;
+  semana: number;
+  entregasSemana: number;
+  /** Lo ganado y aún no pagado, desde siempre. */
+  aReceber: number;
+  ultimoPagamento: { valor: number; ts: number } | null;
+}
+
+/** Para cada entregador: lo ganado esta semana (lunes a domingo) y lo que se le debe. */
+export function ganhosDosEntregadores(
+  entregas: Entrega[],
+  pagamentos: { entregador: string; valor: number; ts: number }[],
+  nomes: string[],
+  base: number,
+  semana: [string, string],
+): GanhosEntregador[] {
+  const todos = new Set([...nomes, ...entregas.filter((e) => e.estado === "entregue" && e.entregador).map((e) => e.entregador as string)]);
+  return [...todos]
+    .map((n) => {
+      const dele = entregas.filter((e) => e.estado === "entregue" && (e.entregador ?? "").trim() === n);
+      const daSemana = dele.filter((e) => e.dia >= semana[0] && e.dia <= semana[1]);
+      const ganho = dele.reduce((s, e) => s + ganhoDaEntrega(e, base), 0);
+      const pagos = pagamentos.filter((p) => p.entregador === n);
+      const ultimo = pagos.at(-1);
+      return {
+        entregador: n,
+        semana: daSemana.reduce((s, e) => s + ganhoDaEntrega(e, base), 0),
+        entregasSemana: daSemana.length,
+        aReceber: ganho - pagos.reduce((s, p) => s + p.valor, 0),
+        ultimoPagamento: ultimo ? { valor: ultimo.valor, ts: ultimo.ts } : null,
+      };
+    })
+    .sort((a, b) => b.aReceber - a.aReceber || a.entregador.localeCompare(b.entregador));
+}
+
+/**
+ * Los gastos fijos que tocan y aún no están apuntados: uno por gasto y mes, desde su mes hasta hoy (el
+ * del mes actual, solo si ya llegó su día). Ids fijos: apuntarlos dos veces no los duplica.
+ */
+export function despesasFixasEmFalta(fixas: DespesaFixa[], existentes: Set<string>, hoy: string, agora: number): Lancamento[] {
+  const novos: Lancamento[] = [];
+  const mesHoje = hoy.slice(0, 7);
+  for (const f of fixas) {
+    let mes = f.desde;
+    for (let i = 0; i < 120 && mes <= mesHoje; i++) {
+      const dia = String(Math.min(Math.max(1, f.dia), 28)).padStart(2, "0");
+      const data = `${mes}-${dia}`;
+      const id = `fixa-${f.id}-${mes}`;
+      if (data <= hoy && !existentes.has(id)) {
+        novos.push({ id, tipo: "despesa", data, descricao: f.descricao, categoria: f.categoria || "Outras", fornecedor: "", produto: "", quantidade: 0, valor: f.valor, criadoEm: agora });
+      }
+      const [a, m] = mes.split("-").map(Number);
+      mes = new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7);
+    }
+  }
+  return novos;
 }

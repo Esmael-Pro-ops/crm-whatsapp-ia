@@ -79,7 +79,8 @@ export function fuenteDeReferido(r?: ReferidoMeta): FuenteLead | undefined {
   const titular = typeof r.headline === "string" ? r.headline.trim().slice(0, MAX_VALOR) : "";
   const conTitular = (f: FuenteLead): FuenteLead => (titular ? { ...f, anuncio: titular } : f);
   const tipo = typeof r.source_type === "string" ? r.source_type.trim().toLowerCase() : "";
-  if (tipo === "ad") return conTitular({ tipo: "anuncio", plataforma: "Meta" });
+  const id = typeof r.source_id === "string" && /^\d{1,40}$/.test(r.source_id.trim()) ? r.source_id.trim() : "";
+  if (tipo === "ad") return conTitular({ tipo: "anuncio", plataforma: "Meta", ...(id ? { anuncioId: id } : {}) });
   if (tipo === "post") return conTitular({ tipo: "redes", plataforma: "Meta" });
   if (typeof r.ctwa_clid === "string" && r.ctwa_clid) return conTitular({ tipo: "anuncio", plataforma: "Meta" });
   return undefined;

@@ -1,7 +1,20 @@
 import { fechaEn } from "@/lib/agenda";
-import { apagarLancamento, dinheiroDosEntregadores, guardarLancamento, leerCatalogoEntregas, leerEntregasDomicilio, leerLancamentos } from "@/lib/bd";
+import { sincronizarSeFaltar } from "@/lib/anuncios";
+import {
+  apagarLancamento,
+  dinheiroDosEntregadores,
+  guardarLancamento,
+  leerCatalogoEntregas,
+  leerConfigFinancas,
+  leerEntregadores,
+  leerEntregasDomicilio,
+  leerGastoAnuncios,
+  leerLancamentos,
+  leerPagamentosEntregador,
+} from "@/lib/bd";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
-import { calcularStock, lancamentoDeCorpo, resumirFinancas, saldoDeCaixa } from "@/lib/financas";
+import { caixa, calcularDashboard, calcularStock, cambioDoDia, despesasFixasEmFalta, ganhosDosEntregadores, lancamentoDeCorpo } from "@/lib/financas";
+import { rangoDoPeriodo } from "@/lib/vendas";
 
 export const dynamic = "force-dynamic";
 
@@ -13,27 +26,48 @@ function ultimoDia(mes: string): string {
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 }
 
-/** ?mes=AAAA-MM (por defecto, el de hoy): el resumen del mes, sus lanzamientos, el saldo y el stock. */
+/** ?mes=AAAA-MM (por defecto, el de hoy): el dashboard del mes, la caja, los entregadores, el stock. */
 export async function GET(request: Request) {
-  const { config } = await configuracionActiva();
-  const hoy = fechaEn(new Date(), config.calendario.zona).fecha;
+  const { config: cfg } = await configuracionActiva();
+  const hoy = fechaEn(new Date(), cfg.calendario.zona).fecha;
   const pedido = new URL(request.url).searchParams.get("mes") ?? "";
   const mes = MES.test(pedido) ? pedido : hoy.slice(0, 7);
   const desde = `${mes}-01`;
   const hasta = ultimoDia(mes);
-  const [todos, entregas, catalogo, dinheiro] = await Promise.all([leerLancamentos(), leerEntregasDomicilio(), leerCatalogoEntregas(), dinheiroDosEntregadores()]);
+
+  const config = await leerConfigFinancas();
+  // Los gastos fijos que ya tocan se apuntan solos; el gasto en anuncios se copia de Meta cada media hora.
+  const ja = await leerLancamentos();
+  for (const l of despesasFixasEmFalta(config.despesasFixas, new Set(ja.map((x) => x.id)), hoy, Date.now())) await guardarLancamento(l);
+  await sincronizarSeFaltar(hoy);
+
+  const [lancamentos, entregas, catalogo, dinheiro, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
+    leerLancamentos(),
+    leerEntregasDomicilio(),
+    leerCatalogoEntregas(),
+    dinheiroDosEntregadores(),
+    leerGastoAnuncios(),
+    leerPagamentosEntregador(),
+    leerEntregadores(),
+  ]);
+  const base = { lancamentos, entregas, gastoAnuncios, config };
   return Response.json(
     {
       ok: true,
       mes,
-      moneda: config.regional.moneda,
-      resumo: resumirFinancas(todos, entregas, desde, hasta),
-      lancamentos: todos.filter((l) => l.data >= desde && l.data <= hasta),
-      saldoCaixa: saldoDeCaixa(todos, entregas),
+      hoy,
+      moeda: cfg.regional.moneda,
+      dashboard: calcularDashboard(base, desde, hasta),
+      saldoCaixa: caixa({ ...base, pagamentos }),
       comEntregadores: dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0),
-      stock: calcularStock(todos, entregas, catalogo.productos.map((p) => p.nombre)),
+      entregadores: ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy)),
+      lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
+      stock: calcularStock(lancamentos, entregas, catalogo.productos.map((p) => p.nombre)),
       produtos: catalogo.productos.map((p) => p.nombre),
-      fornecedores: [...new Set(todos.map((l) => l.fornecedor).filter(Boolean))].slice(0, 50),
+      fornecedores: [...new Set(lancamentos.map((l) => l.fornecedor).filter(Boolean))].slice(0, 50),
+      config,
+      cambioHoje: cambioDoDia(config.cambio, hoy),
+      anunciosAtualizado: gastoAnuncios.reduce((m, g) => Math.max(m, g.atualizadoEm), 0) || null,
     },
     SEM_CACHE,
   );

@@ -1,0 +1,58 @@
+import { guardarConfigFinancas, leerConfigFinancas } from "@/lib/bd";
+import type { DespesaFixa } from "@/lib/financas";
+
+export const dynamic = "force-dynamic";
+
+const SEM_CACHE = { headers: { "Cache-Control": "no-store" } };
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+const MES = /^\d{4}-\d{2}$/;
+
+const erro = (texto: string) => Response.json({ ok: false, error: texto }, { status: 400, ...SEM_CACHE });
+
+/**
+ * Cambia los ajustes de las finanzas: {pagamentoBaseEntregador}, {cambio: {desde, kz}} (añade o
+ * sustituye el de ese día), {apagarCambio: desde}, {despesaFixa: {...}} (nueva o corregida),
+ * {apagarDespesaFixa: id}, {contaAnuncios}.
+ */
+export async function POST(request: Request) {
+  const c = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!c) return erro("Faltam os dados");
+  const atual = await leerConfigFinancas();
+  const cambios: Partial<typeof atual> = {};
+
+  if (c.pagamentoBaseEntregador !== undefined) {
+    const v = c.pagamentoBaseEntregador;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 100_000) return erro("O pagamento por entrega tem de ser em Kz (0 a 100 000)");
+    cambios.pagamentoBaseEntregador = v;
+  }
+  if (c.cambio !== undefined) {
+    const x = c.cambio as { desde?: unknown; kz?: unknown };
+    if (typeof x?.desde !== "string" || !DIA.test(x.desde)) return erro("Escolhe a partir de que dia vale a taxa");
+    if (typeof x.kz !== "number" || !(x.kz > 0 && x.kz < 100_000)) return erro("Escreve quantos Kz custa 1 dólar");
+    cambios.cambio = [...atual.cambio.filter((y) => y.desde !== x.desde), { desde: x.desde, kz: Math.round(x.kz * 100) / 100 }].sort((a, b) => a.desde.localeCompare(b.desde));
+  }
+  if (typeof c.apagarCambio === "string") cambios.cambio = atual.cambio.filter((y) => y.desde !== c.apagarCambio);
+  if (c.despesaFixa !== undefined) {
+    const f = c.despesaFixa as Partial<DespesaFixa>;
+    const descricao = typeof f?.descricao === "string" ? f.descricao.trim().slice(0, 120) : "";
+    if (!descricao) return erro("Escreve o nome da despesa fixa");
+    if (typeof f.valor !== "number" || !(f.valor > 0 && f.valor <= 1_000_000_000)) return erro("Escreve o valor em Kz");
+    if (typeof f.dia !== "number" || !Number.isInteger(f.dia) || f.dia < 1 || f.dia > 28) return erro("O dia do mês vai de 1 a 28");
+    if (typeof f.desde !== "string" || !MES.test(f.desde)) return erro("Escolhe a partir de que mês");
+    const nova: DespesaFixa = {
+      id: typeof f.id === "string" && /^[a-z0-9]{1,20}$/.test(f.id) ? f.id : Math.random().toString(36).slice(2, 10),
+      descricao,
+      categoria: typeof f.categoria === "string" ? f.categoria.slice(0, 60) : "Outras",
+      valor: Math.round(f.valor),
+      dia: f.dia,
+      desde: f.desde,
+    };
+    cambios.despesasFixas = [...atual.despesasFixas.filter((x) => x.id !== nova.id), nova];
+  }
+  if (typeof c.apagarDespesaFixa === "string") cambios.despesasFixas = atual.despesasFixas.filter((x) => x.id !== c.apagarDespesaFixa);
+  if (c.contaAnuncios !== undefined) {
+    if (typeof c.contaAnuncios !== "string" || !/^act_\d{1,30}$/.test(c.contaAnuncios)) return erro("Essa conta de anúncios não é válida");
+    cambios.contaAnuncios = c.contaAnuncios;
+  }
+  return Response.json({ ok: true, config: await guardarConfigFinancas(cambios) }, SEM_CACHE);
+}

@@ -190,6 +190,9 @@ interface DadosResumo {
   resumo: { entregues: number; cobrado: number; taxas: number; dinheiro: number; falhadas: number; remarcadas: number };
   emMao: number;
   ultimoAcerto: { valor: number; ts: number } | null;
+  ganho: number;
+  aReceber: number;
+  ultimoPagamento: { valor: number; ts: number } | null;
 }
 
 const PERIODOS_RESUMO = [
@@ -229,6 +232,13 @@ function Resumo({ kz, erro }: { kz: (n: number) => string; erro: (s: string) => 
             : "Cobrado em dinheiro e ainda não entregue"}
         </p>
       </div>
+      <div className="rounded-[12px] border border-ok/40 bg-white px-4 py-3">
+        <p className="text-[14px] text-secundario">Vais receber no domingo</p>
+        <p className="text-[26px] leading-8 font-medium tabular-nums text-ok-texto">{d ? kz(d.aReceber) : "…"}</p>
+        <p className="text-[12px] text-secundario">
+          {d?.ultimoPagamento ? `Último pagamento: ${kz(d.ultimoPagamento.valor)} em ${new Date(d.ultimoPagamento.ts).toLocaleDateString("pt-PT")}` : "1 000 Kz por entrega, mais a taxa da zona e a adicional"}
+        </p>
+      </div>
       <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Período">
         {PERIODOS_RESUMO.map((p) => (
           <button
@@ -247,6 +257,7 @@ function Resumo({ kz, erro }: { kz: (n: number) => string; erro: (s: string) => 
           <p className="text-center text-[13px] text-secundario">{d.desde === d.hasta ? dataCurta(d.desde) : `${dataCurta(d.desde)} a ${dataCurta(d.hasta)}`}</p>
           <div className="grid grid-cols-2 gap-2">
             <Numero titulo="Entregas feitas" valor={String(d.resumo.entregues)} />
+            <Numero titulo="Ganhaste" valor={kz(d.ganho)} />
             <Numero titulo="Taxas de entrega" valor={kz(d.resumo.taxas)} />
             <Numero titulo="Total cobrado" valor={kz(d.resumo.cobrado)} />
             <Numero titulo="Cobrado em dinheiro" valor={kz(d.resumo.dinheiro)} />

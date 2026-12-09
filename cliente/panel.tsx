@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Truck, Users, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { BarChart3, CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Truck, Megaphone, Users, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -28,6 +28,7 @@ import { BotaoInstalarPainel } from "./instalar-app";
 import { BotaoTema } from "./tema";
 import { useEntregasActivas } from "./entregas-activas";
 import { VistaEntregas } from "./vista-entregas";
+import { VistaAnuncios } from "./vista-anuncios";
 import { VistaFinancas } from "./vista-financas";
 import { VistaVendas } from "./vista-vendas";
 import { VistaConfiguracion } from "./vista-configuracion";
@@ -259,7 +260,8 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     ...(entregasActivas ? [] : [{ id: "agenda" as const, nombre: "Agenda", Icono: CalendarDays }]),
     { id: "entregas", nombre: "Entregas", Icono: Truck },
     { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
-    { id: "financas", nombre: "Finanças", Icono: Wallet },
+    { id: "financas", nombre: "Dashboard", Icono: Wallet },
+    { id: "anuncios", nombre: "Anúncios", Icono: Megaphone },
     { id: "configuracion", nombre: "Definições", Icono: SlidersHorizontal },
   ];
   const tituloVista = secciones.find((s) => s.id === vista)?.nombre ?? "Hoje";
@@ -359,7 +361,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   const [silencio, setSilencio] = useSilencio();
   // Hoy, Agenda y Ajustes comparten una columna centrada; Clientes usa todo el ancho para el tablero.
-  const columna = vista === "clientes" || vista === "vendas" || vista === "financas" ? "" : COLUMNA;
+  const columna = vista === "clientes" || vista === "vendas" || vista === "financas" || vista === "anuncios" ? "" : COLUMNA;
   const [ranura, setRanura] = useState<HTMLDivElement | null>(null);
   const logo = cfg.negocio.logoUrl;
 
@@ -584,6 +586,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             {lista && vista === "entregas" && <VistaEntregas bd={bd} ahora={momento} />}
             {lista && vista === "vendas" && <VistaVendas bd={bd} ahora={momento} />}
             {lista && vista === "financas" && <VistaFinancas bd={bd} ahora={momento} />}
+            {lista && vista === "anuncios" && <VistaAnuncios bd={bd} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}
           </div>
         </div>

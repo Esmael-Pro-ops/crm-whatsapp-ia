@@ -1,4 +1,6 @@
 import { ZONA } from "@/lib/agenda";
+import { contasDeAnuncios } from "@/lib/anuncios";
+import { guardarConfigFinancas } from "@/lib/bd";
 import type { ErrorApi, NombreClave } from "@/lib/api-tipos";
 import { borrarClave, CLAVES_DESDE_EL_PANEL, clavesGuardadas, comprobarClaveClaude, guardarClave, nombreClaveVoz } from "@/lib/claves";
 import { modeloEfectivo } from "@/lib/configuracion";
@@ -140,6 +142,16 @@ async function secretoMeta(valor: string): Promise<Respuesta> {
   return Response.json({ ok: true, terminaEn: r.terminaEn });
 }
 
+/** El token de los anuncios: tiene que dejar ver al menos una cuenta de anuncios (permiso ads_read). */
+async function tokenAnuncios(valor: string): Promise<Respuesta> {
+  const r = await contasDeAnuncios(valor).catch(() => null);
+  if (!r) return conCodigo(502, explicar("red"));
+  if ("error" in r) return errorApi(400, `A Meta não aceita esse token: ${r.error}`, { campo: "valor" });
+  if (r.contas.length === 0) return errorApi(400, "Esse token não vê nenhuma conta de anúncios: dá ao utilizador do sistema acesso à conta e a permissão ads_read", { campo: "valor" });
+  if (r.contas.length === 1) await guardarConfigFinancas({ contaAnuncios: r.contas[0].id });
+  return guardar("META_ADS_TOKEN", valor, { nota: r.contas.length === 1 ? `Conta de anúncios: ${r.contas[0].nome}` : `Vê ${r.contas.length} contas de anúncios: escolhe a tua no separador Anúncios` });
+}
+
 async function claveNgrok(valor: string): Promise<Respuesta> {
   const anterior = process.env.NGROK_AUTHTOKEN?.trim() || null;
   const r = await guardarClave("NGROK_AUTHTOKEN", valor);
@@ -220,6 +232,8 @@ export async function POST(request: Request) {
       return secretoMeta(valor);
     case "NGROK_AUTHTOKEN":
       return claveNgrok(valor);
+    case "META_ADS_TOKEN":
+      return tokenAnuncios(valor);
     default:
       return claveVoz(nombre as NombreClave, valor);
   }

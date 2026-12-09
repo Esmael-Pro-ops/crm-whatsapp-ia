@@ -1,5 +1,6 @@
 import { fechaEn } from "@/lib/agenda";
-import { dinheiroDoEntregador, leerEntregasDomicilio } from "@/lib/bd";
+import { dinheiroDoEntregador, leerConfigFinancas, leerEntregasDomicilio, leerPagamentosEntregador } from "@/lib/bd";
+import { ganhoDaEntrega, ganhosDosEntregadores } from "@/lib/financas";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
 import { entregadorDePeticion, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
 import { PERIODOS_ENTREGADOR, rangoDoPeriodo, resumirDoEntregador, type PeriodoEntregador } from "@/lib/vendas";
@@ -17,6 +18,11 @@ export async function GET(request: Request) {
   const [desde, hasta] = rangoDoPeriodo(periodo, hoy);
   const entregas = await leerEntregasDomicilio({ desde, hasta });
   const dinheiro = await dinheiroDoEntregador(entregador.nombre);
+  // Lo que gana: el fijo por entrega, la tasa de la zona y la adicional; y lo que aún no le han pagado.
+  const [fin, todas, pagamentos] = await Promise.all([leerConfigFinancas(), leerEntregasDomicilio(), leerPagamentosEntregador()]);
+  const dele = entregas.filter((e) => e.estado === "entregue" && (e.entregador ?? "").trim() === entregador.nombre);
+  const ganho = dele.reduce((s, e) => s + ganhoDaEntrega(e, fin.pagamentoBaseEntregador), 0);
+  const conta = ganhosDosEntregadores(todas, pagamentos, [entregador.nombre], fin.pagamentoBaseEntregador, [desde, hasta]).find((g) => g.entregador === entregador.nombre);
   return Response.json(
     {
       ok: true,
@@ -27,6 +33,9 @@ export async function GET(request: Request) {
       moneda: config.regional.moneda,
       resumo: resumirDoEntregador(entregas, entregador.nombre, desde, hasta),
       emMao: dinheiro.emMao,
+      ganho,
+      aReceber: conta?.aReceber ?? 0,
+      ultimoPagamento: conta?.ultimoPagamento ?? null,
       ultimoAcerto: dinheiro.ultimoAcerto,
     },
     { headers: { "Cache-Control": "no-store" } },

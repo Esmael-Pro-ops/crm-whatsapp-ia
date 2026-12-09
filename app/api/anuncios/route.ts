@@ -1,0 +1,72 @@
+import { fechaEn, sumarDias } from "@/lib/agenda";
+import { anunciosLigados, contasDeAnuncios, lerCampanhasEAnuncios, sincronizarSeFaltar } from "@/lib/anuncios";
+import { leadsDeAnuncios, leerConfigFinancas, leerEntregasDomicilio, leerGastoAnuncios } from "@/lib/bd";
+import { configuracionActiva } from "@/lib/configuracion-servidor";
+import { cambioDoDia, gastoEmKz } from "@/lib/financas";
+
+export const dynamic = "force-dynamic";
+
+const SEM_CACHE = { headers: { "Cache-Control": "no-store" } };
+
+/** ?periodo=hoje|7d|mes: el gasto, las campañas y los anuncios, con lo que cada anuncio ha traído al CRM. */
+export async function GET(request: Request) {
+  const { config: cfg } = await configuracionActiva();
+  const zona = cfg.calendario.zona;
+  const hoy = fechaEn(new Date(), zona).fecha;
+  const config = await leerConfigFinancas();
+  if (!anunciosLigados()) return Response.json({ ok: true, ligado: false }, SEM_CACHE);
+  if (!config.contaAnuncios) {
+    const r = await contasDeAnuncios();
+    return Response.json({ ok: true, ligado: true, conta: null, contas: "contas" in r ? r.contas : [], erro: "error" in r ? r.error : null }, SEM_CACHE);
+  }
+  const p = new URL(request.url).searchParams.get("periodo");
+  const periodo = p === "hoje" || p === "7d" ? p : "mes";
+  const desde = periodo === "hoje" ? hoy : periodo === "7d" ? sumarDias(hoy, -6) : `${hoy.slice(0, 7)}-01`;
+
+  await sincronizarSeFaltar(hoy);
+  let listas: Awaited<ReturnType<typeof lerCampanhasEAnuncios>> = { campanhas: [], anuncios: [] };
+  let erro: string | null = null;
+  try {
+    listas = await lerCampanhasEAnuncios(desde, hoy);
+  } catch (e) {
+    erro = e instanceof Error ? e.message : String(e);
+  }
+  const contas = await contasDeAnuncios();
+  const moeda = "contas" in contas ? (contas.contas.find((c) => c.id === config.contaAnuncios)?.moeda ?? "USD") : "USD";
+  const gasto = (await leerGastoAnuncios()).filter((g) => g.dia >= desde && g.dia <= hoy);
+
+  // Lo que cada anuncio ha traído al CRM en esos días: clientes nuevos y entregas entregadas.
+  const inicio = Date.parse(`${desde}T00:00:00Z`) - 86_400_000;
+  const leads = (await leadsDeAnuncios()).filter((l) => l.criadoEm >= inicio);
+  const entregues = (await leerEntregasDomicilio({ desde })).filter((e) => e.estado === "entregue");
+  const porAnuncio = new Map<string, { clientes: number; vendas: number; faturamento: number }>();
+  for (const l of leads) {
+    const x = porAnuncio.get(l.anuncioId) ?? { clientes: 0, vendas: 0, faturamento: 0 };
+    x.clientes += 1;
+    for (const e of entregues.filter((e) => e.leadId === l.leadId)) {
+      x.vendas += 1;
+      x.faturamento += e.total;
+    }
+    porAnuncio.set(l.anuncioId, x);
+  }
+
+  return Response.json(
+    {
+      ok: true,
+      ligado: true,
+      conta: config.contaAnuncios,
+      moeda,
+      periodo,
+      desde,
+      ate: hoy,
+      cambioHoje: cambioDoDia(config.cambio, hoy),
+      gastoMoeda: gasto.reduce((s, g) => s + g.centimos, 0) / 100,
+      gastoKz: gasto.reduce((s, g) => s + gastoEmKz(g, config.cambio), 0),
+      crm: [...porAnuncio.values()].reduce((s, x) => ({ clientes: s.clientes + x.clientes, vendas: s.vendas + x.vendas, faturamento: s.faturamento + x.faturamento }), { clientes: 0, vendas: 0, faturamento: 0 }),
+      campanhas: listas.campanhas,
+      anuncios: listas.anuncios.map((a) => ({ ...a, crm: porAnuncio.get(a.id) ?? { clientes: 0, vendas: 0, faturamento: 0 } })),
+      erro,
+    },
+    SEM_CACHE,
+  );
+}

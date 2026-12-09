@@ -63,7 +63,7 @@ export interface EstadoConexiones {
 export type IdPlantillaApp = "bienvenida" | "aviso" | "retomar";
 export interface EstadoPlantilla { id?: IdPlantillaApp; nombre: string; idioma: string; estado: "APROBADA" | "EN_REVISION" | "RECHAZADA" | "PAUSADA" | "NO_EXISTE" | "SIN_CLAVES" | "ERROR"; categoria?: string; motivo?: string; texto?: string }
 export interface PlantillaAprobada { nombre: string; idioma: string; categoria: string; texto: string; variables: number[] }
-export type NombreClave = "ANTHROPIC_API_KEY" | "WHATSAPP_TOKEN" | "META_APP_SECRET" | "NGROK_AUTHTOKEN" | "GEMINI_API_KEY" | "GROQ_API_KEY" | "OPENAI_API_KEY"
+export type NombreClave = "ANTHROPIC_API_KEY" | "WHATSAPP_TOKEN" | "META_APP_SECRET" | "NGROK_AUTHTOKEN" | "GEMINI_API_KEY" | "GROQ_API_KEY" | "OPENAI_API_KEY" | "META_ADS_TOKEN"
   | "WEBHOOK_VERIFY_TOKEN" | "WHATSAPP_PHONE_NUMBER_ID" | "WHATSAPP_BUSINESS_ACCOUNT_ID" | "SESION_SECRETO" | "CLAVE_PANEL_HASH" | "CODIGO_ALTA";
 export interface EstadoClave { nombre: NombreClave; guardada: boolean; terminaEn: string | null }
 export type PasoMeta = "claves" | "cuenta" | "numero" | "tunel" | "suscripcion" | "webhook" | "firma";

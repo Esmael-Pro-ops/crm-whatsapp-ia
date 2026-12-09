@@ -34,6 +34,7 @@ export interface FuenteLead {
   plataforma?: string; // ≤ 40
   campana?: string;    // utm_campaign, ≤ 100
   anuncio?: string;    // titular del anuncio de clic a WhatsApp, ≤ 100
+  anuncioId?: string;  // id del anuncio en Meta (source_id del clic a WhatsApp), ≤ 40
 }
 
 export interface Hueco {
