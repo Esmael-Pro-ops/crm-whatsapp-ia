@@ -138,3 +138,22 @@ describe("taxa adicional y mensajes de una entrega", () => {
     expect(await definirTaxaExtra("t1", 500, "João", null)).toBeNull();
   });
 });
+
+describe("limpeza e finanças na base de dados", () => {
+  it("os áudios antigos apagam-se e os lançamentos guardam-se e apagam-se", async () => {
+    const { apagarAudiosAntigos, guardarMensagemEntrega, leerMensagensEntrega, guardarLancamento, leerLancamentos, apagarLancamento } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "a1" }) }]);
+    await guardarMensagemEntrega({ entregaId: "a1", de: "entregador", autor: "João", texto: "", audio: { mime: "audio/webm", datos: new Uint8Array([1]) } }, 100);
+    await guardarMensagemEntrega({ entregaId: "a1", de: "entregador", autor: "João", texto: "novo", audio: { mime: "audio/webm", datos: new Uint8Array([2]) } }, 5000);
+    expect(await apagarAudiosAntigos(1000)).toBe(1);
+    expect((await leerMensagensEntrega("a1")).map((m) => [m.texto, m.temAudio])).toEqual([
+      ["(áudio apagado: tinha mais de 3 meses)", false],
+      ["novo", true],
+    ]);
+
+    await guardarLancamento({ id: "l1", tipo: "compra", data: "2026-12-05", descricao: "", categoria: "", fornecedor: "Mercado", produto: "Sabão preto", quantidade: 10, valor: 30000, criadoEm: 1 });
+    expect((await leerLancamentos({ desde: "2026-12-01", hasta: "2026-12-31" })).map((x) => [x.fornecedor, x.quantidade, x.valor])).toEqual([["Mercado", 10, 30000]]);
+    expect(await apagarLancamento("l1")).toBe(true);
+    expect(await leerLancamentos()).toEqual([]);
+  });
+});

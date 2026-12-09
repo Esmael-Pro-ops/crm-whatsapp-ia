@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Lancamento } from "./financas";
 import type { DatosDeCliente } from "./api-tipos";
 import {
   type ConfiguracionGuardada,
@@ -192,6 +193,20 @@ const ESQUEMA = [
     criado_em bigint NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS mensagens_entrega_por_entrega ON mensagens_entrega (entrega_id, criado_em)",
+  // Finanzas: compras de producto (con proveedor), gastos y otras entradas. Las ventas salen de las entregas.
+  `CREATE TABLE IF NOT EXISTS lancamentos (
+    id text PRIMARY KEY,
+    tipo text NOT NULL CHECK (tipo IN ('compra', 'despesa', 'entrada')),
+    data text NOT NULL,
+    descricao text NOT NULL DEFAULT '',
+    categoria text NOT NULL DEFAULT '',
+    fornecedor text NOT NULL DEFAULT '',
+    produto text NOT NULL DEFAULT '',
+    quantidade integer NOT NULL DEFAULT 0,
+    valor integer NOT NULL,
+    criado_em bigint NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS lancamentos_por_data ON lancamentos (data)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_dia ON entregas_domicilio (dia, hora)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_lead ON entregas_domicilio (lead_id)",
   "CREATE TABLE IF NOT EXISTS catalogo_entregas (id integer PRIMARY KEY CHECK (id = 1), catalogo jsonb NOT NULL)",
@@ -226,7 +241,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1899,4 +1914,75 @@ export async function leerAudioMensagemEntrega(entregaId: string, id: string): P
   if (id === "antigo") return leerAudioEntrega(entregaId);
   const [f] = await filas<{ mime: string | null; audio: Uint8Array | null }>("SELECT mime, audio FROM mensagens_entrega WHERE entrega_id = $1 AND id = $2", [entregaId, id]);
   return f?.audio && f.mime ? { mime: f.mime, datos: new Uint8Array(f.audio) } : null;
+}
+
+// ---- Limpieza: los audios viejos de las entregas ----
+
+/** Borra los audios de antes de `antesDe` (ms). Los mensajes quedan, con una nota. Devuelve cuántos audios. */
+export async function apagarAudiosAntigos(antesDe: number): Promise<number> {
+  let n = 0;
+  await transaccion(async (c) => {
+    n += await c.ejecutar(
+      `UPDATE mensagens_entrega SET audio = NULL, mime = NULL,
+         texto = CASE WHEN texto = '' THEN '(áudio apagado: tinha mais de 3 meses)' ELSE texto END
+       WHERE audio IS NOT NULL AND criado_em < $1`,
+      [antesDe],
+    );
+    n += await c.ejecutar("DELETE FROM audios_entrega WHERE creado_en < $1", [antesDe]);
+    await c.ejecutar("UPDATE entregas_domicilio SET audio = NULL WHERE audio IS NOT NULL AND id NOT IN (SELECT entrega_id FROM audios_entrega)");
+  });
+  if (n > 0) avisarCambio("leads");
+  return n;
+}
+
+// ---- Finanzas ----
+
+interface FilaLancamento {
+  id: string;
+  tipo: Lancamento["tipo"];
+  data: string;
+  descricao: string;
+  categoria: string;
+  fornecedor: string;
+  produto: string;
+  quantidade: number;
+  valor: number;
+  criado_em: string | number;
+}
+
+function aLancamento(f: FilaLancamento): Lancamento {
+  return { id: f.id, tipo: f.tipo, data: f.data, descricao: f.descricao, categoria: f.categoria, fornecedor: f.fornecedor, produto: f.produto, quantidade: f.quantidade, valor: f.valor, criadoEm: Number(f.criado_em) };
+}
+
+export async function guardarLancamento(l: Lancamento): Promise<void> {
+  await ejecutar(
+    `INSERT INTO lancamentos (id, tipo, data, descricao, categoria, fornecedor, produto, quantidade, valor, criado_em)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+     ON CONFLICT (id) DO UPDATE SET tipo = EXCLUDED.tipo, data = EXCLUDED.data, descricao = EXCLUDED.descricao, categoria = EXCLUDED.categoria,
+       fornecedor = EXCLUDED.fornecedor, produto = EXCLUDED.produto, quantidade = EXCLUDED.quantidade, valor = EXCLUDED.valor`,
+    [l.id, l.tipo, l.data, l.descricao, l.categoria, l.fornecedor, l.produto, l.quantidade, l.valor, l.criadoEm],
+  );
+  avisarCambio("leads");
+}
+
+export async function apagarLancamento(id: string): Promise<boolean> {
+  const n = await ejecutar("DELETE FROM lancamentos WHERE id = $1", [id]);
+  if (n > 0) avisarCambio("leads");
+  return n > 0;
+}
+
+/** Los lanzamientos, de un intervalo de días (AAAA-MM-DD, ambos incluidos) o todos. */
+export async function leerLancamentos(f: { desde?: string; hasta?: string } = {}): Promise<Lancamento[]> {
+  const cond: string[] = [];
+  const valores: unknown[] = [];
+  if (f.desde) {
+    valores.push(f.desde);
+    cond.push(`data >= $${valores.length}`);
+  }
+  if (f.hasta) {
+    valores.push(f.hasta);
+    cond.push(`data <= $${valores.length}`);
+  }
+  const r = await filas<FilaLancamento>(`SELECT * FROM lancamentos ${cond.length ? `WHERE ${cond.join(" AND ")}` : ""} ORDER BY data DESC, criado_em DESC`, valores);
+  return r.map(aLancamento);
 }

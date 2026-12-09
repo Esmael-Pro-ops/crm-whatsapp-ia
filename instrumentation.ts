@@ -106,6 +106,13 @@ export async function register() {
       }
     }
     if (process.env.BD_LOCAL) return; // pruebas: nada
+    // Los audios de las entregas con más de 3 meses se borran solos (una vez al día): lo que más ocupa.
+    try {
+      const { programarLimpeza } = await import("./lib/limpeza");
+      programarLimpeza();
+    } catch (error) {
+      avisoRojo(`No se ha podido programar la limpieza de los audios: ${error instanceof Error ? error.name : "error"}`);
+    }
     // Avisos en el móvil: al guardar un cliente, una entrega o un «precisa de ti», y el resumen de la mañana.
     try {
       const { arrancarAvisosPush } = await import("./lib/push");

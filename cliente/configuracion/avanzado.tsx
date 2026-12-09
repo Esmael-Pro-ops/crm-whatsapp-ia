@@ -84,6 +84,14 @@ export function Avanzado(p: PropsBloque & { alGuardarInstrucciones: (texto: stri
           <MensajeBienvenida {...p} />
         </Seccion>
         <Web {...p} />
+        <Seccion titulo="Cópia de segurança">
+          <p className="text-[13px] leading-[18px] text-secundario">
+            O servidor guarda uma cópia dos teus dados por dia (as 7 últimas). Descarrega a mais recente de vez em quando e guarda-a no teu computador ou num Google Drive: se o servidor tiver um problema grave, não perdes nada.
+          </p>
+          <a href="/api/copias/ultima" download className="mt-2 inline-flex rounded-[8px] bg-tinta px-3.5 py-2 text-[13px] font-medium text-white">
+            Descarregar a cópia mais recente
+          </a>
+        </Seccion>
         <BorrarTodo {...p} />
         <Acceso />
       </div>

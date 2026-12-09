@@ -87,7 +87,7 @@ El CRM se para un par de minutos mientras se actualiza. Los mensajes de WhatsApp
 
 ## 7. Copias de seguridad
 
-- Cada día el CRM guarda una copia de tus datos en `/opt/crm-whatsapp/copias/`, con la fecha en el nombre (`datos-AAAA-MM-DD.tar.gz`). Se quedan las **14 últimas**.
+- Cada día el CRM guarda una copia de tus datos en `/opt/crm-whatsapp/copias/`, con la fecha en el nombre (`datos-AAAA-MM-DD.tar.gz`). Se quedan las **7 últimas**. La más nueva también se descarga desde el panel: Ajustes → Avanzado → «Cópia de segurança».
 - Para traerte una a tu ordenador, desde la Terminal de tu Mac (no dentro del servidor):
 
   ```bash

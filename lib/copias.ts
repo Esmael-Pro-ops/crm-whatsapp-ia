@@ -3,7 +3,7 @@ import path from "node:path";
 import { copiaDeDatos, queBaseDeDatos } from "./conexion";
 import { log, logError } from "./log";
 
-// Las copias diarias del modo servidor: un .tar.gz de la carpeta de PGlite al día, las 14 últimas, en
+// Las copias diarias del modo servidor: un .tar.gz de la carpeta de PGlite al día, las 7 últimas, en
 // `copias/`. Llevan teléfonos y conversaciones: la carpeta es solo del usuario del CRM (0700) y cada
 // archivo también (0600). Con Supabase no hay copias aquí: Supabase guarda las suyas.
 
@@ -21,7 +21,7 @@ interface EstadoCopias {
 const global_ = globalThis as unknown as { __crmCopias?: EstadoCopias };
 
 function opciones(): EstadoCopias {
-  return global_.__crmCopias ?? { carpeta: "copias", guardar: 14 };
+  return global_.__crmCopias ?? { carpeta: "copias", guardar: 7 };
 }
 
 /** Las copias de esta carpeta, de la más vieja a la más nueva (el nombre lleva la fecha). */
@@ -72,6 +72,13 @@ export async function hacerCopia(ahora: Date): Promise<string | null> {
     logError("al guardar la copia de tus datos", error);
     return null;
   }
+}
+
+/** La copia más nueva, para descargarla desde el panel; null si no hay. */
+export function ultimaCopia(): { nombre: string; ruta: string } | null {
+  const { carpeta } = opciones();
+  const nombre = copiasGuardadas(carpeta).at(-1);
+  return nombre ? { nombre, ruta: path.join(/*turbopackIgnore: true*/ carpeta, nombre) } : null;
 }
 
 /** Si la copia más nueva tiene menos de 24 h, hoy ya hay copia. */
