@@ -216,3 +216,42 @@ body {
     animation: none;
   }
 }
+
+/* Tema escuro do painel (o botão «Tema escuro» guarda-o neste aparelho; app/layout.tsx põe a classe antes
+   de pintar). Muda as cores base: o branco das caixas passa a cinzento escuro e a tinta passa a clara.
+   A barra lateral e o menu já são escuros: lá dentro o branco volta a ser branco (.zona-escura). */
+html.escuro {
+  color-scheme: dark;
+  --color-tinta: #ecebe8;
+  --color-secundario: #a3a29e;
+  --color-fondo: #0e0e0e;
+  --color-lienzo: #161616;
+  --color-linea: #2d2d2b;
+  --color-white: #1e1e1d;
+  --color-ok-texto: #5fd39d;
+  --color-atencion-texto: #f0b25a;
+  --color-error-texto: #ff8a7d;
+  --color-marca-texto: #c8f0dc;
+}
+html.escuro .zona-escura {
+  --color-white: #ffffff;
+  --color-tinta: #141414;
+}
+html.escuro .hover\:bg-black:hover {
+  background-color: #ffffff;
+}
+html.escuro .bg-\[\#d9fdd3\] {
+  background-color: #1d4d36;
+}
+html.escuro .bg-\[\#e9e4dc\],
+html.escuro .bg-\[\#e4e2de\],
+html.escuro .bg-\[\#e2e1dd\],
+html.escuro .bg-\[\#d5d4d0\] {
+  background-color: #2a2a28;
+}
+html.escuro .text-\[\#111\] {
+  color: var(--color-tinta);
+}
+html.escuro .border-\[\#cfcdc8\] {
+  border-color: #3a3a38;
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { ConversaEntrega } from "./conversa-entrega";
 import { ChevronLeft, ChevronRight, MapPin, Phone } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
@@ -178,6 +179,7 @@ function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string
         <span>
           {e.cantidad}× {e.producto} · {kz(e.subtotal)}
           {e.taxa > 0 ? ` + taxa ${kz(e.taxa)}` : ""}
+          {(e.taxaExtra ?? 0) > 0 ? ` + taxa adicional ${kz(e.taxaExtra ?? 0)}` : ""}
         </span>
         <a href={`tel:+${e.telefono}`} className="inline-flex items-center gap-1 hover:text-tinta">
           <Phone className="size-3.5" aria-hidden />+{e.telefono}
@@ -200,7 +202,9 @@ function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string
         {e.motivo && <span>Motivo: {e.motivo}</span>}
       </div>
 
-      {e.audio && <audio controls preload="none" src={`/api/entregas/${encodeURIComponent(e.id)}/audio?v=${e.audio}`} className="w-full max-w-md" />}
+      <div className="max-w-xl">
+        <ConversaEntrega base={`/api/entregas/${encodeURIComponent(e.id)}`} eu="equipa" recarregar={e.actualizadoEn} />
+      </div>
 
       {e.localPorConfirmar && aberta && (
         <form

@@ -71,6 +71,8 @@ export interface Entrega {
   audio: string | null;
   /** Quien la cerró desde /entregador (su nombre), si fue él. */
   entregador?: string | null;
+  /** Tasa que añade el entregador en el sitio (cliente lejos, otro sitio): ya va sumada en `total`. */
+  taxaExtra?: number;
   creadoEn: number;
   actualizadoEn: number;
 }

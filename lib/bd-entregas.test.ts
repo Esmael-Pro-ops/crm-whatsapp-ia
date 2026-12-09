@@ -116,3 +116,25 @@ describe("dinero en mano de los entregadores", () => {
     expect((await dinheiroDosEntregadores()).map((d) => d.entregador)).toEqual(["João"]);
   });
 });
+
+describe("taxa adicional y mensajes de una entrega", () => {
+  it("la taxa adicional se suma al total, se cambia y se quita; los mensajes van en orden y con su audio", async () => {
+    const { definirTaxaExtra, guardarMensagemEntrega, leerAudioMensagemEntrega, leerMensagensEntrega } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "t1" }) }]);
+    expect(await definirTaxaExtra("t1", 1000, "João", "Mudou para a Catumbela", 50)).toMatchObject({ taxaExtra: 1000, total: 10000 });
+    expect(await definirTaxaExtra("t1", 1500, "João", null, 60)).toMatchObject({ taxaExtra: 1500, total: 10500 });
+    expect(await definirTaxaExtra("t1", 0, "João", null, 70)).toMatchObject({ taxaExtra: 0, total: 9000 });
+
+    expect(await guardarMensagemEntrega({ entregaId: "t1", de: "entregador", autor: "João", texto: "Cliente não atende" }, 100)).toBeTruthy();
+    const id = await guardarMensagemEntrega({ entregaId: "t1", de: "equipa", autor: "Loja", texto: "", audio: { mime: "audio/webm", datos: new Uint8Array([1, 2, 3]) } }, 200);
+    expect(await guardarMensagemEntrega({ entregaId: "nao-existe", de: "equipa", autor: "Loja", texto: "Olá" })).toBeNull();
+    expect((await leerMensagensEntrega("t1")).map((m) => [m.de, m.texto, m.temAudio])).toEqual([
+      ["entregador", "Cliente não atende", false],
+      ["equipa", "", true],
+    ]);
+    expect(Array.from((await leerAudioMensagemEntrega("t1", id!))!.datos)).toEqual([1, 2, 3]);
+
+    await editarEntregaDomicilio("t1", { estado: "entregue", pagamento: "dinheiro" });
+    expect(await definirTaxaExtra("t1", 500, "João", null)).toBeNull();
+  });
+});

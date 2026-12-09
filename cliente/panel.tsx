@@ -25,6 +25,7 @@ import { desbloquearSonido, sonar, useSilencio } from "./sonido";
 import { VistaAgenda } from "./vista-agenda";
 import { BotaoAvisosPainel } from "./avisos-movil";
 import { BotaoInstalarPainel } from "./instalar-app";
+import { BotaoTema } from "./tema";
 import { useEntregasActivas } from "./entregas-activas";
 import { VistaEntregas } from "./vista-entregas";
 import { VistaVendas } from "./vista-vendas";
@@ -373,7 +374,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   return (
     <div className="min-h-screen bg-lienzo lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen flex-col self-start bg-[#151515] px-3 pt-4 pb-3 text-white lg:flex">
+      <aside className="zona-escura sticky top-0 hidden h-screen flex-col self-start bg-[#151515] px-3 pt-4 pb-3 text-white lg:flex">
         <div className="flex items-start gap-2.5 px-1.5">
           {logo ? (
             <span className="flex h-10 max-w-[88px] shrink-0 items-center justify-center rounded-[8px] bg-white px-1.5">
@@ -436,6 +437,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
           <LineaEstado bd={bd} />
           <BotaoAvisosPainel />
           <BotaoInstalarPainel />
+          <BotaoTema />
           <button
             type="button"
             onClick={() => setSilencio(!silencio)}
@@ -457,7 +459,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
       {/* Por debajo de 1024 px, la barra lateral se queda en esta barra de arriba con un menú. */}
       <div className="sticky top-0 z-30 lg:hidden">
-        <div className="flex h-14 items-center gap-1 bg-[#151515] pr-1.5 pl-4 text-white">
+        <div className="zona-escura flex h-14 items-center gap-1 bg-[#151515] pr-1.5 pl-4 text-white">
           {logo ? (
             <span className="flex h-9 max-w-[72px] shrink-0 items-center justify-center rounded-[8px] bg-white px-1.5">
               <img src={logo} alt="" className="max-h-7 w-auto object-contain" />
@@ -514,7 +516,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             <div
               ref={hojaMenu}
               id={idMenu}
-              className="menu-movil absolute inset-x-0 top-14 flex max-h-[calc(100dvh-56px)] flex-col overflow-y-auto border-t border-white/10 bg-[#151515] px-3 pt-2 pb-3 text-white shadow-[0_16px_32px_rgba(0,0,0,0.25)]"
+              className="zona-escura menu-movil absolute inset-x-0 top-14 flex max-h-[calc(100dvh-56px)] flex-col overflow-y-auto border-t border-white/10 bg-[#151515] px-3 pt-2 pb-3 text-white shadow-[0_16px_32px_rgba(0,0,0,0.25)]"
             >
               <nav aria-label="Secções do painel" className="flex flex-col gap-0.5">
                 {itemsNavegacion(true)}
@@ -533,6 +535,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
                 <LineaEstado bd={bd} />
                 <BotaoAvisosPainel grande />
                 <BotaoInstalarPainel grande />
+                <BotaoTema grande />
                 <button
                   type="button"
                   onClick={() => setSilencio(!silencio)}

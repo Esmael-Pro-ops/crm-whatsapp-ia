@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Clock, LogOut, MapPin, Mic, Phone, Square } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ConversaEntrega } from "./conversa-entrega";
+import { ChevronLeft, ChevronRight, Clock, LogOut, MapPin, Phone, Plus } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import type { Entrega, Pagamento } from "@/lib/entregas";
 import { formatoImporte, type Moneda } from "@/lib/regional";
 import { CartaoAvisosEntregador } from "./avisos-movil";
@@ -345,9 +346,11 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
           <span className="text-[22px] font-medium tabular-nums">{kz(e.total)}</span>
         </span>
       </div>
-      {e.taxa > 0 && (
+      {(e.taxa > 0 || (e.taxaExtra ?? 0) > 0) && (
         <p className="-mt-2 text-right text-[12px] text-secundario">
-          {kz(e.subtotal)} + taxa {kz(e.taxa)}
+          {kz(e.subtotal)}
+          {e.taxa > 0 ? ` + taxa ${kz(e.taxa)}` : ""}
+          {(e.taxaExtra ?? 0) > 0 ? ` + taxa adicional ${kz(e.taxaExtra ?? 0)}` : ""}
         </p>
       )}
 
@@ -402,7 +405,9 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
       {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
 
-      <Audio entregaId={e.id} temAudio={!!e.audio} mudou={mudou} erro={erro} />
+      {aberta && <TaxaExtra e={e} kz={kz} mudou={mudou} erro={erro} />}
+
+      <ConversaEntrega base={`/api/entregador/entregas/${encodeURIComponent(e.id)}`} eu="entregador" grande />
 
       {aberta && painel === null && (
         <div className="grid grid-cols-2 gap-2">
@@ -477,64 +482,54 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
   );
 }
 
-/** Grabar y escuchar el audio de una entrega. El audio va en base64 dentro de JSON. */
-function Audio({ entregaId, temAudio, mudou, erro }: { entregaId: string; temAudio: boolean; mudou: () => Promise<void>; erro: (s: string) => void }) {
-  const [aGravar, setAGravar] = useState(false);
-  const [aEnviar, setAEnviar] = useState(false);
-  const gravador = useRef<MediaRecorder | null>(null);
-  const pedacos = useRef<Blob[]>([]);
-  const url = `/api/entregador/entregas/${encodeURIComponent(entregaId)}/audio`;
-
-  const comecar = async () => {
+/** Taxa adicional en el sitio: el cliente no estaba donde dijo, o está muy lejos. Se suma al total. */
+function TaxaExtra({ e, kz, mudou, erro }: { e: Entrega; kz: (n: number) => string; mudou: () => Promise<void>; erro: (s: string) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [valor, setValor] = useState(String(e.taxaExtra || ""));
+  const [motivo, setMotivo] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  const guardar = async (v: number) => {
+    setAGuardar(true);
     try {
-      const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const g = new MediaRecorder(fluxo);
-      pedacos.current = [];
-      g.ondataavailable = (ev) => ev.data.size > 0 && pedacos.current.push(ev.data);
-      g.onstop = async () => {
-        fluxo.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(pedacos.current, { type: g.mimeType || "audio/webm" });
-        setAEnviar(true);
-        try {
-          const b64 = await new Promise<string>((ok, falha) => {
-            const leitor = new FileReader();
-            leitor.onload = () => ok(String(leitor.result).split(",")[1] ?? "");
-            leitor.onerror = () => falha(leitor.error);
-            leitor.readAsDataURL(blob);
-          });
-          await pedir(url, { method: "POST", body: JSON.stringify({ mime: blob.type || "audio/webm", datos: b64 }) });
-          await mudou();
-        } catch (x) {
-          erro(x instanceof Error ? x.message : String(x));
-        } finally {
-          setAEnviar(false);
-        }
-      };
-      gravador.current = g;
-      g.start();
-      setAGravar(true);
-    } catch {
-      erro("Não foi possível usar o microfone. Dá permissão ao navegador.");
+      await pedir(`/api/entregador/entregas/${encodeURIComponent(e.id)}`, { method: "PATCH", body: JSON.stringify({ taxaExtra: v, motivo }) });
+      setAberto(false);
+      await mudou();
+    } catch (x) {
+      erro(x instanceof Error ? x.message : String(x));
+    } finally {
+      setAGuardar(false);
     }
   };
-
-  const parar = () => {
-    gravador.current?.stop();
-    setAGravar(false);
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      {temAudio && !aGravar && <audio controls preload="none" src={`${url}?v=${Date.now()}`} className="w-full" />}
-      <button
-        type="button"
-        disabled={aEnviar}
-        onClick={() => (aGravar ? parar() : void comecar())}
-        className={`flex cursor-pointer items-center justify-center gap-2 rounded-[10px] px-3 py-3 text-[15px] font-medium ${aGravar ? "bg-error text-white" : "border border-linea"}`}
-      >
-        {aGravar ? <Square className="size-5" aria-hidden /> : <Mic className="size-5" aria-hidden />}
-        {aEnviar ? "A enviar o áudio…" : aGravar ? "Parar e enviar" : temAudio ? "Gravar outro áudio" : "Gravar áudio"}
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)} className="flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-linea px-3 py-3 text-[15px]">
+        <Plus className="size-5" aria-hidden />
+        {(e.taxaExtra ?? 0) > 0 ? `Taxa adicional: ${kz(e.taxaExtra ?? 0)} · mudar` : "Acrescentar taxa adicional"}
       </button>
+    );
+  }
+  const n = Number(valor.replace(/\D/g, ""));
+  return (
+    <div className="flex flex-col gap-2 rounded-[10px] border border-linea p-3">
+      <label className="flex flex-col gap-1 text-[14px]">
+        Taxa adicional (Kz)
+        <input inputMode="numeric" value={valor} onChange={(ev) => setValor(ev.target.value)} placeholder="Ex.: 1000" className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+      </label>
+      <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Porquê? (ex.: cliente mudou para a Catumbela)" className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+      {n > 0 && <p className="text-[14px]">Novo total a cobrar: <strong className="tabular-nums">{kz(e.total - (e.taxaExtra ?? 0) + n)}</strong></p>}
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setAberto(false)} className="cursor-pointer rounded-[10px] px-3 py-3 text-[15px] text-secundario">
+          Voltar
+        </button>
+        <button type="button" disabled={aGuardar || !(n > 0)} onClick={() => void guardar(n)} className="cursor-pointer rounded-[10px] bg-tinta px-3 py-3 text-[15px] font-medium text-white disabled:opacity-50">
+          {aGuardar ? "A guardar…" : "Guardar taxa"}
+        </button>
+      </div>
+      {(e.taxaExtra ?? 0) > 0 && (
+        <button type="button" disabled={aGuardar} onClick={() => void guardar(0)} className="cursor-pointer text-[14px] text-error-texto">
+          Retirar a taxa adicional
+        </button>
+      )}
     </div>
   );
 }

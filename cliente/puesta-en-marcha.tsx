@@ -675,7 +675,7 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
           <div className="flex flex-wrap items-center gap-4">
             {logo && esLogoSeguro(logo) ? (
               <div className="flex gap-2" aria-label="Assim fica o teu logótipo" role="group">
-                <span className="flex size-16 items-center justify-center rounded-[10px] bg-[#151515] p-2">
+                <span className="flex size-16 items-center justify-center rounded-[10px] zona-escura bg-[#151515] p-2">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={logo} alt="O teu logótipo sobre fundo escuro" className="max-h-full max-w-full object-contain" />
                 </span>

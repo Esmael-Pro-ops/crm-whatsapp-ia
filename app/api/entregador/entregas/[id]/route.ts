@@ -1,7 +1,7 @@
-import { editarEntregaDomicilio, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
+import { definirTaxaExtra, editarEntregaDomicilio, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
 import { entregadorDePeticion, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
 import { type Pagamento, PAGAMENTOS } from "@/lib/entregas";
-import { avisarDesfecho } from "@/lib/push";
+import { avisarDesfecho, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,16 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const actual = await leerEntregaDomicilio(id);
   if (!actual) return Response.json({ ok: false, error: "Essa entrega não existe" }, { status: 404 });
   const motivo = typeof c.motivo === "string" && c.motivo.trim() ? `${c.motivo.trim().slice(0, 500)} (${entregador.nombre})` : null;
+
+  // Tasa adicional en el sitio (cliente lejos u otro sitio): se suma al total a cobrar.
+  if (c.taxaExtra !== undefined) {
+    const valor = typeof c.taxaExtra === "number" && Number.isInteger(c.taxaExtra) ? c.taxaExtra : NaN;
+    if (!(valor >= 0 && valor <= 100_000)) return Response.json({ ok: false, error: "Escreve a taxa em Kz (de 0 a 100 000)" }, { status: 400 });
+    const entrega = await definirTaxaExtra(id, valor, entregador.nombre, typeof c.motivo === "string" && c.motivo.trim() ? c.motivo.trim().slice(0, 200) : null);
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para mudar a taxa antes de entregar" }, { status: 409 });
+    void avisarTaxaExtra(entrega, entregador.nombre).catch(() => {});
+    return Response.json({ ok: true, entrega });
+  }
 
   if (c.remarcarPara !== undefined) {
     if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Escolhe o novo dia" }, { status: 400 });

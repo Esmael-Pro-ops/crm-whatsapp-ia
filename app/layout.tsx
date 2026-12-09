@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { DM_Mono, Inter_Tight } from "next/font/google";
 import { connection } from "next/server";
 import type { CSSProperties } from "react";
@@ -43,9 +44,13 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 
   return (
     // En portugués y sin traducir: con «es», Chrome traducía «Vendas» como si fuera español («bandagens»).
-    <html lang="pt" translate="no" className={`${interTight.variable} ${dmMono.variable}`} style={estilo}>
+    <html lang="pt" translate="no" className={`${interTight.variable} ${dmMono.variable}`} style={estilo} suppressHydrationWarning>
       <head>
         <meta name="google" content="notranslate" />
+        {/* El tema escuro del panel, antes de pintar (sin parpadeo). Solo en /panel. */}
+        <Script id="tema-escuro" strategy="beforeInteractive">
+          {`try{if(location.pathname.indexOf("/panel")===0&&localStorage.getItem("tema")==="escuro")document.documentElement.classList.add("escuro")}catch(e){}`}
+        </Script>
       </head>
       <body>{children}</body>
     </html>

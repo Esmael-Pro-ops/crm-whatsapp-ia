@@ -5,6 +5,7 @@
 import webpush from "web-push";
 import { fechaEn } from "./agenda";
 import {
+  leerEntregadores,
   borrarSuscripcionPush,
   guardarClavesPush,
   type GanchoPush,
@@ -219,6 +220,29 @@ export async function avisarCambioAoEntregador(e: Entrega, que: string): Promise
   const { zona } = await regional().catch(() => ({ zona: "Africa/Luanda" }));
   const hoy = fechaEn(new Date(), zona).fecha;
   avisarPush({ a: "entregadores" }, { titulo: `${que}: ${e.nombre}`, cuerpo: `${e.producto} · ${quando(e, hoy)} · ${e.local}`, url: "/entregador", tag: `entrega-${e.id}` });
+}
+
+/** Un mensaje sobre una entrega: el del entregador avisa al equipo; el del equipo, al entregador de esa entrega (o a todos). */
+export async function avisarMensagemEntrega(e: Entrega, de: "entregador" | "equipa", autor: string, texto: string, audio: boolean): Promise<void> {
+  const cuerpo = `${audio ? "🎤 Áudio" : ""}${audio && texto ? " · " : ""}${texto}`.slice(0, 180) || "Nova mensagem";
+  if (de === "entregador") {
+    avisarPush({ a: "equipo" }, { titulo: `${autor} · ${e.nombre}`, cuerpo, url: "/panel#entregas", tag: `msg-entrega-${e.id}` });
+    return;
+  }
+  const quem = e.entregador ? (await leerEntregadores()).find((x) => x.nombre === e.entregador) : undefined;
+  avisarPush(quem ? { a: "entregador", id: quem.id } : { a: "entregadores" }, { titulo: `Mensagem da loja · ${e.nombre}`, cuerpo, url: "/entregador", tag: `msg-entrega-${e.id}` });
+}
+
+/** El entregador ha puesto una tasa adicional: el equipo se entera. */
+export async function avisarTaxaExtra(e: Entrega, autor: string): Promise<void> {
+  const { moneda } = await regional().catch(() => ({ moneda: "AOA" as Moneda }));
+  const valor = e.taxaExtra ?? 0;
+  avisarPush({ a: "equipo" }, {
+    titulo: valor > 0 ? `Taxa adicional: ${e.nombre}` : `Taxa adicional retirada: ${e.nombre}`,
+    cuerpo: `${autor}${valor > 0 ? ` acrescentou ${formatoImporte(valor, moneda)}` : ""} · total ${formatoImporte(e.total, moneda)}`,
+    url: "/panel#entregas",
+    tag: `taxa-${e.id}`,
+  });
 }
 
 /** El resumen de la mañana (a partir de las 8:00, una vez al día): entregas de hoy y locales por confirmar. */

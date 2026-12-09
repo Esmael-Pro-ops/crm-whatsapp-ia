@@ -179,6 +179,19 @@ const ESQUEMA = [
     actualizado_en bigint NOT NULL
   )`,
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS entregador text",
+  "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS taxa_extra integer NOT NULL DEFAULT 0",
+  // Los mensajes entre el equipo y el entregador sobre una entrega: texto o audio.
+  `CREATE TABLE IF NOT EXISTS mensagens_entrega (
+    id text PRIMARY KEY,
+    entrega_id text NOT NULL REFERENCES entregas_domicilio(id) ON DELETE CASCADE,
+    de text NOT NULL CHECK (de IN ('entregador', 'equipa')),
+    autor text NOT NULL,
+    texto text NOT NULL DEFAULT '',
+    mime text,
+    audio bytea,
+    criado_em bigint NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS mensagens_entrega_por_entrega ON mensagens_entrega (entrega_id, criado_em)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_dia ON entregas_domicilio (dia, hora)",
   "CREATE INDEX IF NOT EXISTS entregas_domicilio_por_lead ON entregas_domicilio (lead_id)",
   "CREATE TABLE IF NOT EXISTS catalogo_entregas (id integer PRIMARY KEY CHECK (id = 1), catalogo jsonb NOT NULL)",
@@ -213,7 +226,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1245,6 +1258,7 @@ interface FilaEntregaDomicilio {
   pagamento: Pagamento | null;
   audio: string | null;
   entregador?: string | null;
+  taxa_extra?: number | null;
   creado_en: string | number;
   actualizado_en: string | number;
 }
@@ -1271,6 +1285,7 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
     pagamento: f.pagamento,
     audio: f.audio,
     entregador: f.entregador ?? null,
+    taxaExtra: Number(f.taxa_extra ?? 0),
     creadoEn: Number(f.creado_en),
     actualizadoEn: Number(f.actualizado_en),
   };
@@ -1290,7 +1305,8 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio): Promise<void> {
        local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
      ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio,
-       subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa, total = EXCLUDED.total, dia = EXCLUDED.dia,
+       subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa,
+       total = EXCLUDED.total - COALESCE(EXCLUDED.taxa_extra, 0) + entregas_domicilio.taxa_extra, dia = EXCLUDED.dia,
        hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
        motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en`,
     [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
@@ -1407,10 +1423,10 @@ export async function remarcarEntregaDomicilio(
     nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'agendada', NULL, NULL, NULL, $16, $16)`,
+         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'agendada', NULL, NULL, NULL, $16, $16, $17)`,
       [nueva.id, nueva.leadId, nueva.nombre, nueva.telefono, nueva.producto, nueva.cantidad, nueva.precio, nueva.subtotal, nueva.zona, nueva.taxa,
-        nueva.total, nueva.dia, nueva.hora, nueva.local, nueva.localPorConfirmar, ts],
+        nueva.total, nueva.dia, nueva.hora, nueva.local, nueva.localPorConfirmar, ts, nueva.taxaExtra ?? 0],
     );
     await registrarActividad(c, antes.leadId, `pedido-${id}-remarcada-${ts}`, `Entrega remarcada de ${antes.dia} para ${dia}${motivo ? ` · ${motivo}` : ""}`, ts);
   });
@@ -1815,4 +1831,72 @@ export async function leadsComMensagensDesde(desde: number): Promise<string[]> {
     [desde],
   );
   return r.map((f) => f.lead_id);
+}
+
+// ---- Tasa adicional del entregador ----
+
+/**
+ * El entregador pone una tasa adicional (cliente en otro sitio, muy lejos): se suma al total a cobrar.
+ * `valor` sustituye a la anterior (0 la quita). Solo en entregas por hacer. Devuelve la entrega como queda.
+ */
+export async function definirTaxaExtra(id: string, valor: number, autor: string, motivo: string | null, ts = Date.now()): Promise<EntregaDomicilio | null> {
+  let resultado: EntregaDomicilio | null = null;
+  await transaccion(async (c) => {
+    const [f] = await c.filas<FilaEntregaDomicilio>(
+      `UPDATE entregas_domicilio SET total = total - taxa_extra + $1, taxa_extra = $1, actualizado_en = $2
+       WHERE id = $3 AND estado IN ('agendada', 'em_rota') RETURNING *`,
+      [valor, ts, id],
+    );
+    if (!f) return;
+    resultado = aEntregaDomicilio(f);
+    const texto = valor > 0 ? `Taxa adicional de ${formatoImporte(valor, "AOA")} (${autor})${motivo ? ` · ${motivo}` : ""}` : `Taxa adicional retirada (${autor})`;
+    await registrarActividad(c, f.lead_id, `taxa-extra-${id}-${ts}`, texto, ts);
+  });
+  if (resultado) avisarCambio("leads");
+  return resultado;
+}
+
+// ---- Mensajes entre el equipo y el entregador ----
+
+export interface MensagemEntrega {
+  id: string;
+  de: "entregador" | "equipa";
+  autor: string;
+  texto: string;
+  temAudio: boolean;
+  criadoEm: number;
+}
+
+/** Guarda un mensaje (texto, audio o los dos). Devuelve su id, o null si la entrega no existe. */
+export async function guardarMensagemEntrega(
+  m: { entregaId: string; de: "entregador" | "equipa"; autor: string; texto: string; audio?: { mime: string; datos: Uint8Array } | null },
+  ts = Date.now(),
+): Promise<string | null> {
+  const id = `msg-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const n = await ejecutar(
+    `INSERT INTO mensagens_entrega (id, entrega_id, de, autor, texto, mime, audio, criado_em)
+     SELECT $1, $2, $3, $4, $5, $6, $7, $8 WHERE EXISTS (SELECT 1 FROM entregas_domicilio WHERE id = $2)`,
+    [id, m.entregaId, m.de, m.autor, m.texto, m.audio?.mime ?? null, m.audio?.datos ?? null, ts],
+  );
+  if (n === 0) return null;
+  avisarCambio("leads");
+  return id;
+}
+
+/** La conversación de una entrega, de la más antigua a la más nueva (con el audio antiguo del entregador, si lo hay). */
+export async function leerMensagensEntrega(entregaId: string): Promise<MensagemEntrega[]> {
+  const r = await filas<{ id: string; de: "entregador" | "equipa"; autor: string; texto: string; tem: boolean; criado_em: string | number }>(
+    "SELECT id, de, autor, texto, audio IS NOT NULL AS tem, criado_em FROM mensagens_entrega WHERE entrega_id = $1 ORDER BY criado_em",
+    [entregaId],
+  );
+  const lista: MensagemEntrega[] = r.map((f) => ({ id: f.id, de: f.de, autor: f.autor, texto: f.texto, temAudio: f.tem, criadoEm: Number(f.criado_em) }));
+  const [antigo] = await filas<{ creado_en: string | number }>("SELECT creado_en FROM audios_entrega WHERE entrega_id = $1", [entregaId]);
+  if (antigo) lista.unshift({ id: "antigo", de: "entregador", autor: "Entregador", texto: "", temAudio: true, criadoEm: Number(antigo.creado_en) });
+  return lista;
+}
+
+export async function leerAudioMensagemEntrega(entregaId: string, id: string): Promise<{ mime: string; datos: Uint8Array } | null> {
+  if (id === "antigo") return leerAudioEntrega(entregaId);
+  const [f] = await filas<{ mime: string | null; audio: Uint8Array | null }>("SELECT mime, audio FROM mensagens_entrega WHERE entrega_id = $1 AND id = $2", [entregaId, id]);
+  return f?.audio && f.mime ? { mime: f.mime, datos: new Uint8Array(f.audio) } : null;
 }

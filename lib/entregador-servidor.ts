@@ -26,3 +26,21 @@ export function leerAudioDeCuerpo(c: unknown): { mime: string; datos: Uint8Array
 export function respuestaAudio(a: { mime: string; datos: Uint8Array }): Response {
   return new Response(Buffer.from(a.datos), { headers: { "Content-Type": a.mime, "Cache-Control": "private, no-store" } });
 }
+
+/**
+ * Un mensaje sobre una entrega, del cuerpo JSON: {texto?, audio?: {mime, datos (base64)}}. Al menos
+ * uno de los dos. Devuelve el texto de error si no vale.
+ */
+export function leerMensagemDeCuerpo(c: unknown): { texto: string; audio: { mime: string; datos: Uint8Array } | null } | string {
+  const cuerpo = c as { texto?: unknown; audio?: unknown } | null;
+  if (!cuerpo) return "Falta a mensagem";
+  const texto = typeof cuerpo.texto === "string" ? cuerpo.texto.trim().slice(0, 2000) : "";
+  let audio: { mime: string; datos: Uint8Array } | null = null;
+  if (cuerpo.audio !== undefined && cuerpo.audio !== null) {
+    const a = leerAudioDeCuerpo(cuerpo.audio);
+    if (typeof a === "string") return a;
+    audio = a;
+  }
+  if (!texto && !audio) return "Escreve uma mensagem ou grava um áudio";
+  return { texto, audio };
+}
