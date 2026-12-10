@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, ChevronDown, Contact, LoaderCircle, PowerOff, SendHorizontal, X } from "lucide-react";
+import { BellOff, ChevronDown, Contact, LoaderCircle, PowerOff, SendHorizontal, Smile, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { esperaDecisaoContacto } from "@/lib/contacto-telemovel";
 import { vinoDeLaWeb } from "@/lib/fuente";
@@ -242,6 +242,9 @@ function Silenciado({ lead }: { lead: Lead }) {
 
 // ---- Abajo: la caja para escribir, o por qué no la hay ----
 
+/** Los emojis que más se usan con los clientes, para escribirlos sin teclado de emojis. */
+const EMOJIS = ["😀", "😁", "😂", "😊", "😍", "🥰", "😘", "😉", "😎", "🤗", "🤔", "😅", "😢", "😭", "😮", "🙄", "😴", "🙏", "👍", "👎", "👌", "👏", "🤝", "💪", "✌️", "👋", "❤️", "🧡", "💙", "💚", "🔥", "✨", "⭐", "🎉", "🎁", "✅", "❌", "⚠️", "📦", "🚚", "🛵", "📍", "⏰", "📅", "💰", "💵", "🛍️", "🧼", "💄", "🌸"];
+
 function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: number; refrescar: () => Promise<void>; conLlevarloYo: boolean }) {
   const { zona } = useNegocio();
   const [texto, setTexto] = useState("");
@@ -249,6 +252,21 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   const ejemplo = esEjemplo(lead);
+  const [emojis, setEmojis] = useState(false);
+
+  // El emoji entra donde está el cursor, como en el WhatsApp.
+  const porEmoji = (e: string) => {
+    const nodo = campo.current;
+    const ini = nodo?.selectionStart ?? texto.length;
+    const fim = nodo?.selectionEnd ?? texto.length;
+    const novo = (texto.slice(0, ini) + e + texto.slice(fim)).slice(0, LARGO_MAXIMO);
+    setTexto(novo);
+    requestAnimationFrame(() => {
+      nodo?.focus();
+      const pos = ini + e.length;
+      nodo?.setSelectionRange(pos, pos);
+    });
+  };
 
   // Crece con el texto hasta unas cinco líneas; a partir de ahí se desplaza.
   useLayoutEffect(() => {
@@ -271,6 +289,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
       setError(fallo);
     } else {
       setTexto("");
+      setEmojis(false);
       void refrescar();
     }
     campo.current?.focus();
@@ -287,7 +306,26 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
       aria-busy={enviando}
       className="border-t border-linea bg-white px-5 pt-3 pb-3.5 max-sm:sticky max-sm:bottom-0 max-sm:z-[1] max-sm:px-4"
     >
+      {emojis && !ejemplo && (
+        <div role="listbox" aria-label="Emojis" className="mb-2 grid max-h-40 grid-cols-10 gap-0.5 overflow-y-auto rounded-[10px] border border-linea bg-white p-1.5 max-sm:grid-cols-8">
+          {EMOJIS.map((e) => (
+            <button key={e} type="button" aria-label={e} onClick={() => porEmoji(e)} className="size-9 cursor-pointer rounded-[8px] text-[20px] leading-none hover:bg-lienzo">
+              {e}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex items-end gap-2">
+        <button
+          type="button"
+          aria-label={emojis ? "Fechar emojis" : "Emojis"}
+          aria-expanded={emojis}
+          disabled={ejemplo}
+          onClick={() => setEmojis(!emojis)}
+          className={`flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-secundario hover:bg-lienzo hover:text-tinta disabled:cursor-default disabled:opacity-40 ${emojis ? "bg-lienzo text-tinta" : ""}`}
+        >
+          <Smile className="size-[20px]" strokeWidth={1.75} />
+        </button>
         <label htmlFor="respuesta-manual" className="sr-only">
           Mensagem para {lead.nombre}
         </label>

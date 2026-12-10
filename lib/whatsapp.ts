@@ -97,6 +97,11 @@ export function enviarPlantilla(telefono: string, nombre: string, negocio: strin
   });
 }
 
+/** Reacciona con un emoji a un mensaje de la conversación; un emoji vacío quita la reacción. */
+export function enviarReacao(telefono: string, mensajeId: string, emoji: string): Promise<string> {
+  return enviarA(telefono, { type: "reaction", reaction: { message_id: mensajeId, emoji } });
+}
+
 export function enviarTexto(telefono: string, texto: string): Promise<string> {
   return enviarA(telefono, { type: "text", text: { preview_url: false, body: texto } });
 }
@@ -110,9 +115,9 @@ export async function descargarMedia(mediaId: string): Promise<{ datos: ArrayBuf
   const autorizacion = { Authorization: `Bearer ${token}` };
   const respuesta = await fetch(`${base}/${mediaId}`, { headers: autorizacion, signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS) });
   const info = (await respuesta.json().catch(() => ({}))) as { url?: string; mime_type?: string; error?: { message?: string } };
-  if (!respuesta.ok || !info.url) throw new ErrorWhatsApp(`Meta no da el audio (${respuesta.status}): ${info.error?.message ?? "sin URL"}`);
+  if (!respuesta.ok || !info.url) throw new ErrorWhatsApp(`Meta no da el archivo (${respuesta.status}): ${info.error?.message ?? "sin URL"}`);
   const archivo = await fetch(info.url, { headers: autorizacion, signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS) });
-  if (!archivo.ok) throw new ErrorWhatsApp(`no se ha podido descargar el audio (${archivo.status})`);
+  if (!archivo.ok) throw new ErrorWhatsApp(`no se ha podido descargar el archivo (${archivo.status})`);
   return { datos: await archivo.arrayBuffer(), mime: info.mime_type ?? archivo.headers.get("content-type") ?? "audio/ogg" };
 }
 

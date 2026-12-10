@@ -1,4 +1,5 @@
-import { log } from "./log";
+import { log, logError } from "./log";
+import { guardarMidiaDescarregada } from "./midias";
 import { descargarMedia } from "./whatsapp";
 
 // Las notas de voz se transcriben con Gemini 3.5 Transcribe de Google. Si no hay clave de Gemini,
@@ -7,7 +8,22 @@ import { descargarMedia } from "./whatsapp";
 
 const TIEMPO_MAXIMO_MS = 20_000;
 const CADUCIDAD_MS = 10 * 60_000;
-const IDIOMA = "es-ES";
+// El idioma de las notas de voz sale del país del negocio: en Angola, Portugal o Brasil, portugués.
+// Forzar el español a un audio en portugués lo deja mal transcrito y el asistente no lo entiende.
+const PAISES_PORTUGUES = new Set(["AO", "PT", "BR", "MZ", "CV", "GW", "ST", "TL"]);
+
+export function idiomaDoPais(pais: string | undefined | null): string {
+  return pais && PAISES_PORTUGUES.has(pais.toUpperCase()) ? "pt-PT" : "es-ES";
+}
+
+async function idiomaDoNegocio(): Promise<string> {
+  try {
+    const { configuracionActiva } = await import("./configuracion-servidor");
+    return idiomaDoPais((await configuracionActiva()).config.regional.pais);
+  } catch {
+    return "es-ES";
+  }
+}
 
 // Con ruido o silencio, Whisper a veces «oye» los créditos de los vídeos con los que se entrenó.
 const ALUCINACIONES = /amara\.org|subt[ií]tulos (realizados|por|hechos)|gracias por ver el v[ií]deo|suscr[ií]bete al canal/i;
@@ -78,14 +94,14 @@ export function textoDeInteraccion(cuerpo: RespuestaGoogle): string {
  * en la propia petición, sin subirlo antes con la Files API. El modo «smart» quita muletillas y
  * repeticiones, que es lo que le conviene leer al agente.
  */
-async function transcribirConGoogle(p: Proveedor, datos: ArrayBuffer, mime: string): Promise<string> {
+async function transcribirConGoogle(p: Proveedor, datos: ArrayBuffer, mime: string, idioma: string): Promise<string> {
   const respuesta = await fetch(`${p.url}/interactions`, {
     method: "POST",
     headers: { "x-goog-api-key": p.clave, "Content-Type": "application/json" },
     body: JSON.stringify({
       model: p.modelo,
       input: [{ type: "audio", data: Buffer.from(datos).toString("base64"), mime_type: tipoMime(mime) }],
-      generation_config: { transcription_config: { mode: "smart", language_codes: [IDIOMA] } },
+      generation_config: { transcription_config: { mode: "smart", language_codes: [idioma] } },
     }),
     signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
   });
@@ -95,11 +111,11 @@ async function transcribirConGoogle(p: Proveedor, datos: ArrayBuffer, mime: stri
   return textoDeInteraccion(cuerpo);
 }
 
-async function transcribirConWhisper(p: Proveedor, datos: ArrayBuffer, mime: string): Promise<string> {
+async function transcribirConWhisper(p: Proveedor, datos: ArrayBuffer, mime: string, idioma: string): Promise<string> {
   const formulario = new FormData();
   formulario.append("file", new Blob([datos], { type: tipoMime(mime) }), `nota.${extension(mime)}`);
   formulario.append("model", p.modelo);
-  formulario.append("language", IDIOMA.slice(0, 2));
+  formulario.append("language", idioma.slice(0, 2));
   formulario.append("response_format", "json");
   formulario.append("temperature", "0");
   const respuesta = await fetch(`${p.url}/audio/transcriptions`, {
@@ -113,8 +129,8 @@ async function transcribirConWhisper(p: Proveedor, datos: ArrayBuffer, mime: str
   return (cuerpo.text ?? "").trim();
 }
 
-export async function pedirTranscripcion(p: Proveedor, datos: ArrayBuffer, mime: string): Promise<string> {
-  const bruto = p.api === "google" ? await transcribirConGoogle(p, datos, mime) : await transcribirConWhisper(p, datos, mime);
+export async function pedirTranscripcion(p: Proveedor, datos: ArrayBuffer, mime: string, idioma = "es-ES"): Promise<string> {
+  const bruto = p.api === "google" ? await transcribirConGoogle(p, datos, mime, idioma) : await transcribirConWhisper(p, datos, mime, idioma);
   // Gemini separa párrafos con saltos de línea: un mensaje de WhatsApp va en uno solo.
   const texto = bruto.replace(/\s+/g, " ").trim();
   return ALUCINACIONES.test(texto) ? "" : texto;
@@ -136,7 +152,9 @@ export function transcribir(wamid: string, mediaId: string): Promise<string> {
     if (!proveedor) throw new Error("no hay servicio de transcripción: añade GEMINI_API_KEY a .env");
     const inicio = Date.now();
     const { datos, mime } = await descargarMedia(mediaId);
-    const texto = await pedirTranscripcion(proveedor, datos, mime);
+    // La nota de voz se guarda para poder oírla en el CRM.
+    void guardarMidiaDescarregada(wamid, "audio", mime, datos).catch((e) => logError("ao guardar uma nota de voz", e));
+    const texto = await pedirTranscripcion(proveedor, datos, mime, await idiomaDoNegocio());
     log(`Nota de voz transcrita con ${proveedor.nombre} (${proveedor.modelo}) en ${((Date.now() - inicio) / 1000).toFixed(1)} s`);
     return texto;
   })();

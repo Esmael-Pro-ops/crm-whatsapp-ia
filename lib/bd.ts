@@ -46,6 +46,7 @@ import type {
   Proyecto,
   Reserva,
   Tarea,
+  TipoMidia,
 } from "./tipos";
 
 // La base de datos del CRM: Postgres, en PGlite (la carpeta `datos`) o en Supabase. Guarda leads,
@@ -245,9 +246,14 @@ const ESQUEMA = [
   // Hasta qué mensaje se ha mirado cada conversación buscando entregas acordadas (lib/analise-entregas.ts).
   "CREATE TABLE IF NOT EXISTS analise_entregas (lead_id text PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, ultimo_ts bigint NOT NULL, analisado_em bigint NOT NULL)",
   "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
+  // Fotos, áudios, vídeos y documentos que manda el cliente: Meta solo los guarda un tiempo, aquí quedan.
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS midia text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao_cliente text",
+  "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -298,6 +304,9 @@ interface FilaMensaje {
   entrega: EstadoEntrega | null;
   fallo: string | null;
   plantilla_nombre: string | null;
+  midia?: TipoMidia | null;
+  reacao?: string | null;
+  reacao_cliente?: string | null;
 }
 
 interface FilaVisita {
@@ -456,6 +465,9 @@ function aMensaje(f: FilaMensaje): Mensaje {
     ...(f.entrega ? { entrega: f.entrega } : {}),
     ...(f.fallo ? { fallo: f.fallo } : {}),
     ...(f.plantilla_nombre ? { nombrePlantilla: f.plantilla_nombre } : {}),
+    ...(f.midia ? { midia: f.midia } : {}),
+    ...(f.reacao ? { reacao: f.reacao } : {}),
+    ...(f.reacao_cliente ? { reacaoCliente: f.reacao_cliente } : {}),
   };
 }
 
@@ -758,10 +770,10 @@ export async function contarLeads(): Promise<number> {
 
 async function insertarMensaje(c: Consultas, leadId: string, m: Mensaje): Promise<boolean> {
   const nuevas = await c.ejecutar(
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      ON CONFLICT DO NOTHING`,
-    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null],
+    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null, m.midia ?? null],
   );
   return nuevas > 0;
 }
@@ -900,10 +912,10 @@ async function insertarSemilla(c: Consultas, s: SemillaGenerada): Promise<number
   let n = 0;
   await insertarFilas(
     c,
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre)
-     SELECT lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia)
+     SELECT lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia
      FROM jsonb_to_recordset($1::text::jsonb) AS x(lead_id text, id text, de text, texto text, ts bigint, plantilla boolean,
-       audio boolean, manual boolean, entrega text, fallo text, plantilla_nombre text, n integer)
+       audio boolean, manual boolean, entrega text, fallo text, plantilla_nombre text, midia text, n integer)
      ORDER BY n
      ON CONFLICT DO NOTHING`,
     entran.flatMap((l) =>
@@ -919,6 +931,7 @@ async function insertarSemilla(c: Consultas, s: SemillaGenerada): Promise<number
         entrega: m.entrega ?? null,
         fallo: m.fallo ?? null,
         plantilla_nombre: m.nombrePlantilla ?? null,
+        midia: m.midia ?? null,
         n: n++,
       })),
     ),
@@ -1650,7 +1663,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
@@ -1936,6 +1949,62 @@ export async function leerAudioMensagemEntrega(entregaId: string, id: string): P
 // ---- Limpieza: los audios viejos de las entregas ----
 
 /** Borra los audios de antes de `antesDe` (ms). Los mensajes quedan, con una nota. Devuelve cuántos audios. */
+// ---- Fotos, áudios y documentos de las conversaciones ----
+
+/** Los clientes con conversación, del último mensaje al más antiguo: para reencaminhar un mensaje. */
+export async function contatosParaReencaminhar(limite = 300): Promise<{ id: string; nombre: string; telefono: string; ultimo: number }[]> {
+  const r = await filas<{ id: string; nombre: string; telefono: string; ultimo: string | number }>(
+    `SELECT l.id, l.nombre, l.telefono, MAX(m.ts) AS ultimo FROM leads l JOIN mensajes m ON m.lead_id = l.id
+     WHERE NOT l.ejemplo AND l.estado <> 'spam' AND l.silenciado_en IS NULL
+     GROUP BY l.id, l.nombre, l.telefono ORDER BY ultimo DESC LIMIT $1`,
+    [limite],
+  );
+  return r.map((f) => ({ id: f.id, nombre: f.nombre, telefono: f.telefono, ultimo: Number(f.ultimo) }));
+}
+
+export async function guardarMidia(mensajeId: string, m: { tipo: TipoMidia; mime: string; nome?: string | null; datos: Uint8Array }): Promise<void> {
+  await filas(
+    `INSERT INTO midias_mensajes (mensaje_id, tipo, mime, nome, datos, creado_en) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (mensaje_id) DO NOTHING`,
+    [mensajeId, m.tipo, m.mime, m.nome ?? null, m.datos, Date.now()],
+  );
+  // El mensaje puede haberse guardado antes sin el tipo (llega en lote): se le pone.
+  const n = await filas<{ lead_id: string }>("UPDATE mensajes SET midia = $1 WHERE id = $2 AND midia IS NULL RETURNING lead_id", [m.tipo, mensajeId]);
+  if (n.length) avisarCambio("leads");
+}
+
+export async function leerMidia(mensajeId: string): Promise<{ tipo: TipoMidia; mime: string; nome: string | null; datos: Uint8Array } | null> {
+  const [f] = await filas<{ tipo: TipoMidia; mime: string; nome: string | null; datos: Uint8Array }>("SELECT tipo, mime, nome, datos FROM midias_mensajes WHERE mensaje_id = $1", [mensajeId]);
+  return f ? { ...f, datos: new Uint8Array(f.datos) } : null;
+}
+
+/** Los archivos de más de `antesDe` se borran; el mensaje se queda con su texto. */
+export async function apagarMidiasAntigas(antesDe: number): Promise<number> {
+  const r = await filas<{ mensaje_id: string }>("DELETE FROM midias_mensajes WHERE creado_en < $1 RETURNING mensaje_id", [antesDe]);
+  return r.length;
+}
+
+/** La reacción (emoji) de la loja o del cliente a un mensaje; null la quita. Devuelve si existía el mensaje. */
+export async function definirReacao(mensajeId: string, emoji: string | null, de: "loja" | "cliente", leadId?: string): Promise<boolean> {
+  const columna = de === "loja" ? "reacao" : "reacao_cliente";
+  const r = leadId
+    ? await filas<{ id: string }>(`UPDATE mensajes SET ${columna} = $1 WHERE id = $2 AND lead_id = $3 RETURNING id`, [emoji, mensajeId, leadId])
+    : await filas<{ id: string }>(`UPDATE mensajes SET ${columna} = $1 WHERE id = $2 RETURNING id`, [emoji, mensajeId]);
+  if (r.length) avisarCambio("leads");
+  return r.length > 0;
+}
+
+/** Quita un mensaje de la conversación en el CRM (en el WhatsApp del cliente no se puede borrar). */
+export async function apagarMensagem(leadId: string, mensajeId: string): Promise<boolean> {
+  let ok = false;
+  await transaccion(async (c) => {
+    ok = (await c.ejecutar("DELETE FROM mensajes WHERE lead_id = $1 AND id = $2", [leadId, mensajeId])) > 0;
+    if (ok) await c.ejecutar("DELETE FROM midias_mensajes WHERE mensaje_id = $1", [mensajeId]);
+  });
+  if (ok) avisarCambio("leads");
+  return ok;
+}
+
 export async function apagarAudiosAntigos(antesDe: number): Promise<number> {
   let n = 0;
   await transaccion(async (c) => {

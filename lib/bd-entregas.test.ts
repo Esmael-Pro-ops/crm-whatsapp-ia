@@ -169,3 +169,22 @@ describe("troca de produto", () => {
     expect(await trocarProdutoEntrega("x1", { producto: "Sabão preto", cantidad: 1, precio: 6000 }, "João")).toBeNull();
   });
 });
+
+describe("fotos, reações e mensagens apagadas", () => {
+  it("guarda o ficheiro, marca o tipo na mensagem, reage e apaga só no CRM", async () => {
+    const { guardarMidia, leerMidia, definirReacao, apagarMensagem, apagarMidiasAntigas } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "mensaje", leadId: lead.id, mensaje: { id: "wamid.f1", de: "cliente", texto: "(foto)", ts: 1 } }]);
+    await guardarMidia("wamid.f1", { tipo: "imagem", mime: "image/jpeg", datos: new Uint8Array([1, 2, 3]) });
+    expect((await leerMidia("wamid.f1"))?.datos).toEqual(new Uint8Array([1, 2, 3]));
+    expect((await leerLead(lead.id))?.mensajes[0].midia).toBe("imagem");
+
+    expect(await definirReacao("wamid.f1", "👍", "loja", lead.id)).toBe(true);
+    expect(await definirReacao("wamid.f1", "❤️", "cliente")).toBe(true);
+    expect((await leerLead(lead.id))?.mensajes[0]).toMatchObject({ reacao: "👍", reacaoCliente: "❤️" });
+
+    expect(await apagarMidiasAntigas(0)).toBe(0);
+    expect(await apagarMensagem(lead.id, "wamid.f1")).toBe(true);
+    expect((await leerLead(lead.id))?.mensajes).toEqual([]);
+    expect(await leerMidia("wamid.f1")).toBeNull();
+  });
+});

@@ -24,7 +24,7 @@ export function etapaDe(estado: EstadoLead) {
 
 /** El color de la etapa, aclarado, para fondos. */
 export function tinte(color: string, porcentaje: number): string {
-  return `color-mix(in srgb, ${color} ${porcentaje}%, white)`;
+  return `color-mix(in srgb, ${color} ${porcentaje}%, var(--color-white))`;
 }
 
 /** La etapa con las palabras del negocio («Con cita» en una clínica) y el punto de su color. */

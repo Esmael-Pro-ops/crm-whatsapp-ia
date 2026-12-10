@@ -366,6 +366,16 @@ export function responderAMano(leadId: string, texto: string): Promise<string | 
   return accion("/api/responder", { leadId, texto });
 }
 
+/** Reacciona con un emoji a un mensaje (vacío lo quita). También le llega al cliente por WhatsApp. */
+export function reagirMensagem(leadId: string, mensagemId: string, emoji: string): Promise<string | null> {
+  return accion("/api/mensagens", { leadId, mensagemId, acao: "reagir", emoji });
+}
+
+/** Quita un mensaje de la conversación en el CRM. */
+export function apagarMensagem(leadId: string, mensagemId: string): Promise<string | null> {
+  return accion("/api/mensagens", { leadId, mensagemId, acao: "apagar" });
+}
+
 /** El comercial coge la conversación: el asistente deja de contestar. */
 export function pasarAPersona(leadId: string): Promise<string | null> {
   return accion("/api/pasar-a-persona", { leadId });

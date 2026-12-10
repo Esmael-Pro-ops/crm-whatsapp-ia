@@ -1,4 +1,5 @@
-import { actualizarEntregas, esContactoTelemovel, leerCoexistencia, leerLead } from "./bd";
+import { actualizarEntregas, definirReacao, esContactoTelemovel, leerCoexistencia, leerLead } from "./bd";
+import { baixarMidia, tipoDeMidia } from "./midias";
 import { type ContactoSync, type EcoMeta, procesarContactos, procesarEco, recordarNumeroNegocio } from "./coexistencia";
 import { configuracionActiva } from "./configuracion-servidor";
 import { idDeLead } from "./negocio";
@@ -33,6 +34,11 @@ interface MensajeMeta {
   type: string;
   text?: { body: string };
   audio?: { id: string; mime_type?: string; voice?: boolean };
+  image?: { id?: string; caption?: string };
+  video?: { id?: string; caption?: string };
+  document?: { id?: string; caption?: string; filename?: string };
+  sticker?: { id?: string };
+  reaction?: { message_id?: string; emoji?: string };
   /** Solo en el primer mensaje que llega desde un anuncio de clic a WhatsApp. */
   referral?: ReferidoMeta;
 }
@@ -149,7 +155,12 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
 
   for (const valor of valores) {
     for (const mensaje of valor?.messages ?? []) {
-      if (mensaje.type === "reaction") continue;
+      if (mensaje.type === "reaction") {
+        // El cliente reacciona con un emoji a un mensaje: se pinta debajo; un emoji vacío la quita.
+        const id = mensaje.reaction?.message_id;
+        if (id && !prueba) await definirReacao(id, mensaje.reaction?.emoji || null, "cliente").catch((e) => logError("ao guardar uma reação", e));
+        continue;
+      }
       let contactoTelemovel = false;
       if (perfilId) {
         const tel = unificarTelefono(String(mensaje.from ?? ""));
@@ -159,23 +170,36 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
       if (prueba && !estaPermitido(String(mensaje.from ?? ""), leerModoPrueba()?.permitidos ?? [])) continue;
       const contacto = valor?.contacts?.find((c) => c.wa_id === mensaje.from);
       const esAudio = mensaje.type === "audio" && !!mensaje.audio?.id;
+      const tipoMidia = tipoDeMidia(mensaje.type);
+      const archivo = tipoMidia ? (mensaje[mensaje.type as "image" | "video" | "document" | "sticker" | "audio"] as { id?: string; caption?: string; filename?: string } | undefined) : undefined;
+      const midia = tipoMidia && archivo?.id ? { tipo: tipoMidia, id: archivo.id, ...(archivo.filename ? { nome: archivo.filename.slice(0, 200) } : {}) } : undefined;
+      const legenda = texto(archivo?.caption, 1000);
       const referido = referidoDe(mensaje.referral);
       const entrante: Entrante = {
         wamid: mensaje.id,
         telefono: unificarTelefono(mensaje.from),
         nombrePerfil: contacto?.profile?.name ?? "",
         tipo: mensaje.type === "text" ? "texto" : esAudio ? "audio" : "otro",
-        texto: mensaje.type === "text" ? (mensaje.text?.body ?? "") : (ETIQUETAS[mensaje.type] ?? "(mensaje)"),
+        texto:
+          mensaje.type === "text"
+            ? (mensaje.text?.body ?? "")
+            : legenda
+              ? `${ETIQUETAS[mensaje.type] ?? "(mensaje)"} ${legenda}`
+              : (ETIQUETAS[mensaje.type] ?? "(mensaje)"),
         ts: Number(mensaje.timestamp) * 1000,
         recibidoEn,
         ...(esAudio ? { mediaId: mensaje.audio?.id } : {}),
+        ...(midia ? { midia } : {}),
         ...(referido ? { referido } : {}),
         ...(contactoTelemovel ? { contactoTelemovel: true } : {}),
       };
       if (await buzon.recibir(entrante, procesarLote)) {
         log(`Mensaje de ${entrante.nombrePerfil || "cliente"}: ${recortar(entrante.texto)}`);
         // Se empieza a transcribir ya, mientras el buzón espera por si llegan más mensajes.
-        if (entrante.mediaId && proveedorTranscripcion()) void transcribir(entrante.wamid, entrante.mediaId);
+        if (entrante.mediaId && proveedorTranscripcion()) void transcribir(entrante.wamid, entrante.mediaId).catch(() => undefined);
+        // La foto, el vídeo o el documento se guardan ya: Meta solo los da durante un tiempo.
+        // La nota de voz la guarda la transcripción, que ya la descarga.
+        else if (midia && !prueba) void baixarMidia(entrante.wamid, midia);
       }
     }
   }

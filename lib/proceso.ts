@@ -24,7 +24,7 @@ const MOTIVO_BORRAR_DATOS = "Pide que borres sus datos";
 
 /** Lo que se guarda de cada mensaje entrante. Un audio se guarda ya transcrito. */
 async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean }> {
-  const base = { id: m.wamid, de: "cliente" as const, ts: m.ts };
+  const base = { id: m.wamid, de: "cliente" as const, ts: m.ts, ...(m.midia ? { midia: m.midia.tipo } : {}) };
   if (m.tipo !== "audio" || !m.mediaId) return { mensaje: { ...base, texto: m.texto }, entendido: m.tipo === "texto", audio: false };
   try {
     const texto = await transcribir(m.wamid, m.mediaId);

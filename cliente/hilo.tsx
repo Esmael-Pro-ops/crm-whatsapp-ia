@@ -1,11 +1,12 @@
 "use client";
 
-import { Check, CheckCheck, CircleAlert, Mic } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, CircleAlert, Copy, FileText, Forward, Mic, Trash2, X } from "lucide-react";
 import { traducirServidor } from "@/lib/pt";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CUERPOS_CONOCIDOS } from "@/lib/configuracion";
 import { agruparMensajes, asistenteCallado, esperaDesde, type Grupo } from "@/lib/hilo";
 import type { Lead, Mensaje } from "@/lib/tipos";
+import { apagarMensagem, reagirMensagem, responderAMano } from "./datos";
 import { useNegocio } from "./negocio";
 import { haceCuanto } from "./piezas";
 
@@ -14,7 +15,197 @@ import { haceCuanto } from "./piezas";
 // separados y los mensajes seguidos agrupados. Un hilo corto se queda pegado abajo, junto a la caja.
 
 /** El verde de la burbuja del asistente: el color de la marca, muy claro. */
-const FONDO_ASISTENTE = "color-mix(in oklab, var(--color-marca) 14%, white)";
+// Con var(--color-white) también sirve en el tema escuro: allí la burbuja es oscura y la letra clara.
+const FONDO_ASISTENTE = "color-mix(in oklab, var(--color-marca) 14%, var(--color-white))";
+
+/** Los emojis rápidos para reaccionar, como en el WhatsApp. */
+export const REACOES = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+
+// La etiqueta que pone el webhook a un archivo («(foto)», «(audio)»): con el archivo a la vista sobra.
+const ETIQUETA_MIDIA = /^\((foto|v[ií]deo|documento|sticker|audio|áudio)\)\s*/i;
+
+function textoVisivel(m: Mensaje): string {
+  return m.midia && m.midia !== "audio" ? m.texto.replace(ETIQUETA_MIDIA, "") : m.texto;
+}
+
+/** La foto, la nota de voz, el vídeo o el documento del mensaje, guardados en el CRM. */
+function Midia({ m }: { m: Mensaje }) {
+  const [falhou, setFalhou] = useState(false);
+  const src = `/api/midia/${encodeURIComponent(m.id)}`;
+  if (!m.midia) return null;
+  if (falhou) return <p className="text-[12px] text-secundario">(o ficheiro já não está guardado)</p>;
+  switch (m.midia) {
+    case "imagem":
+    case "sticker":
+      return (
+        <a href={src} target="_blank" rel="noreferrer" className="mb-1 block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={src}
+            alt={m.midia === "sticker" ? "Sticker" : "Foto do cliente"}
+            loading="lazy"
+            onError={() => setFalhou(true)}
+            className={`rounded-[8px] object-cover ${m.midia === "sticker" ? "max-h-32" : "max-h-72 w-full"}`}
+          />
+        </a>
+      );
+    case "audio":
+      return <audio controls preload="none" src={src} onError={() => setFalhou(true)} className="mb-1 h-10 w-64 max-w-full" />;
+    case "video":
+      return <video controls preload="metadata" src={src} onError={() => setFalhou(true)} className="mb-1 max-h-72 w-full rounded-[8px]" />;
+    case "documento":
+      return (
+        <a href={src} download className="mb-1 flex items-center gap-2 rounded-[8px] border border-linea px-2.5 py-2 text-[13px] underline-offset-2 hover:underline">
+          <FileText aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+          Abrir documento
+        </a>
+      );
+  }
+}
+
+/** Lo que se puede hacer con un mensaje: reaccionar, copiar, reencaminhar o apagar. */
+function MenuMensagem(p: { m: Mensaje; lead: Lead; deCliente: boolean; fechar: () => void; reencaminhar: () => void; aviso: (s: string) => void }) {
+  const { m, lead } = p;
+  const [confirmarApagar, setConfirmarApagar] = useState(false);
+  const texto = textoVisivel(m).trim();
+  const reagir = async (emoji: string) => {
+    p.fechar();
+    const fallo = await reagirMensagem(lead.id, m.id, m.reacao === emoji ? "" : emoji);
+    if (fallo) p.aviso(fallo);
+  };
+  const copiar = async () => {
+    p.fechar();
+    try {
+      await navigator.clipboard.writeText(texto);
+      p.aviso("Mensagem copiada");
+    } catch {
+      p.aviso("Não foi possível copiar");
+    }
+  };
+  const apagar = async () => {
+    p.fechar();
+    const fallo = await apagarMensagem(lead.id, m.id);
+    p.aviso(fallo ?? "Mensagem apagada do CRM");
+  };
+  const botao = "flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] hover:bg-lienzo focus-visible:outline-2 focus-visible:outline-tinta";
+  return (
+    <div role="menu" className={`z-10 mt-1 flex flex-col gap-1 rounded-[12px] border border-linea bg-white p-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.12)] ${p.deCliente ? "self-start" : "self-end"}`}>
+      <div className="flex items-center gap-0.5">
+        {REACOES.map((e) => (
+          <button
+            key={e}
+            type="button"
+            role="menuitem"
+            aria-label={`Reagir com ${e}`}
+            onClick={() => void reagir(e)}
+            className={`size-9 cursor-pointer rounded-full text-[20px] leading-none hover:bg-lienzo ${m.reacao === e ? "bg-lienzo ring-1 ring-linea" : ""}`}
+          >
+            {e}
+          </button>
+        ))}
+        <button type="button" aria-label="Fechar" onClick={p.fechar} className="ml-1 flex size-9 cursor-pointer items-center justify-center rounded-full text-secundario hover:bg-lienzo">
+          <X className="size-4" strokeWidth={1.75} />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-0.5 border-t border-linea pt-1">
+        {texto && (
+          <button type="button" role="menuitem" onClick={() => void copiar()} className={botao}>
+            <Copy aria-hidden className="size-4" strokeWidth={1.75} /> Copiar
+          </button>
+        )}
+        {texto && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              p.fechar();
+              p.reencaminhar();
+            }}
+            className={botao}
+          >
+            <Forward aria-hidden className="size-4" strokeWidth={1.75} /> Reencaminhar
+          </button>
+        )}
+        {confirmarApagar ? (
+          <button type="button" role="menuitem" onClick={() => void apagar()} className={`${botao} font-medium text-error-texto`}>
+            <Trash2 aria-hidden className="size-4" strokeWidth={1.75} /> Confirmar: apagar do CRM
+          </button>
+        ) : (
+          <button type="button" role="menuitem" onClick={() => setConfirmarApagar(true)} className={`${botao} text-error-texto`}>
+            <Trash2 aria-hidden className="size-4" strokeWidth={1.75} /> Apagar
+          </button>
+        )}
+      </div>
+      {confirmarApagar && <p className="px-2.5 pb-1 text-[12px] text-secundario">Sai só do CRM: o WhatsApp não deixa apagar no telemóvel do cliente.</p>}
+    </div>
+  );
+}
+
+/** Elegir a quién reencaminhar el texto de un mensaje. Sale por WhatsApp como «Tú». */
+function Reencaminhar({ texto, fechar, aviso }: { texto: string; fechar: () => void; aviso: (s: string) => void }) {
+  const [contatos, setContatos] = useState<{ id: string; nombre: string; telefono: string }[] | null>(null);
+  const [busca, setBusca] = useState("");
+  const [enviando, setEnviando] = useState<string | null>(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    void fetch("/api/mensagens", { cache: "no-store" })
+      .then((r) => r.json() as Promise<{ contatos?: { id: string; nombre: string; telefono: string }[] }>)
+      .then((r) => setContatos(r.contatos ?? []))
+      .catch(() => setContatos([]));
+  }, []);
+  const filtro = busca.trim().toLowerCase();
+  const lista = (contatos ?? []).filter((c) => !filtro || c.nombre.toLowerCase().includes(filtro) || c.telefono.includes(filtro.replace(/\D/g, "") || "§")).slice(0, 60);
+  const enviar = async (id: string, nome: string) => {
+    setEnviando(id);
+    setErro("");
+    const fallo = await responderAMano(id, texto);
+    setEnviando(null);
+    if (fallo) setErro(`${nome}: ${fallo}`);
+    else {
+      aviso(`Mensagem reencaminhada para ${nome}`);
+      fechar();
+    }
+  };
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Reencaminhar mensagem" className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-3 sm:items-center" onClick={fechar}>
+      <div className="flex max-h-[80dvh] w-full max-w-md flex-col gap-2 rounded-[14px] bg-white p-4 text-tinta" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-[16px] font-medium">Reencaminhar para…</h2>
+          <button type="button" aria-label="Fechar" onClick={fechar} className="flex size-9 cursor-pointer items-center justify-center rounded-full hover:bg-lienzo">
+            <X className="size-4" strokeWidth={1.75} />
+          </button>
+        </div>
+        <p className="line-clamp-3 rounded-[8px] bg-lienzo px-3 py-2 text-[13px] text-secundario">{texto}</p>
+        <input
+          autoFocus
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Procurar cliente ou número"
+          className="h-11 rounded-[10px] border border-linea bg-white px-3 text-[15px] outline-none focus-visible:border-tinta/40"
+        />
+        {erro && <p role="alert" className="text-[13px] text-error-texto">{erro}</p>}
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {contatos === null && <li className="px-2 py-3 text-[13px] text-secundario">A carregar…</li>}
+          {contatos !== null && lista.length === 0 && <li className="px-2 py-3 text-[13px] text-secundario">Ninguém encontrado</li>}
+          {lista.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                disabled={enviando !== null}
+                onClick={() => void enviar(c.id, c.nombre)}
+                className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-[8px] px-2 py-2.5 text-left hover:bg-lienzo disabled:opacity-50"
+              >
+                <span className="min-w-0 truncate text-[14px]">{c.nombre}</span>
+                <span className="shrink-0 text-[12px] text-secundario tabular-nums">{enviando === c.id ? "A enviar…" : `+${c.telefono}`}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="text-[12px] text-secundario">Só chega se o cliente escreveu nas últimas 24 h, como no WhatsApp.</p>
+      </div>
+    </div>
+  );
+}
 
 function Entrega({ m }: { m: Mensaje }) {
   switch (m.entrega) {
@@ -29,7 +220,7 @@ function Entrega({ m }: { m: Mensaje }) {
   }
 }
 
-function Burbuja({ m, tipo, ultima }: { m: Mensaje; tipo: Grupo["tipo"]; ultima: boolean }) {
+function Burbuja({ m, tipo, ultima, abrirMenu }: { m: Mensaje; tipo: Grupo["tipo"]; ultima: boolean; abrirMenu: () => void }) {
   const { formato } = useNegocio();
   const deCliente = tipo === "cliente";
   const fallido = !deCliente && m.entrega === "fallido";
@@ -37,21 +228,36 @@ function Burbuja({ m, tipo, ultima }: { m: Mensaje; tipo: Grupo["tipo"]; ultima:
   const esquina = ultima ? (deCliente ? "rounded-bl-[4px]" : "rounded-br-[4px]") : "";
   const fondo = deCliente ? "bg-white" : tipo === "manual" ? "bg-fondo" : "";
 
+  const texto = textoVisivel(m);
+  const reacoes = [m.reacaoCliente, m.reacao].filter((r): r is string => !!r);
+
   return (
+    <div className={`group/msg relative flex max-w-[78%] flex-col ${deCliente ? "self-start" : "self-end"}`}>
     <div
-      className={`relative max-w-[78%] rounded-[12px] px-3 pt-1.5 pb-1.5 text-[14px] leading-5 shadow-[0_1px_1px_rgba(20,20,20,0.05)] ${esquina} ${fondo} ${
-        deCliente ? "self-start" : "self-end"
-      }`}
+      className={`relative rounded-[12px] px-3 pt-1.5 pb-1.5 text-[14px] leading-5 text-tinta shadow-[0_1px_1px_rgba(20,20,20,0.05)] ${esquina} ${fondo}`}
       style={!deCliente && tipo !== "manual" ? { background: FONDO_ASISTENTE } : undefined}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        abrirMenu();
+      }}
     >
+      <button
+        type="button"
+        aria-label="Opções da mensagem"
+        onClick={abrirMenu}
+        className="absolute top-0.5 right-0.5 z-[1] flex size-7 cursor-pointer items-center justify-center rounded-full bg-white/80 text-secundario opacity-60 hover:opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover/msg:opacity-100"
+      >
+        <ChevronDown className="size-4" strokeWidth={2} />
+      </button>
+      <Midia m={m} />
       {m.audio && (
         <span className="mb-0.5 flex items-center gap-1 text-[11px] leading-4 font-medium text-secundario">
           <Mic aria-hidden className="size-3" strokeWidth={2} />
           Nota de voz · transcrita
         </span>
       )}
-      <p className="break-words whitespace-pre-wrap">
-        {m.texto}
+      <p className="break-words whitespace-pre-wrap pr-5">
+        {texto}
         {/* El hueco de la hora, para que no pise la última línea. */}
         {!fallido && <span aria-hidden className={`inline-block h-3 ${conMarca ? "w-[58px]" : "w-[42px]"}`} />}
       </p>
@@ -68,6 +274,12 @@ function Burbuja({ m, tipo, ultima }: { m: Mensaje; tipo: Grupo["tipo"]; ultima:
           {conMarca && <Entrega m={m} />}
         </span>
       )}
+    </div>
+    {reacoes.length > 0 && (
+      <span className={`-mt-1.5 flex gap-0.5 rounded-full border border-linea bg-white px-1.5 py-0.5 text-[14px] leading-4 shadow-sm ${deCliente ? "ml-2 self-start" : "mr-2 self-end"}`} aria-label={`Reações: ${reacoes.join(" ")}`}>
+        {reacoes.join("")}
+      </span>
+    )}
     </div>
   );
 }
@@ -95,6 +307,14 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
   const { lead, escribiendo, ahora } = p;
   const { zona, cfg } = useNegocio();
   const caja = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [reencaminhar, setReencaminhar] = useState<string | null>(null);
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    if (!aviso) return;
+    const t = setTimeout(() => setAviso(""), 3000);
+    return () => clearTimeout(t);
+  }, [aviso]);
 
   const bienvenidas = useMemo(() => [cfg.plantilla.nombre, ...Object.keys(CUERPOS_CONOCIDOS)], [cfg.plantilla.nombre]);
   // «Hoy» y «Ayer» dependen del día, no del minuto: con el reloj, el hilo se reagrupa como mucho cada hora.
@@ -134,13 +354,31 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
                 <span className="mb-0.5 px-1 text-[11px] leading-4 font-medium text-secundario">{traducirServidor(item.grupo.remitente)}</span>
               )}
               {item.grupo.mensajes.map((m, j) => (
-                <Burbuja key={m.id} m={m} tipo={item.grupo.tipo} ultima={j === item.grupo.mensajes.length - 1} />
+                <div key={m.id} className={`flex w-full flex-col ${item.grupo.tipo === "cliente" ? "items-start" : "items-end"}`}>
+                  <Burbuja m={m} tipo={item.grupo.tipo} ultima={j === item.grupo.mensajes.length - 1} abrirMenu={() => setMenu(menu === m.id ? null : m.id)} />
+                  {menu === m.id && (
+                    <MenuMensagem
+                      m={m}
+                      lead={lead}
+                      deCliente={item.grupo.tipo === "cliente"}
+                      fechar={() => setMenu(null)}
+                      reencaminhar={() => setReencaminhar(textoVisivel(m).trim())}
+                      aviso={setAviso}
+                    />
+                  )}
+                </div>
               ))}
             </div>
           ),
         )}
 
         {escribiendo && <Escribiendo />}
+        {aviso && (
+          <p role="status" className="sticky bottom-2 self-center rounded-full bg-tinta px-3 py-1.5 text-[13px] text-white shadow">
+            {aviso}
+          </p>
+        )}
+        {reencaminhar && <Reencaminhar texto={reencaminhar} fechar={() => setReencaminhar(null)} aviso={setAviso} />}
 
         {callado === "fallo" && desde !== null && (
           <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 pt-1 text-[13px] leading-[18px] text-error-texto">

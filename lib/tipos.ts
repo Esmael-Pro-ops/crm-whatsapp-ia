@@ -26,7 +26,15 @@ export interface Mensaje {
   fallo?: string;
   /** Solo plantillas: el nombre en Meta («solicitud_general», «retomar_conversacion»). */
   nombrePlantilla?: string;
+  /** Foto, áudio, vídeo, documento o sticker: el archivo está en midias_mensajes con el id del mensaje. */
+  midia?: TipoMidia;
+  /** El emoji con que la loja reaccionó a este mensaje. */
+  reacao?: string;
+  /** El emoji con que el cliente reaccionó a este mensaje. */
+  reacaoCliente?: string;
 }
+
+export type TipoMidia = "imagem" | "audio" | "video" | "documento" | "sticker";
 
 export interface FuenteLead {
   /** "web": empezó a escribir por WhatsApp con el mensaje del botón de la web. */
@@ -223,6 +231,8 @@ export interface Entrante {
   ts: number;
   /** Solo en audios: el id del archivo en Meta. */
   mediaId?: string;
+  /** Foto, áudio, vídeo, documento o sticker: el id del archivo en Meta, para guardarlo. */
+  midia?: { tipo: TipoMidia; id: string; nome?: string };
   /** Solo en el primer mensaje que llega desde un anuncio. */
   referido?: ReferidoMeta;
   /** Ms del reloj del servidor al llegar el webhook (la llegada y msPrimeraRespuesta). */

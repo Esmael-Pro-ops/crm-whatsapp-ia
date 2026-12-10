@@ -227,7 +227,7 @@ export function PastillaEtapa({ lead, refrescar }: { lead: Lead; refrescar?: () 
           }
         }}
         className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full py-0 pr-2 pl-3 max-sm:h-11 max-sm:pr-3 max-sm:pl-3.5 text-[13px] leading-[18px] font-medium whitespace-nowrap transition-[filter] duration-150 ease-out hover:brightness-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta"
-        style={{ background: `color-mix(in srgb, ${color} 15%, white)` }}
+        style={{ background: `color-mix(in srgb, ${color} 15%, var(--color-white))` }}
       >
         <span aria-hidden className="size-2 rounded-full" style={{ background: color }} />
         {nombre}
