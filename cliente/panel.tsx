@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Truck, Megaphone, Users, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { BarChart3, CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Truck, Megaphone, Users, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -255,7 +255,6 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   // Con entregas a domicilio la agenda de citas no se usa: no sale en el menú.
   const entregasActivas = useEntregasActivas();
   const secciones: (SeccionPaleta & { Icono: typeof Users })[] = [
-    { id: "hoy", nombre: "Hoje", Icono: Sun },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
     ...(entregasActivas ? [] : [{ id: "agenda" as const, nombre: "Agenda", Icono: CalendarDays }]),
     { id: "entregas", nombre: "Entregas", Icono: Truck },

@@ -1,5 +1,5 @@
 import { fechaEn } from "@/lib/agenda";
-import { leerEntregasDomicilio } from "@/lib/bd";
+import { leerCatalogoEntregas, leerEntregasDomicilio } from "@/lib/bd";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
 import { entregadorDePeticion, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
 
@@ -13,9 +13,10 @@ export async function GET(request: Request) {
   const hoy = fechaEn(new Date(), config.calendario.zona).fecha;
   const pedido = new URL(request.url).searchParams.get("dia");
   const dia = pedido && /^\d{4}-\d{2}-\d{2}$/.test(pedido) ? pedido : hoy;
-  const entregas = await leerEntregasDomicilio({ dia });
+  const [entregas, catalogo] = await Promise.all([leerEntregasDomicilio({ dia }), leerCatalogoEntregas()]);
+  const produtos = catalogo.productos.map((p) => ({ nome: p.nombre, preco: p.precio }));
   return Response.json(
-    { ok: true, dia, hoy, entregador: entregador.nombre, moneda: config.regional.moneda, entregas },
+    { ok: true, dia, hoy, entregador: entregador.nombre, moneda: config.regional.moneda, entregas, produtos },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

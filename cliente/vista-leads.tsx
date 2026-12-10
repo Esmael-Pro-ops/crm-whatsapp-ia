@@ -22,6 +22,24 @@ import { irA } from "./navegacion";
 import { useNegocio, type ValorNegocio } from "./negocio";
 import { Avatar, canalDe, ChipEjemplo, Ticks, etapaDe, sinCorte } from "./piezas";
 import { usePuesta } from "./puesta-en-marcha";
+import { etapaPipeline } from "@/lib/vendas";
+import type { Entrega } from "@/lib/entregas";
+
+/** Las entregas, para saber en qué punto está cada cliente con entrega. `bd` cambia con cada novedad. */
+function useEntregasDoPainel(bd: Bd): Entrega[] | null {
+  const [entregas, setEntregas] = useState<Entrega[] | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    fetch("/api/entregas", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((c: { entregas?: Entrega[] }) => vivo && setEntregas(c.entregas ?? null))
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [bd]);
+  return entregas;
+}
 
 // Clientes: un tablero de tres columnas en directo — con tu asistente, con cita y te toca — y, aparte,
 // la publicidad y los cerrados. Cada tarjeta dice en su tercera línea lo que está pasando ahora.
@@ -455,7 +473,15 @@ export function VistaLeads(
   const [aparte, setAparte] = useState<"publicidad" | "cerrados" | null>(null);
 
   const todos = Object.values(bd.leads);
-  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre);
+  // «Com entrega» solo con la entrega aún por hacer: los entregados, cancelados, remarcados e
+  // imprevistos salen del tablero y quedan en su etapa del pipeline (Vendas).
+  const entregas = useEntregasDoPainel(bd);
+  const fora = new Set(
+    entregas
+      ? todos.filter((l) => l.estado === "visita" && ["entregue", "cancelado", "remarcado", "imprevisto"].includes(etapaPipeline(l, entregas.filter((e) => e.leadId === l.id)) ?? "")).map((l) => l.id)
+      : [],
+  );
+  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre && !fora.has(l.id));
   const publicidad = todos.filter((l) => l.estado === "spam").length;
   const cerrados = todos.filter((l) => !!l.cierre && l.estado !== "spam").length;
   const resaltados = useResaltados(enTablero);

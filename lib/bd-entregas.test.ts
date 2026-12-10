@@ -157,3 +157,15 @@ describe("limpeza e finanças na base de dados", () => {
     expect(await leerLancamentos()).toEqual([]);
   });
 });
+
+describe("troca de produto", () => {
+  it("muda o produto e a quantidade com o preço do catálogo e mantém as taxas", async () => {
+    const { trocarProdutoEntrega, definirTaxaExtra } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "x1" }) }]);
+    await definirTaxaExtra("x1", 200, "João", null, 10);
+    const e = await trocarProdutoEntrega("x1", { producto: "Sabão mulato", cantidad: 1, precio: 7000 }, "João", 20);
+    expect(e).toMatchObject({ producto: "Sabão mulato", precio: 7000, subtotal: 7000, total: 7000 + 3000 + 200 });
+    await editarEntregaDomicilio("x1", { estado: "entregue", pagamento: "dinheiro" });
+    expect(await trocarProdutoEntrega("x1", { producto: "Sabão preto", cantidad: 1, precio: 6000 }, "João")).toBeNull();
+  });
+});

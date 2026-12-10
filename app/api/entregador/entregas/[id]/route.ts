@@ -1,7 +1,7 @@
-import { definirTaxaExtra, editarEntregaDomicilio, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
-import { entregadorDePeticion, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
+import { definirTaxaExtra, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
+import { entregadorDePeticion, SIN_ENTREGADOR, trocaDeCorpo } from "@/lib/entregador-servidor";
 import { type Pagamento, PAGAMENTOS } from "@/lib/entregas";
-import { avisarDesfecho, avisarTaxaExtra } from "@/lib/push";
+import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +18,16 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const actual = await leerEntregaDomicilio(id);
   if (!actual) return Response.json({ ok: false, error: "Essa entrega não existe" }, { status: 404 });
   const motivo = typeof c.motivo === "string" && c.motivo.trim() ? `${c.motivo.trim().slice(0, 500)} (${entregador.nombre})` : null;
+
+  // Cambio de producto en el sitio (el cliente quiere otro): precio del catálogo.
+  if (c.produto !== undefined) {
+    const t = trocaDeCorpo(c, await leerCatalogoEntregas());
+    if (typeof t === "string") return Response.json({ ok: false, error: t }, { status: 400 });
+    const entrega = await trocarProdutoEntrega(id, t, entregador.nombre);
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto antes de entregar" }, { status: 409 });
+    void avisarPush({ a: "equipo" }, { titulo: `Produto trocado: ${entrega.nombre}`, cuerpo: `${entregador.nombre}: ${entrega.cantidad}× ${entrega.producto} · total ${entrega.total} Kz`, url: "/panel#entregas", tag: `troca-${id}` });
+    return Response.json({ ok: true, entrega });
+  }
 
   // Tasa adicional en el sitio (cliente lejos u otro sitio): se suma al total a cobrar.
   if (c.taxaExtra !== undefined) {

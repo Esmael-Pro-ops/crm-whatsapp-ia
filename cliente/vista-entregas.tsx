@@ -45,7 +45,15 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const [dia, setDia] = useState(hoy);
   const [entregas, setEntregas] = useState<Entrega[] | null>(null);
   const [error, setError] = useState("");
+  const [abertas, setAbertas] = useState(true);
+  const [produtos, setProdutos] = useState<{ nombre: string; precio: number }[]>([]);
   const kz = (n: number) => formatoImporte(n, moneda);
+
+  useEffect(() => {
+    void pedir<{ catalogo?: { productos: { nombre: string; precio: number }[] } }>("/api/entregas/catalogo")
+      .then((c) => setProdutos(c.catalogo?.productos ?? []))
+      .catch(() => {});
+  }, []);
 
   const cargar = useCallback(async () => {
     try {
@@ -134,11 +142,16 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           Sem entregas neste dia. As que o assistente marcar aparecem aqui.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {lista.map((e) => (
-            <FilaEntrega key={e.id} e={e} kz={kz} cambiar={cambiar} />
-          ))}
-        </ul>
+        <details open={abertas} onToggle={(ev) => setAbertas((ev.target as HTMLDetailsElement).open)} className="rounded-[12px] border border-linea bg-white">
+          <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">
+            Entregas do dia ({lista.length})
+          </summary>
+          <ul className="flex flex-col gap-2 border-t border-linea p-3">
+            {lista.map((e) => (
+              <FilaEntrega key={e.id} e={e} kz={kz} cambiar={cambiar} produtos={produtos} />
+            ))}
+          </ul>
+        </details>
       )}
 
       <Entregadores />
@@ -157,8 +170,19 @@ function Resumo({ titulo, valor, detalhe }: { titulo: string; valor: string; det
   );
 }
 
-function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string; cambiar: (id: string, c: Record<string, unknown>) => Promise<void> }) {
+function FilaEntrega({
+  e,
+  kz,
+  cambiar,
+  produtos,
+}: {
+  e: Entrega;
+  kz: (n: number) => string;
+  cambiar: (id: string, c: Record<string, unknown>) => Promise<void>;
+  produtos: { nombre: string; precio: number }[];
+}) {
   const [local, setLocal] = useState("");
+  const [produto, setProduto] = useState(e.producto);
   const [motivo, setMotivo] = useState(e.motivo ?? "");
   const [novoDia, setNovoDia] = useState("");
   const estado = ESTADOS[e.estado];
@@ -176,8 +200,29 @@ function FilaEntrega({ e, kz, cambiar }: { e: Entrega; kz: (n: number) => string
       </div>
 
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] leading-[18px] text-secundario">
-        <span>
-          {e.cantidad}× {e.producto} · {kz(e.subtotal)}
+        <span className="inline-flex flex-wrap items-center gap-1">
+          {aberta && produtos.length > 1 ? (
+            <select
+              aria-label="Trocar produto"
+              value={produto}
+              onChange={(ev) => {
+                setProduto(ev.target.value);
+                void cambiar(e.id, { produto: ev.target.value, quantidade: e.cantidad });
+              }}
+              className="rounded-[6px] border border-linea bg-white px-1.5 py-0.5 text-[13px] text-tinta"
+            >
+              {produtos.map((p) => (
+                <option key={p.nombre} value={p.nombre}>
+                  {e.cantidad}× {p.nombre}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <>
+              {e.cantidad}× {e.producto}
+            </>
+          )}{" "}
+          · {kz(e.subtotal)}
           {e.taxa > 0 ? ` + taxa ${kz(e.taxa)}` : ""}
           {(e.taxaExtra ?? 0) > 0 ? ` + taxa adicional ${kz(e.taxaExtra ?? 0)}` : ""}
         </span>

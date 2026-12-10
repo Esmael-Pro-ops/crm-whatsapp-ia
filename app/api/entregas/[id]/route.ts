@@ -1,4 +1,5 @@
-import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio } from "@/lib/bd";
+import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
+import { trocaDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
 import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
@@ -16,6 +17,14 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (!nova) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
     void avisarCambioAoEntregador(nova, "Entrega remarcada").catch(() => {});
     return Response.json({ ok: true, entrega: nova });
+  }
+  if (c.produto !== undefined) {
+    const t = trocaDeCorpo(c, await leerCatalogoEntregas());
+    if (typeof t === "string") return Response.json({ ok: false, error: t }, { status: 400 });
+    const entrega = await trocarProdutoEntrega(id, t, "Loja");
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto antes de entregar" }, { status: 409 });
+    void avisarCambioAoEntregador(entrega, "Produto trocado").catch(() => {});
+    return Response.json({ ok: true, entrega });
   }
   const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};
   if (c.estado !== undefined) {
@@ -49,7 +58,8 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
       const error = r.motivo === "sin_entrega" ? `No se entrega en ${r.zona}` : r.motivo === "zona_desconocida" ? "Ese local no está en la tabla de zonas" : "No se puede calcular";
       return Response.json({ ok: false, error }, { status: 400 });
     }
-    Object.assign(cambios, { zona: r.zona, taxa: r.taxa, total: r.total, localPorConfirmar: r.localPorConfirmar });
+    // La tasa adicional del entregador se mantiene encima.
+    Object.assign(cambios, { zona: r.zona, taxa: r.taxa, total: r.total + (actual.taxaExtra ?? 0), localPorConfirmar: r.localPorConfirmar });
   }
   const entrega = await editarEntregaDomicilio(id, cambios);
   if (!entrega) return Response.json({ ok: false, error: "No existe" }, { status: 404 });

@@ -1,4 +1,5 @@
 import { type Entregador, leerEntregadores } from "./bd";
+import { buscarProducto, type CatalogoEntregas } from "./entregas";
 import { COOKIE_ENTREGADOR, entregadorDeCookie, leerCookie } from "./sesion-entregador";
 
 /** El entregador que hace la petición, o null. Las rutas de /api/entregador/* lo piden siempre. */
@@ -43,4 +44,14 @@ export function leerMensagemDeCuerpo(c: unknown): { texto: string; audio: { mime
   }
   if (!texto && !audio) return "Escreve uma mensagem ou grava um áudio";
   return { texto, audio };
+}
+
+/** {produto, quantidade} de una petición: el producto del catálogo y su precio, o el texto del error. */
+export function trocaDeCorpo(c: { produto?: unknown; quantidade?: unknown }, cat: CatalogoEntregas): { producto: string; cantidad: number; precio: number } | string {
+  const nome = typeof c.produto === "string" ? c.produto.trim() : "";
+  const p = nome ? buscarProducto(nome, cat) : null;
+  if (!p) return "Escolhe um produto da lista";
+  const cantidad = typeof c.quantidade === "number" && Number.isInteger(c.quantidade) ? c.quantidade : 1;
+  if (cantidad < 1 || cantidad > 50) return "A quantidade vai de 1 a 50";
+  return { producto: p.nombre, cantidad, precio: p.precio };
 }

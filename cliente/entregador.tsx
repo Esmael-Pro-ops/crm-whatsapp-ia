@@ -56,6 +56,7 @@ interface Dados {
   entregador: string;
   moneda: Moneda;
   entregas: Entrega[];
+  produtos?: { nome: string; preco: number }[];
 }
 
 export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: string | null }) {
@@ -174,7 +175,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
       <ul className="flex flex-col gap-3 px-4 pt-4">
         {dados.entregas.length === 0 && <li className="rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Sem entregas neste dia.</li>}
         {[...porFazer, ...feitas].map((e) => (
-          <Cartao key={e.id} e={e} kz={kz} hoy={dados.hoy} mudou={carregar} erro={setErro} />
+          <Cartao key={e.id} e={e} kz={kz} hoy={dados.hoy} mudou={carregar} erro={setErro} produtos={dados.produtos ?? []} />
         ))}
       </ul>
         </>
@@ -318,7 +319,21 @@ function Entrar({ entrou }: { entrou: () => void }) {
   );
 }
 
-function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => string; hoy: string; mudou: () => Promise<void>; erro: (s: string) => void }) {
+function Cartao({
+  e,
+  kz,
+  hoy,
+  mudou,
+  erro,
+  produtos,
+}: {
+  e: Entrega;
+  kz: (n: number) => string;
+  hoy: string;
+  mudou: () => Promise<void>;
+  erro: (s: string) => void;
+  produtos: { nome: string; preco: number }[];
+}) {
   const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou">(null);
   const [motivo, setMotivo] = useState("");
   const [novoDia, setNovoDia] = useState(sumarDias(hoy, 1));
@@ -416,6 +431,7 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
       {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
 
+      {aberta && <TrocarProduto e={e} kz={kz} produtos={produtos} mudou={mudou} erro={erro} />}
       {aberta && <TaxaExtra e={e} kz={kz} mudou={mudou} erro={erro} />}
 
       <ConversaEntrega base={`/api/entregador/entregas/${encodeURIComponent(e.id)}`} eu="entregador" grande />
@@ -490,6 +506,71 @@ function Cartao({ e, kz, hoy, mudou, erro }: { e: Entrega; kz: (n: number) => st
         </div>
       )}
     </li>
+  );
+}
+
+/** Cambio de producto en el sitio: el cliente quiere otro, o más unidades. El precio es el del catálogo. */
+function TrocarProduto({ e, kz, produtos, mudou, erro }: { e: Entrega; kz: (n: number) => string; produtos: { nome: string; preco: number }[]; mudou: () => Promise<void>; erro: (s: string) => void }) {
+  const [aberto, setAberto] = useState(false);
+  const [produto, setProduto] = useState(e.producto);
+  const [quantidade, setQuantidade] = useState(e.cantidad);
+  const [aGuardar, setAGuardar] = useState(false);
+  if (produtos.length === 0) return null;
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)} className="flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-linea px-3 py-3 text-[15px]">
+        Trocar produto
+      </button>
+    );
+  }
+  const escolhido = produtos.find((p) => p.nome === produto);
+  const novoTotal = escolhido ? escolhido.preco * quantidade + e.taxa + (e.taxaExtra ?? 0) : e.total;
+  const guardar = async () => {
+    setAGuardar(true);
+    try {
+      await pedir(`/api/entregador/entregas/${encodeURIComponent(e.id)}`, { method: "PATCH", body: JSON.stringify({ produto, quantidade }) });
+      setAberto(false);
+      await mudou();
+    } catch (x) {
+      erro(x instanceof Error ? x.message : String(x));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-[10px] border border-linea p-3">
+      <label className="flex flex-col gap-1 text-[14px]">
+        Produto
+        <select value={produto} onChange={(ev) => setProduto(ev.target.value)} className="rounded-[10px] border border-linea bg-white px-3 py-3 text-[16px]">
+          {produtos.map((p) => (
+            <option key={p.nome} value={p.nome}>
+              {p.nome} · {kz(p.preco)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="flex items-center gap-3 text-[14px]">
+        Quantidade
+        <button type="button" onClick={() => setQuantidade(Math.max(1, quantidade - 1))} className="size-11 cursor-pointer rounded-[10px] border border-linea text-[20px]">
+          −
+        </button>
+        <span className="w-6 text-center text-[17px] tabular-nums">{quantidade}</span>
+        <button type="button" onClick={() => setQuantidade(Math.min(50, quantidade + 1))} className="size-11 cursor-pointer rounded-[10px] border border-linea text-[20px]">
+          +
+        </button>
+      </div>
+      <p className="text-[14px]">
+        Novo total a cobrar: <strong className="tabular-nums">{kz(novoTotal)}</strong>
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setAberto(false)} className="cursor-pointer rounded-[10px] px-3 py-3 text-[15px] text-secundario">
+          Voltar
+        </button>
+        <button type="button" disabled={aGuardar || (produto === e.producto && quantidade === e.cantidad)} onClick={() => void guardar()} className="cursor-pointer rounded-[10px] bg-tinta px-3 py-3 text-[15px] font-medium text-white disabled:opacity-50">
+          {aGuardar ? "A guardar…" : "Guardar troca"}
+        </button>
+      </div>
+    </div>
   );
 }
 

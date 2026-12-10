@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
 import type { DinheiroEntregador } from "@/lib/bd";
 import type { Entrega } from "@/lib/entregas";
@@ -72,6 +73,7 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const resumo = useMemo(() => resumirEntregas(entregas ?? [], desde, hasta), [entregas, desde, hasta]);
   const leads = useMemo(() => Object.values(bd.leads).filter((l) => !l.ejemplo), [bd.leads]);
   const columnas = useMemo(() => agruparPipeline(leads, entregas ?? []), [leads, entregas]);
+  const tabuleiro = useRef<HTMLDivElement>(null);
 
   return (
     <section className="flex flex-col gap-6" aria-label="Vendas">
@@ -167,16 +169,25 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
       </div>
 
       <div className="flex flex-col gap-2">
-        <h2 className="text-[16px] font-medium">Pipeline</h2>
-        <p className="text-[13px] text-secundario">Onde está cada cliente agora. Toca num cliente para abrir a conversa.</p>
-        <div className="flex gap-2 overflow-x-auto pb-2">
+        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-fondo px-1 py-1.5">
+          <h2 className="flex-1 text-[16px] font-medium">Pipeline</h2>
+          <button type="button" aria-label="Ver as etapas à esquerda" onClick={() => tabuleiro.current?.scrollBy({ left: -460, behavior: "smooth" })} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <button type="button" aria-label="Ver as etapas à direita" onClick={() => tabuleiro.current?.scrollBy({ left: 460, behavior: "smooth" })} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </div>
+        <p className="text-[13px] text-secundario">Onde está cada cliente agora. Toca num cliente para abrir a conversa. Cada etapa desliza para baixo por dentro; as setas e a barra de baixo andam entre as etapas.</p>
+        {/* Altura do ecrã: a barra de deslizar para os lados fica sempre à vista, mesmo com muitos clientes. */}
+        <div ref={tabuleiro} className="flex h-[calc(100dvh-170px)] min-h-[360px] gap-2 overflow-x-auto overflow-y-hidden pb-2">
           {ETAPAS_PIPELINE.map((et) => (
-            <div key={et} className={`flex w-[220px] shrink-0 flex-col gap-1.5 rounded-[12px] border border-t-4 border-linea bg-fondo p-2 ${COLOR_ETAPA[et] ?? ""}`}>
-              <p className="flex items-center justify-between px-1 text-[13px] font-medium">
+            <div key={et} className={`flex w-[220px] shrink-0 flex-col gap-1.5 overflow-y-auto rounded-[12px] border border-t-4 border-linea bg-fondo p-2 ${COLOR_ETAPA[et] ?? ""}`}>
+              <p className="sticky -top-2 z-[1] -mx-2 -mt-2 flex items-center justify-between bg-fondo px-3 pt-2 pb-1 text-[13px] font-medium">
                 {NOMBRES_ETAPA[et]}
                 <span className="text-secundario tabular-nums">{columnas[et].length}</span>
               </p>
-              {columnas[et].slice(0, 50).map((t) => {
+              {columnas[et].slice(0, 200).map((t) => {
                 const lead = bd.leads[t.leadId];
                 if (!lead) return null;
                 return (
@@ -198,7 +209,7 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                   </button>
                 );
               })}
-              {columnas[et].length > 50 && <p className="px-1 text-[12px] text-secundario">e mais {columnas[et].length - 50}…</p>}
+              {columnas[et].length > 200 && <p className="px-1 text-[12px] text-secundario">e mais {columnas[et].length - 200}…</p>}
             </div>
           ))}
         </div>
