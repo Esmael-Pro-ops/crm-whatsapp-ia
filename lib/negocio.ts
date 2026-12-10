@@ -252,7 +252,7 @@ export function normalizarHistorial(mensajes: Mensaje[]): MensajeModelo[] {
   const recientes = mensajes.slice(-30);
   for (const m of recientes) {
     const role = m.de === "cliente" ? "user" : "assistant";
-    const texto = m.audio ? `[nota de voz] ${m.texto}` : m.texto;
+    const texto = m.audio ? `[nota de voz] ${m.texto}` : m.descricao ? `${m.texto}\n[foto que el cliente ha mandado; esto es lo que se ve: ${m.descricao}]` : m.texto;
     const ultimo = salida[salida.length - 1];
     if (ultimo?.role === role) ultimo.content += `\n${texto}`;
     else salida.push({ role, content: texto });

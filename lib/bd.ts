@@ -250,6 +250,7 @@ const ESQUEMA = [
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS midia text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao_cliente text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS descricao text",
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
@@ -307,6 +308,7 @@ interface FilaMensaje {
   midia?: TipoMidia | null;
   reacao?: string | null;
   reacao_cliente?: string | null;
+  descricao?: string | null;
 }
 
 interface FilaVisita {
@@ -468,6 +470,7 @@ function aMensaje(f: FilaMensaje): Mensaje {
     ...(f.midia ? { midia: f.midia } : {}),
     ...(f.reacao ? { reacao: f.reacao } : {}),
     ...(f.reacao_cliente ? { reacaoCliente: f.reacao_cliente } : {}),
+    ...(f.descricao ? { descricao: f.descricao } : {}),
   };
 }
 
@@ -770,10 +773,10 @@ export async function contarLeads(): Promise<number> {
 
 async function insertarMensaje(c: Consultas, leadId: string, m: Mensaje): Promise<boolean> {
   const nuevas = await c.ejecutar(
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
      ON CONFLICT DO NOTHING`,
-    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null, m.midia ?? null],
+    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null, m.midia ?? null, m.descricao ?? null],
   );
   return nuevas > 0;
 }
@@ -912,10 +915,10 @@ async function insertarSemilla(c: Consultas, s: SemillaGenerada): Promise<number
   let n = 0;
   await insertarFilas(
     c,
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia)
-     SELECT lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao)
+     SELECT lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao
      FROM jsonb_to_recordset($1::text::jsonb) AS x(lead_id text, id text, de text, texto text, ts bigint, plantilla boolean,
-       audio boolean, manual boolean, entrega text, fallo text, plantilla_nombre text, midia text, n integer)
+       audio boolean, manual boolean, entrega text, fallo text, plantilla_nombre text, midia text, descricao text, n integer)
      ORDER BY n
      ON CONFLICT DO NOTHING`,
     entran.flatMap((l) =>
@@ -932,6 +935,7 @@ async function insertarSemilla(c: Consultas, s: SemillaGenerada): Promise<number
         fallo: m.fallo ?? null,
         plantilla_nombre: m.nombrePlantilla ?? null,
         midia: m.midia ?? null,
+        descricao: m.descricao ?? null,
         n: n++,
       })),
     ),

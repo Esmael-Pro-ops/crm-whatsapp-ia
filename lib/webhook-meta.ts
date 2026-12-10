@@ -1,5 +1,6 @@
 import { actualizarEntregas, definirReacao, esContactoTelemovel, leerCoexistencia, leerLead } from "./bd";
 import { baixarMidia, tipoDeMidia } from "./midias";
+import { descreverImagem, podeVer } from "./visao";
 import { type ContactoSync, type EcoMeta, procesarContactos, procesarEco, recordarNumeroNegocio } from "./coexistencia";
 import { configuracionActiva } from "./configuracion-servidor";
 import { idDeLead } from "./negocio";
@@ -199,6 +200,8 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
         if (entrante.mediaId && proveedorTranscripcion()) void transcribir(entrante.wamid, entrante.mediaId).catch(() => undefined);
         // La foto, el vídeo o el documento se guardan ya: Meta solo los da durante un tiempo.
         // La nota de voz la guarda la transcripción, que ya la descarga.
+        // Una foto la descarga la IA que la mira (y la guarda); lo demás se guarda tal cual.
+        else if (midia && !prueba && podeVer(midia.tipo) && !contactoTelemovel) void descreverImagem(entrante.wamid, midia, legenda ?? "");
         else if (midia && !prueba) void baixarMidia(entrante.wamid, midia);
       }
     }

@@ -28,6 +28,8 @@ export interface Mensaje {
   nombrePlantilla?: string;
   /** Foto, áudio, vídeo, documento o sticker: el archivo está en midias_mensajes con el id del mensaje. */
   midia?: TipoMidia;
+  /** Solo fotos del cliente: lo que la IA ha visto en ella, en texto. El asistente contesta a esto. */
+  descricao?: string;
   /** El emoji con que la loja reaccionó a este mensaje. */
   reacao?: string;
   /** El emoji con que el cliente reaccionó a este mensaje. */

@@ -250,6 +250,11 @@ function Burbuja({ m, tipo, ultima, abrirMenu }: { m: Mensaje; tipo: Grupo["tipo
         <ChevronDown className="size-4" strokeWidth={2} />
       </button>
       <Midia m={m} />
+      {m.descricao && (
+        <p className="mb-1 rounded-[8px] bg-lienzo/70 px-2 py-1 text-[12px] leading-4 text-secundario">
+          <span className="font-medium">O que a IA viu:</span> {m.descricao}
+        </p>
+      )}
       {m.audio && (
         <span className="mb-0.5 flex items-center gap-1 text-[11px] leading-4 font-medium text-secundario">
           <Mic aria-hidden className="size-3" strokeWidth={2} />

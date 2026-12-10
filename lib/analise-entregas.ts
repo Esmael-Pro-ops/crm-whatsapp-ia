@@ -45,7 +45,7 @@ function hora(ts: number, zona: string): string {
 function transcricao(lead: Lead, zona: string): string {
   return lead.mensajes
     .slice(-MENSAGENS)
-    .map((m) => `[${hora(m.ts, zona)}] ${m.de === "cliente" ? "Cliente" : m.manual ? "Loja (pessoa)" : "Loja (assistente)"}: ${m.texto.replace(/\s+/g, " ").slice(0, 600)}`)
+    .map((m) => `[${hora(m.ts, zona)}] ${m.de === "cliente" ? "Cliente" : m.manual ? "Loja (pessoa)" : "Loja (assistente)"}: ${(m.descricao ? `${m.texto} [foto: ${m.descricao}]` : m.texto).replace(/\s+/g, " ").slice(0, 600)}`)
     .join("\n");
 }
 

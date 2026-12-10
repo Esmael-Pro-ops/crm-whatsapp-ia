@@ -16,6 +16,7 @@ import { conPresentacion, crearLead, enmascararTelefono, idDeLead, necesitaPrese
 import { detectarSpam } from "./spam";
 import type { Entrante, Lead, Lote, Mensaje, Mutacion } from "./tipos";
 import { transcribir } from "./transcripcion";
+import { descreverImagem, podeVer } from "./visao";
 import { nombreDePila } from "./vocabulario";
 import { ErrorWhatsApp, enviarTexto, marcarLeido } from "./whatsapp";
 
@@ -25,6 +26,14 @@ const MOTIVO_BORRAR_DATOS = "Pide que borres sus datos";
 /** Lo que se guarda de cada mensaje entrante. Un audio se guarda ya transcrito. */
 async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean }> {
   const base = { id: m.wamid, de: "cliente" as const, ts: m.ts, ...(m.midia ? { midia: m.midia.tipo } : {}) };
+  // Una foto: la IA la mira y el asistente contesta a lo que ha visto, sin pedir que se lo escriban.
+  // Los contactos del móvil (familia, amigos) que aún no son clientes no pasan por la IA.
+  if (m.midia && podeVer(m.midia.tipo) && !m.contactoTelemovel) {
+    const legenda = m.texto.replace(/^\((foto|sticker)\)\s*/, "");
+    const descricao = await descreverImagem(m.wamid, m.midia, legenda);
+    if (descricao) return { mensaje: { ...base, texto: m.texto, descricao }, entendido: true, audio: false };
+    return { mensaje: { ...base, texto: m.texto }, entendido: !!legenda, audio: false };
+  }
   if (m.tipo !== "audio" || !m.mediaId) return { mensaje: { ...base, texto: m.texto }, entendido: m.tipo === "texto", audio: false };
   try {
     const texto = await transcribir(m.wamid, m.mediaId);
