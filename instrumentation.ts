@@ -113,6 +113,13 @@ export async function register() {
     } catch (error) {
       avisoRojo(`No se ha podido programar la limpieza de los audios: ${error instanceof Error ? error.name : "error"}`);
     }
+    // Las entregas que combinas tú por WhatsApp: se revisan solas cada 20 minutos.
+    try {
+      const { programarRevisaoAutomatica } = await import("./lib/analise-entregas");
+      programarRevisaoAutomatica();
+    } catch (error) {
+      avisoRojo(`No se ha podido programar la revisión de las entregas: ${error instanceof Error ? error.name : "error"}`);
+    }
     // Avisos en el móvil: al guardar un cliente, una entrega o un «precisa de ti», y el resumen de la mañana.
     try {
       const { arrancarAvisosPush } = await import("./lib/push");

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./configuracion-servidor", () => ({ configuracionActiva: async () => ({ config: { calendario: { zona: "Africa/Luanda" } } }) }));
 
-const { aplicarDecisao, analisarConversa } = await import("./analise-entregas");
+const { aplicarDecisao, analisarConversa, revisarConversasDaLoja } = await import("./analise-entregas");
 const { guardarAjustes, guardarCatalogoEntregas, guardarMutaciones, leerEntregasDomicilio, leerLead, reiniciarBd } = await import("./bd");
 const { CATALOGO_POR_DEFECTO } = await import("./entregas");
 const { crearLead } = await import("./negocio");
@@ -61,5 +61,22 @@ describe("analisarConversa", () => {
 
     expect((await analisarConversa(lead.id, { forcar: true, decidir: async () => decisao({ acao: "cancelar", motivo: "Desistiu" }) })).feito).toBe("cancelada");
     expect((await leerEntregasDomicilio()).map((e) => e.estado)).toEqual(["cancelada"]);
+  });
+
+  it("a revisão automática só olha as conversas que tu atendes", async () => {
+    const ahora = Date.now();
+    const outro = crearLead({ telefono: "244923000002", perfilId: "p", perfilNombre: "E.I Store", nombre: "Rui", origen: "whatsapp", creadoEn: 1 });
+    await guardarMutaciones([
+      { t: "lead", lead },
+      { t: "lead", lead: outro },
+      { t: "mensaje", leadId: lead.id, mensaje: { id: "m1", de: "agente", texto: "Fica para sábado", ts: ahora - 1000, manual: true } },
+      { t: "mensaje", leadId: outro.id, mensaje: { id: "m1", de: "cliente", texto: "Olá", ts: ahora - 1000 } },
+    ]);
+    const vistos: string[] = [];
+    await revisarConversasDaLoja(3, async (id) => {
+      vistos.push(id);
+      return { leadId: id, feito: "nada" };
+    });
+    expect(vistos).toEqual([lead.id]);
   });
 });

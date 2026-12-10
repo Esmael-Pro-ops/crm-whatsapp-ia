@@ -1854,6 +1854,17 @@ export async function leadsComMensagensDesde(desde: number): Promise<string[]> {
   return r.map((f) => f.lead_id);
 }
 
+/** Conversaciones con mensajes desde `desde` que lleva una persona: en estado «persona» o con algún mensaje escrito a mano. */
+export async function leadsAtendidosPorPessoaDesde(desde: number): Promise<string[]> {
+  const r = await filas<{ lead_id: string }>(
+    `SELECT DISTINCT m.lead_id FROM mensajes m JOIN leads l ON l.id = m.lead_id
+     WHERE m.ts >= $1 AND NOT l.ejemplo AND l.origen <> 'prueba' AND l.estado <> 'spam'
+       AND (l.estado = 'persona' OR EXISTS (SELECT 1 FROM mensajes h WHERE h.lead_id = l.id AND h.manual))`,
+    [desde],
+  );
+  return r.map((f) => f.lead_id);
+}
+
 // ---- Tasa adicional del entregador ----
 
 /**

@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { fechaEn, sumarDias } from "./agenda";
-import { guardarMutaciones, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
+import { guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
 import { configuracionActiva } from "./configuracion-servidor";
 import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, revisarDia } from "./entregas";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
@@ -141,8 +141,8 @@ export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | 
 export async function analisarConversa(leadId: string, o: { forcar?: boolean; decidir?: (sistema: string, conversa: string) => Promise<DecisaoAnalise> } = {}): Promise<ResultadoAnalise> {
   const lead = await leerLead(leadId);
   if (!lead || esEjemplo(lead) || lead.mensajes.length === 0) return { leadId, feito: "ignorada" };
-  // Un contacto del móvil a la espera de que el dueño decida: aún no es un cliente.
-  if (lead.motivoPersona === MOTIVO_CONTACTO) return { leadId, feito: "ignorada", detalhe: "contacto do telemóvel" };
+  // Un contacto del móvil a la espera de que el dueño decida: aún no es un cliente, salvo que el dueño ya le haya escrito.
+  if (lead.motivoPersona === MOTIVO_CONTACTO && !lead.mensajes.some((m) => m.manual)) return { leadId, feito: "ignorada", detalhe: "contacto do telemóvel" };
   const cat = await leerCatalogoEntregasActivo();
   if (!cat) return { leadId, feito: "ignorada", detalhe: "entregas desligadas" };
   const ultimo = Math.max(...lead.mensajes.map((m) => m.ts));
@@ -200,4 +200,45 @@ export async function analisarRecentes(dias: number): Promise<ResultadoAnalise[]
     }
   }
   return resultados;
+}
+
+// ---- Revisión automática: por si un aviso se perdió (reinicio del servidor) o la conversación es anterior ----
+
+export const REVISAO_CADA_MS = 20 * 60_000;
+const gr = globalThis as unknown as { __crmRevisao?: ReturnType<typeof setInterval>; __crmRevisaoACorrer?: boolean };
+
+/**
+ * Mira las conversaciones que lleva una persona (tú, por el WhatsApp o el CRM) con mensajes de los
+ * últimos `dias`. Las que no tienen nada nuevo desde la última vez no gastan IA.
+ */
+export async function revisarConversasDaLoja(dias: number, analisar: (id: string) => Promise<ResultadoAnalise> = (id) => analisarConversa(id)): Promise<ResultadoAnalise[]> {
+  if (gr.__crmRevisaoACorrer) return [];
+  gr.__crmRevisaoACorrer = true;
+  try {
+    const ids = await leadsAtendidosPorPessoaDesde(Date.now() - dias * 86_400_000);
+    const resultados: ResultadoAnalise[] = [];
+    for (const id of ids) {
+      if (pendentes.has(id)) continue; // ya tiene un análisis programado
+      try {
+        resultados.push(await analisar(id));
+      } catch (e) {
+        logError("na revisão automática das entregas", e);
+      }
+    }
+    return resultados;
+  } finally {
+    gr.__crmRevisaoACorrer = false;
+  }
+}
+
+/** Al arrancar mira los últimos 7 días; después, cada 20 minutos, los últimos 3. */
+export function programarRevisaoAutomatica(): void {
+  if (process.env.BD_LOCAL || gr.__crmRevisao) return;
+  const correr = (dias: number) => () => {
+    if (!hayClaveIA()) return;
+    void revisarConversasDaLoja(dias).catch((e) => logError("na revisão automática das entregas", e));
+  };
+  setTimeout(correr(7), 2 * 60_000).unref?.();
+  gr.__crmRevisao = setInterval(correr(3), REVISAO_CADA_MS);
+  gr.__crmRevisao.unref?.();
 }

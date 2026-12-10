@@ -323,7 +323,7 @@ function AnalisarConversas({ depois }: { depois: () => Promise<void> }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] border border-linea bg-white px-4 py-3">
       <p className="min-w-0 flex-1 text-[13px] text-secundario">
-        As entregas que combinas tu pelo WhatsApp entram aqui sozinhas, uns minutos depois da conversa. Para rever as dos últimos 7 dias:
+        As entregas que combinas tu pelo WhatsApp entram aqui sozinhas: uns minutos depois da conversa, e o CRM revê as tuas conversas a cada 20 minutos. Para rever já as dos últimos 7 dias:
       </p>
       <button
         type="button"
