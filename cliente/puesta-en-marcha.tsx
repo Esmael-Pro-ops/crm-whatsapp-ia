@@ -17,6 +17,7 @@ import {
 import type { EstadoApp, EstadoClave, EstadoPlantilla, PasoMeta, PasoPuesta, PeticionConectarMeta, Puesta } from "@/lib/api-tipos";
 import { LIMITES, textoPlantilla, type SectorPreset } from "@/lib/configuracion";
 import { PISTA_PUBLICAR, pasosMeta } from "@/lib/pasos-meta";
+import { traducirServidor } from "@/lib/pt";
 import { pedirRefrescoConexiones } from "@/lib/refresco-conexiones";
 import type { Bd, Lead } from "@/lib/tipos";
 import { conectarMeta, crearPlantillas, guardarClave, leerClaves, leerPlantillas } from "./api-sistema";
@@ -1151,12 +1152,12 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
                           linea.estado === "ok" ? "text-ok-texto" : linea.estado === "error" ? "font-medium text-error-texto" : ahora ? "text-tinta" : "text-secundario"
                         }`}
                       >
-                        {linea.estado === "ok" ? linea.texto : etiquetaComprobacion(paso, servidor)}
-                        <span className="sr-only">{linea.estado === "ok" ? ": hecho" : linea.estado === "error" ? ": falla" : ahora ? ": comprobando" : ": pendiente"}</span>
+                        {linea.estado === "ok" ? traducirServidor(linea.texto ?? "") : etiquetaComprobacion(paso, servidor)}
+                        <span className="sr-only">{linea.estado === "ok" ? ": feito" : linea.estado === "error" ? ": falhou" : ahora ? ": a verificar" : ": por fazer"}</span>
                       </span>
                       {linea.estado === "error" && linea.texto && (
                         <span role="alert" className="text-[13px] leading-[18px] text-error-texto">
-                          {linea.texto}
+                          {traducirServidor(linea.texto ?? "")}
                         </span>
                       )}
                       {linea.estado === "error" && fallo?.paso === paso && !corriendo && (
@@ -1283,7 +1284,7 @@ function PasoWhatsApp(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () 
                   <div className="flex min-w-0 flex-col gap-2">
                     <p className="text-[14px] leading-[21px] text-secundario [overflow-wrap:anywhere]">
                       <span className="sr-only">{`${i + 1}. `}</span>
-                      <span className="font-medium text-tinta">{paso.titulo}</span> {paso.texto}
+                      <span className="font-medium text-tinta">{traducirServidor(paso.titulo)}</span> {traducirServidor(paso.texto)}
                     </p>
                     {imagen && (
                       // eslint-disable-next-line @next/next/no-img-element
@@ -1663,7 +1664,7 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
     <p className="text-[13px] leading-[18px] text-secundario">
       {numeroDePrueba ? (
         <>
-          Não chega? {PISTA_PUBLICAR} Com o número de teste da Meta, o teu telemóvel tem de estar na lista dela (até 5).{" "}
+          Não chega? {traducirServidor(PISTA_PUBLICAR)} Com o número de teste da Meta, o teu telemóvel tem de estar na lista dela (até 5).{" "}
           <a
             href="https://developers.facebook.com/apps/"
             target="_blank"
@@ -1675,7 +1676,7 @@ function PasoPrimerOficial(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar
         </>
       ) : (
         <>
-          Não chega? {PISTA_PUBLICAR} Vê também{" "}
+          Não chega? {traducirServidor(PISTA_PUBLICAR)} Vê também{" "}
           <button
             type="button"
             onClick={() => {

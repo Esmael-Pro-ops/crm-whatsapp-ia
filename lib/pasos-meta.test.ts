@@ -41,6 +41,6 @@ describe("¿No llega? (paso 4)", () => {
     const oficial = puesta.slice(puesta.indexOf("function PasoPrimerOficial("));
     const pistas = [...oficial.matchAll(/^\s*Não chega\?(.*)$/gm)].map((m) => m[1].trim());
     expect(pistas).toHaveLength(2);
-    for (const resto of pistas) expect(resto.startsWith("{PISTA_PUBLICAR}")).toBe(true);
+    for (const resto of pistas) expect(resto.startsWith("{traducirServidor(PISTA_PUBLICAR)}")).toBe(true);
   });
 });

@@ -93,6 +93,41 @@ export function nombresEtapaPt(v: Vocabulario): Record<EstadoLead, { nombre: str
 
 /** Frases enteras, tal como las escribe el servidor. */
 const EXACTAS: Record<string, string> = {
+  // Ligações: os passos da Meta e as verificações (lib/pasos-meta.ts, lib/meta.ts, lib/errores.ts)
+  "Crea la app.": "Cria a app.",
+  "En developers.facebook.com → Mis apps → Crear app, elige el caso de uso «Connect with customers through WhatsApp» y tu portfolio empresarial.":
+    "Em developers.facebook.com → Os meus apps → Criar app, escolhe o caso de uso «Connect with customers through WhatsApp» e o teu portfólio empresarial.",
+  "Crea el usuario del sistema y su token.": "Cria o utilizador do sistema e o token dele.",
+  "En business.facebook.com → Configuración → Usuarios del sistema, crea uno, dale tu app y tu cuenta de WhatsApp y genera un token que no caduque con los permisos whatsapp_business_messaging y whatsapp_business_management. Pégalo en «Token permanente de Meta».":
+    "Em business.facebook.com → Definições → Utilizadores do sistema, cria um, dá-lhe a tua app e a tua conta do WhatsApp (acesso total) e gera um token que nunca expire com as permissões whatsapp_business_messaging e whatsapp_business_management. Cola-o em «Token permanente da Meta».",
+  "Copia la clave secreta.": "Copia a chave secreta.",
+  "En tu app: Configuración de la app → Básica → Clave secreta de la app. Pégala en «Clave secreta de la app».":
+    "Na tua app: Definições da app → Básico → Chave secreta da app. Cola-a em «Chave secreta da app».",
+  "Añade tu móvil a la lista de prueba.": "Junta o teu telemóvel à lista de teste.",
+  "En tu app: WhatsApp → Configuración de la API, añádelo a los destinatarios del número de prueba (hasta 5).":
+    "Só com o número de teste da Meta: na tua app, WhatsApp → Configuração da API, junta-o aos destinatários (até 5).",
+  "Publica la app:": "Publica a app:",
+  "en Meta for Developers, «Configuración de la app» → «Básica», pega la URL de tu política de privacidad, «Guardar cambios» y «Publicar».":
+    "em Meta for Developers, «Definições da app» → «Básico», cola o endereço da tua política de privacidade, «Guardar alterações» e «Publicar». Com a coexistência pelo Dualhook não é preciso.",
+  "Para clientes de verdad:": "Para clientes a sério:",
+  "añade el número de tu negocio y un método de pago.": "liga o número do teu negócio e, para mensagens aprovadas, um método de pagamento.",
+  "¿Has publicado la app en Meta?": "Publicaste a app na Meta?",
+  "Tu app escucha esta cuenta de WhatsApp": "A tua app ouve esta conta do WhatsApp",
+  "Meta avisa a este ordenador": "A Meta avisa este computador",
+  "Firma comprobada": "Assinatura confirmada",
+  "No encuentro tu cuenta de WhatsApp": "Não encontro a tua conta do WhatsApp",
+  "El token de Meta no vale o ha caducado": "O token da Meta não é válido ou expirou",
+  "Pega el token permanente del usuario del sistema, no el de la pantalla de inicio de Meta, que caduca en 24 h.":
+    "Cola o token permanente do utilizador do sistema, não o do ecrã inicial da Meta, que expira em 24 h.",
+  "Tu token no tiene permiso para esto": "O teu token não tem permissão para isto",
+  "Dale al usuario del sistema los permisos de WhatsApp de tu app y vuelve a pegar el token.":
+    "Dá ao utilizador do sistema acesso total à conta do WhatsApp, gera um token novo e cola-o outra vez.",
+  "Llegan avisos de Meta, pero la firma no coincide": "Chegam avisos da Meta, mas a assinatura não bate certo",
+  "Vuelve a pegar la clave secreta de la app en Ajustes → Conexiones.": "Volta a colar a chave secreta da app em Definições → Ligações.",
+  "Meta ha rechazado el envío": "A Meta recusou o envio",
+  "Sin conexión con el servidor": "Sem ligação ao servidor",
+  "Algo ha fallado": "Algo falhou",
+  "Vuelve a intentarlo en un momento.": "Tenta outra vez daqui a pouco.",
   // Historial y avisos
   Llegó: "Chegou",
   "Ha contestado": "Respondeu",
@@ -188,7 +223,6 @@ const EXACTAS: Record<string, string> = {
   Cambiar: "Mudar",
   "Tu app escucha esta cuenta": "A tua app ouve esta conta",
   "Meta avisa a tu servidor": "A Meta avisa o teu servidor",
-  "Meta avisa a este ordenador": "A Meta avisa este computador",
   "hace un momento": "há um momento",
   "hace 1 día": "há 1 dia",
   Utilidad: "Utilidade",
@@ -214,6 +248,11 @@ const EXACTAS: Record<string, string> = {
 
 /** Frases que empiezan igual y siguen con un dato: «Ficha editada: …», «Visita reservada: …». */
 const PREFIJOS: [RegExp, string][] = [
+  [/^Cuenta de WhatsApp de /, "Conta do WhatsApp de "],
+  [/^Tu servidor recibe los mensajes en /, "O teu servidor recebe as mensagens em "],
+  [/^Esa cuenta de WhatsApp no es de tu token/, "Essa conta do WhatsApp não é do teu token"],
+  [/^El token de Meta no vale o ha caducado/, "O token da Meta não é válido ou expirou"],
+  [/^Túnel abierto: /, "Túnel aberto: "],
   [/^Ficha editada: /, "Ficha editada: "],
   [/^(Entrega|Visita|Cita) reservad[ao]/, "Entrega marcada"],
   [/^(Entrega|Visita|Cita) cambiad[ao]/, "Entrega alterada"],

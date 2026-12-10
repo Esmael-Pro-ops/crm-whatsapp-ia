@@ -24,8 +24,26 @@ export interface ContaAnuncios {
   ativa: boolean;
 }
 
-/** Las cuentas de anuncios que ve un token. */
+// Meta limita las peticiones de cada app: lo que no cambia a cada minuto se guarda un rato en memoria.
+const cache = new Map<string, { ate: number; valor: unknown }>();
+async function lembrar<T>(chave: string, ms: number, f: () => Promise<T>): Promise<T> {
+  const c = cache.get(chave);
+  if (c && c.ate > Date.now()) return c.valor as T;
+  const valor = await f();
+  cache.set(chave, { ate: Date.now() + ms, valor });
+  if (cache.size > 50) cache.delete(cache.keys().next().value as string);
+  return valor;
+}
+
+/** Las cuentas de anuncios que ve un token (10 min en memoria, salvo si da error). */
 export async function contasDeAnuncios(t = token() ?? ""): Promise<{ contas: ContaAnuncios[] } | { error: string }> {
+  const chave = `contas:${t.slice(-12)}`;
+  const r = await lembrar(chave, 10 * 60_000, () => lerContas(t));
+  if ("error" in r) cache.delete(chave);
+  return r;
+}
+
+async function lerContas(t: string): Promise<{ contas: ContaAnuncios[] } | { error: string }> {
   const r = await pedirGraph("/me/adaccounts?fields=account_id,name,currency,account_status&limit=50", { token: t });
   if (r.error) return { error: r.mensaje || r.error.titulo };
   const lista = Array.isArray(r.datos?.data) ? r.datos.data : [];
@@ -109,8 +127,13 @@ function linha(x: {
   };
 }
 
-/** Las campañas y los anuncios de la cuenta, con lo de esos días. */
+/** Las campañas y los anuncios de la cuenta, con lo de esos días (5 min en memoria). */
 export async function lerCampanhasEAnuncios(desde: string, ate: string): Promise<{ campanhas: LinhaAnuncio[]; anuncios: LinhaAnuncio[] }> {
+  const { contaAnuncios } = await leerConfigFinancas();
+  return lembrar(`listas:${contaAnuncios}:${desde}:${ate}`, 5 * 60_000, () => lerListas(desde, ate));
+}
+
+async function lerListas(desde: string, ate: string): Promise<{ campanhas: LinhaAnuncio[]; anuncios: LinhaAnuncio[] }> {
   const t = token();
   const { contaAnuncios } = await leerConfigFinancas();
   if (!t || !contaAnuncios) return { campanhas: [], anuncios: [] };

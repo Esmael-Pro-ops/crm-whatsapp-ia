@@ -32,9 +32,11 @@ export interface ConfigFinancas {
   /** act_… de la cuenta de anuncios de Meta. */
   contaAnuncios: string | null;
   despesasFixas: DespesaFixa[];
+  /** Los gastos fijos de un mes que se han borrado a mano (ids «fixa-…»): no se vuelven a apuntar. */
+  fixasApagadas: string[];
 }
 
-export const CONFIG_FINANCAS: ConfigFinancas = { pagamentoBaseEntregador: PAGAMENTO_BASE_ENTREGADOR, cambio: [], contaAnuncios: null, despesasFixas: [] };
+export const CONFIG_FINANCAS: ConfigFinancas = { pagamentoBaseEntregador: PAGAMENTO_BASE_ENTREGADOR, cambio: [], contaAnuncios: null, despesasFixas: [], fixasApagadas: [] };
 
 /** Lo que gana el entregador por una entrega: el fijo, la tasa de la zona y la adicional. Fallida: nada. */
 export function ganhoDaEntrega(e: Entrega, base: number): number {

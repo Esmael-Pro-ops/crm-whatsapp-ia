@@ -94,3 +94,14 @@ describe("dashboard", () => {
     expect(despesasFixasEmFalta(fixas, new Set(), "2026-12-03", 1).map((x) => x.id)).toEqual(["fixa-net-2026-11"]);
   });
 });
+
+describe("traduções das Ligações", () => {
+  it("os textos da Meta aparecem em português", async () => {
+    const { traducirServidor } = await import("./pt");
+    expect(traducirServidor("Crea la app.")).toBe("Cria a app.");
+    expect(traducirServidor("Cuenta de WhatsApp de E.I STORE")).toBe("Conta do WhatsApp de E.I STORE");
+    expect(traducirServidor("Esa cuenta de WhatsApp no es de tu token. Resposta da Meta (código 100): Invalid parameter")).toBe(
+      "Essa conta do WhatsApp não é do teu token. Resposta da Meta (código 100): Invalid parameter",
+    );
+  });
+});

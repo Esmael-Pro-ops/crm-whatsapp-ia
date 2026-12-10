@@ -114,7 +114,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               <Linha a={`Faturamento (${r.entregasEntregues} ${r.entregasEntregues === 1 ? "entrega entregue" : "entregas entregues"})`} b={kz(r.faturamento)} />
               {r.outrasEntradas > 0 && <Linha a="+ Outras entradas" b={kz(r.outrasEntradas)} />}
               <Linha a="− Custo dos produtos vendidos" b={`−${kz(r.custoProdutos)}`} fraco />
-              <Linha a="− Entregadores (1 000 Kz + taxas por entrega)" b={`−${kz(r.entregadores)}`} fraco />
+              <Linha a="− Entregadores (fixo + taxas por entrega)" b={`−${kz(r.entregadores)}`} fraco />
               <Linha a="− Anúncios Meta" b={`−${kz(r.anuncios)}`} fraco />
               <Linha a="− Despesas da empresa" b={`−${kz(r.despesas)}`} fraco />
               <p className={`mt-1 flex justify-between gap-3 border-t border-linea pt-2 text-[18px] font-medium tabular-nums ${r.lucro < 0 ? "text-error-texto" : "text-ok-texto"}`}>

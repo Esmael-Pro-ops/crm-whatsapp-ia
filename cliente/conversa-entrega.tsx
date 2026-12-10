@@ -53,10 +53,18 @@ export function ConversaEntrega({ base, eu, recarregar, grande }: { base: string
     }
   }, [base]);
 
+  // Solo mientras la página se ve: un móvil en el bolsillo no gasta datos ni batería.
   useEffect(() => {
     void ler();
-    const t = setInterval(() => void ler(), 20_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => {
+      if (document.visibilityState === "visible") void ler();
+    }, 30_000);
+    const aoVoltar = () => document.visibilityState === "visible" && void ler();
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
   }, [ler, recarregar]);
 
   const enviar = async (corpo: { texto?: string; audio?: { mime: string; datos: string } }) => {

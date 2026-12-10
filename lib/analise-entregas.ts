@@ -4,6 +4,7 @@ import { fechaEn, sumarDias } from "./agenda";
 import { guardarMutaciones, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
 import { configuracionActiva } from "./configuracion-servidor";
 import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, revisarDia } from "./entregas";
+import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { log, logError } from "./log";
 import { esEjemplo } from "./negocio";
 import { hayClaveIA, modeloDeIA } from "./proveedor-ia";
@@ -140,6 +141,8 @@ export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | 
 export async function analisarConversa(leadId: string, o: { forcar?: boolean; decidir?: (sistema: string, conversa: string) => Promise<DecisaoAnalise> } = {}): Promise<ResultadoAnalise> {
   const lead = await leerLead(leadId);
   if (!lead || esEjemplo(lead) || lead.mensajes.length === 0) return { leadId, feito: "ignorada" };
+  // Un contacto del móvil a la espera de que el dueño decida: aún no es un cliente.
+  if (lead.motivoPersona === MOTIVO_CONTACTO) return { leadId, feito: "ignorada", detalhe: "contacto do telemóvel" };
   const cat = await leerCatalogoEntregasActivo();
   if (!cat) return { leadId, feito: "ignorada", detalhe: "entregas desligadas" };
   const ultimo = Math.max(...lead.mensajes.map((m) => m.ts));

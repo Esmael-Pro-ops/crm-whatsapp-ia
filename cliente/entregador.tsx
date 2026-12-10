@@ -236,7 +236,7 @@ function Resumo({ kz, erro }: { kz: (n: number) => string; erro: (s: string) => 
         <p className="text-[14px] text-secundario">Vais receber no domingo</p>
         <p className="text-[26px] leading-8 font-medium tabular-nums text-ok-texto">{d ? kz(d.aReceber) : "…"}</p>
         <p className="text-[12px] text-secundario">
-          {d?.ultimoPagamento ? `Último pagamento: ${kz(d.ultimoPagamento.valor)} em ${new Date(d.ultimoPagamento.ts).toLocaleDateString("pt-PT")}` : "1 000 Kz por entrega, mais a taxa da zona e a adicional"}
+          {d?.ultimoPagamento ? `Último pagamento: ${kz(d.ultimoPagamento.valor)} em ${new Date(d.ultimoPagamento.ts).toLocaleDateString("pt-PT")}` : "Valor fixo por entrega, mais a taxa da zona e a adicional"}
         </p>
       </div>
       <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Período">

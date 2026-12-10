@@ -2,6 +2,7 @@ import { fechaEn } from "@/lib/agenda";
 import { sincronizarSeFaltar } from "@/lib/anuncios";
 import {
   apagarLancamento,
+  guardarConfigFinancas,
   dinheiroDosEntregadores,
   guardarLancamento,
   leerCatalogoEntregas,
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   const config = await leerConfigFinancas();
   // Los gastos fijos que ya tocan se apuntan solos; el gasto en anuncios se copia de Meta cada media hora.
   const ja = await leerLancamentos();
-  for (const l of despesasFixasEmFalta(config.despesasFixas, new Set(ja.map((x) => x.id)), hoy, Date.now())) await guardarLancamento(l);
+  for (const l of despesasFixasEmFalta(config.despesasFixas, new Set([...ja.map((x) => x.id), ...config.fixasApagadas]), hoy, Date.now())) await guardarLancamento(l);
   await sincronizarSeFaltar(hoy);
 
   const [lancamentos, entregas, catalogo, dinheiro, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
@@ -85,5 +86,10 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const id = new URL(request.url).searchParams.get("id") ?? "";
   if (!(await apagarLancamento(id))) return Response.json({ ok: false, error: "Esse lançamento já não existe" }, { status: 404, ...SEM_CACHE });
+  // Un gasto fijo borrado a mano no vuelve a aparecer ese mes.
+  if (id.startsWith("fixa-")) {
+    const { fixasApagadas } = await leerConfigFinancas();
+    await guardarConfigFinancas({ fixasApagadas: [...fixasApagadas.filter((x) => x !== id), id].slice(-500) });
+  }
   return Response.json({ ok: true }, SEM_CACHE);
 }
