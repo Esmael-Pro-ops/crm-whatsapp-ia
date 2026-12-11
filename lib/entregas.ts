@@ -8,6 +8,8 @@ export interface ProductoEntrega {
   alias: string[];
   /** Precio por unidad, en la moneda del negocio. */
   precio: number;
+  /** Lo que es y para qué sirve: el asistente lo cuenta y va con la foto. */
+  descricao?: string;
 }
 
 export interface ZonaEntrega {
@@ -207,6 +209,7 @@ export function revisarCatalogo(c: unknown): string | null {
     if (!p || typeof p.nombre !== "string" || !p.nombre.trim() || p.nombre.length > 80) return "Un producto no tiene nombre";
     if (!Number.isInteger(p.precio) || p.precio < 0 || p.precio > 1_000_000_000) return `Precio no válido en ${p.nombre}`;
     if (!Array.isArray(p.alias) || p.alias.some((a) => typeof a !== "string" || a.length > 80)) return `Alias no válidos en ${p.nombre}`;
+    if (p.descricao !== undefined && (typeof p.descricao !== "string" || p.descricao.length > 600)) return `A descrição de ${p.nombre} é longa demais (600 letras)`;
   }
   for (const z of cat.zonas) {
     if (!z || typeof z.nombre !== "string" || !z.nombre.trim() || z.nombre.length > 80) return "Una zona no tiene nombre";

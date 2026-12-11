@@ -25,7 +25,7 @@ import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
 import { modeloDeIA } from "./proveedor-ia";
 import { sumarDias } from "./agenda";
-import { calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, revisarDia, revisarHorario } from "./entregas";
+import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, revisarDia, revisarHorario } from "./entregas";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
@@ -60,6 +60,8 @@ export interface EntradaAgente {
   catalogoEntregas?: CatalogoEntregas;
   /** La entrega que ya tiene marcada este cliente, si la tiene. */
   pedidoActivo?: EntregaDomicilio | null;
+  /** Las claves (nombre normalizado) de los productos que tienen foto en el catálogo. */
+  fotosProdutos?: string[];
 }
 
 export interface SalidaAgente {
@@ -71,6 +73,8 @@ export interface SalidaAgente {
   persona?: string;
   /** Pasada a una persona sin contestar nada al cliente (un local que no está en la tabla de entregas). */
   silencio?: boolean;
+  /** Los productos cuya foto hay que mandar después de la respuesta (el cliente la ha pedido). */
+  fotos?: string[];
 }
 
 /** Un nombre de perfil de WhatsApp lo elige el cliente: no puede colar instrucciones. */
@@ -244,6 +248,8 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   let persona: string | undefined;
   let silencio = false;
   const catalogoEntregas = entrada.catalogoEntregas;
+  const comFoto = new Set(entrada.fotosProdutos ?? []);
+  const fotos: string[] = [];
   let pedido = entrada.pedidoActivo ?? null;
   const importesExtra: number[] = pedido ? [pedido.precio, pedido.subtotal, pedido.taxa, pedido.total].filter((n) => n > 0) : [];
   // Las horas del horario de entregas se pueden citar siempre: «das 09:00 às 17:00».
@@ -461,6 +467,22 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           return { ok: true, dia, hora: h || null, total: r.total, taxa: r.taxa, local_por_confirmar: r.localPorConfirmar };
         },
       }),
+      enviar_foto_produto: tool({
+        description: `Manda ao cliente a foto de um produto do catálogo, com a descrição e o preço na legenda. Usa-a quando ele pedir para ver o produto (foto, imagem, «como é»). A foto sai logo a seguir à tua resposta: na resposta diz só algo curto, como «Envio-te a foto 👇». Produtos com foto: ${
+          cat.productos.filter((p) => comFoto.has(normalizarTexto(p.nombre))).map((p) => p.nombre).join(", ") || "nenhum"
+        }.`,
+        inputSchema: z.object({ produto: z.string().describe("O produto que o cliente quer ver") }),
+        execute: async ({ produto }) => {
+          const p = buscarProducto(produto, cat);
+          if (!p) return { ok: false, motivo: `Esse produto não existe. Os produtos são: ${cat.productos.map((x) => x.nombre).join(", ")}.` };
+          if (!comFoto.has(normalizarTexto(p.nombre))) return { ok: false, motivo: "Esse produto ainda não tem foto. Descreve-o por palavras.", descricao: p.descricao ?? null, preco: p.precio };
+          if (fotos.length >= 3) return { ok: false, motivo: "Já vão 3 fotos nesta resposta." };
+          if (!fotos.includes(p.nombre)) fotos.push(p.nombre);
+          if (p.precio > 0) importesExtra.push(p.precio);
+          eventos.push(`Foto de ${p.nombre} pedida por ${lead.nombre}`);
+          return { ok: true, produto: p.nombre, descricao: p.descricao ?? null, preco: p.precio, nota: "A foto sai depois da tua resposta, com a descrição e o preço." };
+        },
+      }),
       cancelar_entrega: tool({
         description: "Cancela a entrega que o cliente tem marcada, sem marcar outra. Para mudar o dia ou a hora usa agendar_entrega.",
         inputSchema: z.object({ motivo: z.string().optional() }),
@@ -538,7 +560,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
     const sinAviso = eventos.filter((e) => !e.startsWith("⚠ PASADO A PERSONA"));
     return { texto, mutaciones: sinPase, eventos: sinAviso, uso, reservo, cancelo, pasoAPersona: true, spam, validas, notaDevuelta, importesExtra, horasExtra };
   }
-  return { texto, mutaciones, eventos, persona, uso, reservo, cancelo, pasoAPersona: persona !== undefined, spam, validas, notaDevuelta, importesExtra, horasExtra };
+  return { texto, mutaciones, eventos, persona, uso, reservo, cancelo, pasoAPersona: persona !== undefined, spam, validas, notaDevuelta, importesExtra, horasExtra, fotos };
 }
 
 /** Un error de después de llamar al modelo lleva lo que ha gastado esa llamada. */
@@ -626,7 +648,7 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
           ? `${obligado.motivo}: según tus instrucciones toca pasarlo a una persona. Usa pasar_a_persona ahora, sin preguntarle, y despídete con algo como «${frasePase}».`
           : null);
       avisarIntento(entrada, { uso: salida.uso, descartada: problema ?? null });
-      if (!problema) return { texto: salida.texto, mutaciones: salida.mutaciones, eventos: salida.eventos, persona: salida.persona };
+      if (!problema) return { texto: salida.texto, mutaciones: salida.mutaciones, eventos: salida.eventos, persona: salida.persona, ...(salida.fotos?.length ? { fotos: salida.fotos } : {}) };
       recordatorio = problema;
       ultimoError = new Error(`respuesta descartada: ${problema}`);
     } catch (error) {

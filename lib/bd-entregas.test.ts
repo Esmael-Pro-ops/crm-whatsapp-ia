@@ -229,3 +229,15 @@ describe("conversa com o entregador", () => {
     expect(await leerMensagensEntrega("c1")).toEqual([]);
   });
 });
+
+describe("fotos dos produtos", () => {
+  it("guarda, troca e tira", async () => {
+    const { guardarFotoProduto, leerFotoProduto, apagarFotoProduto, fotosDosProdutos } = await import("./bd");
+    await guardarFotoProduto("sabao preto", "image/jpeg", new Uint8Array([1]));
+    await guardarFotoProduto("sabao preto", "image/png", new Uint8Array([2, 3]));
+    expect(await leerFotoProduto("sabao preto")).toMatchObject({ mime: "image/png", datos: new Uint8Array([2, 3]) });
+    expect(Object.keys(await fotosDosProdutos())).toEqual(["sabao preto"]);
+    await apagarFotoProduto("sabao preto");
+    expect(await leerFotoProduto("sabao preto")).toBeNull();
+  });
+});

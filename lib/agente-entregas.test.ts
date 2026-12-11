@@ -204,3 +204,19 @@ describe("entregas a domicilio", () => {
     expect(salida.texto).toBe("Hola");
   });
 });
+
+describe("fotos do catálogo", () => {
+  it("o cliente pede a foto: sai na lista para mandar depois da resposta", async () => {
+    const salida = await ejecutarAgente({
+      ...entrada(lead("Tem foto do sabão preto?"), modelo(herramienta("enviar_foto_produto", { produto: "sabão preto" }), texto("Claro! Envio-te a foto 👇"))),
+      fotosProdutos: ["sabao preto"],
+    });
+    expect(salida.texto).toBe("Claro! Envio-te a foto 👇");
+    expect(salida.fotos).toEqual(["Sabão preto"]);
+  });
+
+  it("sem foto no catálogo não manda nada", async () => {
+    const salida = await ejecutarAgente(entrada(lead("Manda foto"), modelo(herramienta("enviar_foto_produto", { produto: "sabão preto" }), texto("Ainda não tenho foto, mas é um sabão escuro."))));
+    expect(salida.fotos).toBeUndefined();
+  });
+});

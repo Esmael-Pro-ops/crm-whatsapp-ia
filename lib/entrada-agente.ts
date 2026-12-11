@@ -19,6 +19,7 @@ export interface ParamsEntrada {
   alIntento?: (i: InfoIntento) => void;
   modelo?: LanguageModel;
   catalogoEntregas?: CatalogoEntregas | null;
+  fotosProdutos?: string[];
   pedidoActivo?: Entrega | null;
 }
 
@@ -33,6 +34,6 @@ export function entradaParaAgente(p: ParamsEntrada): EntradaAgente {
     config: configAgenteDe(p.config),
     idModelo: p.idModelo ?? modeloEfectivo(p.config.sistema, process.env.MODELO),
     ...(p.alIntento ? { alIntento: p.alIntento } : {}),
-    ...(p.catalogoEntregas ? { catalogoEntregas: p.catalogoEntregas, pedidoActivo: p.pedidoActivo ?? null } : {}),
+    ...(p.catalogoEntregas ? { catalogoEntregas: p.catalogoEntregas, pedidoActivo: p.pedidoActivo ?? null, fotosProdutos: p.fotosProdutos ?? [] } : {}),
   };
 }

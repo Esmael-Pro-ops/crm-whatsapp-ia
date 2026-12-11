@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, ChevronDown, Contact, LoaderCircle, Paperclip, Pin, PinOff, PowerOff, Reply, SendHorizontal, Smile, X } from "lucide-react";
+import { BellOff, ChevronDown, Contact, LoaderCircle, Paperclip, Pin, PinOff, PowerOff, Reply, SendHorizontal, ShoppingBag, Smile, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { esperaDecisaoContacto } from "@/lib/contacto-telemovel";
 import { vinoDeLaWeb } from "@/lib/fuente";
@@ -9,6 +9,7 @@ import { esEjemplo } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
 import { confirmar } from "./confirmaciones";
 import { cerrarVisita, decidirContacto, desfaseServidor, enviarArquivoAoCliente, fixarConversa, permitirMensajes, responderAMano } from "./datos";
+import { normalizarTexto } from "@/lib/entregas";
 import { recarregarFixados, responderA, useFixados, useRascunho, useRespondendo } from "./fixados";
 import { Ficha } from "./ficha";
 import { Hilo } from "./hilo";
@@ -261,6 +262,11 @@ function Silenciado({ lead }: { lead: Lead }) {
 
 // ---- Abajo: la caja para escribir, o por qué no la hay ----
 
+/** La clave de un producto (la de las fotos del catálogo): sin acentos ni mayúsculas. */
+function clave(nome: string): string {
+  return normalizarTexto(nome);
+}
+
 /** Los emojis que más se usan con los clientes, para escribirlos sin teclado de emojis. */
 const EMOJIS = ["😀", "😁", "😂", "😊", "😍", "🥰", "😘", "😉", "😎", "🤗", "🤔", "😅", "😢", "😭", "😮", "🙄", "😴", "🙏", "👍", "👎", "👌", "👏", "🤝", "💪", "✌️", "👋", "❤️", "🧡", "💙", "💚", "🔥", "✨", "⭐", "🎉", "🎁", "✅", "❌", "⚠️", "📦", "🚚", "🛵", "📍", "⏰", "📅", "💰", "💵", "🛍️", "🧼", "💄", "🌸"];
 
@@ -274,6 +280,35 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
   const [emojis, setEmojis] = useState(false);
   const citada = useRespondendo(lead.id);
   const [arquivo, setArquivo] = useState<File | null>(null);
+  // O catálogo: tocar num produto manda a foto dele, com a descrição e o preço.
+  const [catalogo, setCatalogo] = useState<{ produtos: { nombre: string; precio: number }[]; fotos: Record<string, number> } | null>(null);
+  const [mostrarCatalogo, setMostrarCatalogo] = useState(false);
+  const abrirCatalogo = async () => {
+    setMostrarCatalogo(!mostrarCatalogo);
+    if (catalogo || mostrarCatalogo) return;
+    try {
+      const r = await fetch("/api/entregas/catalogo", { cache: "no-store" });
+      const c = (await r.json()) as { catalogo?: { productos: { nombre: string; precio: number }[] }; fotos?: Record<string, number> };
+      setCatalogo({ produtos: c.catalogo?.productos ?? [], fotos: c.fotos ?? {} });
+    } catch {
+      setError("Não foi possível abrir o catálogo");
+    }
+  };
+  const mandarProduto = async (nome: string) => {
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await fetch("/api/responder/produto", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ leadId: lead.id, produto: nome }) });
+      const c = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (!r.ok || c.ok === false) setError(c.error ?? "Não foi enviada");
+      else {
+        setMostrarCatalogo(false);
+        refrescar();
+      }
+    } finally {
+      setEnviando(false);
+    }
+  };
   const escolherArquivo = useRef<HTMLInputElement>(null);
   const previa = useMemo(() => (arquivo?.type.startsWith("image/") ? URL.createObjectURL(arquivo) : null), [arquivo]);
   useEffect(() => () => void (previa && URL.revokeObjectURL(previa)), [previa]);
@@ -368,6 +403,32 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
           </button>
         </div>
       )}
+      {mostrarCatalogo && !ejemplo && (
+        <div className="mb-2 flex gap-2 overflow-x-auto rounded-[10px] border border-linea bg-white p-2">
+          {catalogo === null ? (
+            <p className="px-2 py-3 text-[13px] text-secundario">A carregar…</p>
+          ) : catalogo.produtos.filter((p) => catalogo.fotos[clave(p.nombre)]).length === 0 ? (
+            <p className="px-2 py-3 text-[13px] text-secundario">Põe fotos aos produtos em Entregas → Catálogo.</p>
+          ) : (
+            catalogo.produtos
+              .filter((p) => catalogo.fotos[clave(p.nombre)])
+              .map((p) => (
+                <button
+                  key={p.nombre}
+                  type="button"
+                  disabled={enviando}
+                  onClick={() => void mandarProduto(p.nombre)}
+                  className="flex w-28 shrink-0 cursor-pointer flex-col gap-1 rounded-[10px] p-1 text-left hover:bg-lienzo disabled:opacity-50"
+                  title={`Mandar a foto de ${p.nombre}`}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/entregas/catalogo/foto?produto=${encodeURIComponent(p.nombre)}&v=${catalogo.fotos[clave(p.nombre)]}`} alt="" className="aspect-square w-full rounded-[8px] object-cover" />
+                  <span className="truncate text-[12px] font-medium">{p.nombre}</span>
+                </button>
+              ))
+          )}
+        </div>
+      )}
       {emojis && !ejemplo && (
         <div role="listbox" aria-label="Emojis" className="mb-2 grid max-h-40 grid-cols-10 gap-0.5 overflow-y-auto rounded-[10px] border border-linea bg-white p-1.5 max-sm:grid-cols-8">
           {EMOJIS.map((e) => (
@@ -403,6 +464,17 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
             setArquivo(f);
           }}
         />
+        <button
+          type="button"
+          aria-label="Catálogo de produtos"
+          title="Mandar a foto de um produto"
+          aria-pressed={mostrarCatalogo}
+          disabled={ejemplo}
+          onClick={() => void abrirCatalogo()}
+          className={`flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-secundario hover:bg-lienzo hover:text-tinta disabled:cursor-default disabled:opacity-40 ${mostrarCatalogo ? "bg-lienzo text-tinta" : ""}`}
+        >
+          <ShoppingBag className="size-[20px]" strokeWidth={1.75} />
+        </button>
         <button
           type="button"
           aria-label="Anexar foto ou documento"

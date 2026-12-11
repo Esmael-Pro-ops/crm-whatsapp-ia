@@ -1,9 +1,11 @@
 import { ejecutarAgente, type SalidaAgente } from "./agente";
+import { enviarFotoProduto } from "./fotos-produtos";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { programarAnalise } from "./analise-entregas";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
-import { guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { fotosDosProdutos, guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { formatoImporte } from "./regional";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -288,7 +290,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         try {
           const catalogoEntregas = await leerCatalogoEntregasActivo();
           const pedidoActivo = catalogoEntregas ? await leerPedidoActivo(lead.id) : null;
-          salida = await ejecutarAgente(entradaParaAgente({ perfil, config, lead, reservas, senal, catalogoEntregas, pedidoActivo }));
+          const fotosProdutos = catalogoEntregas ? Object.keys(await fotosDosProdutos()) : [];
+          salida = await ejecutarAgente(entradaParaAgente({ perfil, config, lead, reservas, senal, catalogoEntregas, pedidoActivo, fotosProdutos }));
           texto = salida.texto;
         } catch (error) {
           if (senal.aborted) return;
@@ -345,6 +348,15 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
+
+      // As fotos que o cliente pediu saem logo a seguir à resposta, com a descrição e o preço.
+      if (salida?.fotos?.length) {
+        const cat = await leerCatalogoEntregasActivo();
+        for (const nome of salida.fotos) {
+          const p = cat?.productos.find((x) => x.nombre === nome);
+          if (p) await enviarFotoProduto(lead, p, (n) => formatoImporte(n, config.regional.moneda));
+        }
+      }
 
       const ms = ts - ultimo.ts;
       log(`Respuesta a ${lead.nombre} (${(ms / 1000).toFixed(1)} s): ${recortar(texto)}`);

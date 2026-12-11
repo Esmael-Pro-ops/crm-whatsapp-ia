@@ -259,10 +259,12 @@ const ESQUEMA = [
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS editada boolean NOT NULL DEFAULT false",
   // Conversas e mensagens fixadas no CRM (como no WhatsApp): uma linha por cliente.
   "CREATE TABLE IF NOT EXISTS fixados (lead_id text PRIMARY KEY, conversa_em bigint, mensagem_id text)",
+  // A foto de cada produto do catálogo (a chave é o nome normalizado): o assistente manda-a a quem pede.
+  "CREATE TABLE IF NOT EXISTS fotos_produtos (chave text PRIMARY KEY, mime text NOT NULL, datos bytea NOT NULL, atualizado_em bigint NOT NULL)",
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1680,7 +1682,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes", "fixados"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes", "fixados", "fotos_produtos"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
@@ -2077,6 +2079,31 @@ export async function definirReacao(mensajeId: string, emoji: string | null, de:
     : await filas<{ id: string }>(`UPDATE mensajes SET ${columna} = $1 WHERE id = $2 RETURNING id`, [emoji, mensajeId]);
   if (r.length) avisarCambio("leads");
   return r.length > 0;
+}
+
+// ---- Fotos de los productos del catálogo ----
+
+export async function guardarFotoProduto(chave: string, mime: string, datos: Uint8Array): Promise<void> {
+  await ejecutar(
+    `INSERT INTO fotos_produtos (chave, mime, datos, atualizado_em) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (chave) DO UPDATE SET mime = EXCLUDED.mime, datos = EXCLUDED.datos, atualizado_em = EXCLUDED.atualizado_em`,
+    [chave, mime, datos, Date.now()],
+  );
+}
+
+export async function leerFotoProduto(chave: string): Promise<{ mime: string; datos: Uint8Array; atualizadoEm: number } | null> {
+  const [f] = await filas<{ mime: string; datos: Uint8Array; atualizado_em: string | number }>("SELECT mime, datos, atualizado_em FROM fotos_produtos WHERE chave = $1", [chave]);
+  return f ? { mime: f.mime, datos: new Uint8Array(f.datos), atualizadoEm: Number(f.atualizado_em) } : null;
+}
+
+export async function apagarFotoProduto(chave: string): Promise<void> {
+  await ejecutar("DELETE FROM fotos_produtos WHERE chave = $1", [chave]);
+}
+
+/** Las claves de los productos con foto y cuándo cambió (para no mostrar una vieja de caché). */
+export async function fotosDosProdutos(): Promise<Record<string, number>> {
+  const r = await filas<{ chave: string; atualizado_em: string | number }>("SELECT chave, atualizado_em FROM fotos_produtos");
+  return Object.fromEntries(r.map((f) => [f.chave, Number(f.atualizado_em)]));
 }
 
 /** El texto nuevo de un mensaje que su autor editó en el WhatsApp. Devuelve si existía. */

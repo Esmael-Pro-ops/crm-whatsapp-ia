@@ -1,10 +1,10 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { CalendarClock, ChevronLeft, ChevronRight, Clock, ImagePlus, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
-import type { CatalogoEntregas, Entrega, EstadoEntregaDomicilio, Pagamento } from "@/lib/entregas";
+import { type CatalogoEntregas, type Entrega, type EstadoEntregaDomicilio, normalizarTexto, type Pagamento } from "@/lib/entregas";
 import { formatoImporte } from "@/lib/regional";
 import type { Bd } from "@/lib/tipos";
 import { abrirCliente } from "./navegacion";
@@ -653,7 +653,7 @@ function Entregadores() {
 
 // ─── Productos y zonas ───
 
-type FilaProducto = { nombre: string; precio: string; alias: string };
+type FilaProducto = { nombre: string; precio: string; alias: string; descricao: string };
 type FilaZona = { nombre: string; taxa: string; sinEntrega: boolean; alias: string };
 
 function EditorCatalogo() {
@@ -663,13 +663,19 @@ function EditorCatalogo() {
   const [zonas, setZonas] = useState<FilaZona[]>([]);
   const [mensaje, setMensaje] = useState("");
   const [abierto, setAbierto] = useState(false);
+  const [fotos, setFotos] = useState<Record<string, number>>({});
+  const lerFotos = () =>
+    pedir<{ fotos?: Record<string, number> }>("/api/entregas/catalogo")
+      .then((r) => setFotos(r.fotos ?? {}))
+      .catch(() => {});
 
   useEffect(() => {
-    pedir<{ catalogo: CatalogoEntregas; activo: boolean }>("/api/entregas/catalogo")
-      .then(({ catalogo, activo: a }) => {
+    pedir<{ catalogo: CatalogoEntregas; activo: boolean; fotos?: Record<string, number> }>("/api/entregas/catalogo")
+      .then(({ catalogo, activo: a, fotos: f }) => {
         setActivo(a);
         setAbierto(!a);
-        setProductos(catalogo.productos.map((p) => ({ nombre: p.nombre, precio: String(p.precio), alias: p.alias.join(", ") })));
+        setFotos(f ?? {});
+        setProductos(catalogo.productos.map((p) => ({ nombre: p.nombre, precio: String(p.precio), alias: p.alias.join(", "), descricao: p.descricao ?? "" })));
         setZonas(catalogo.zonas.map((z) => ({ nombre: z.nombre, taxa: z.taxa === null ? "" : String(z.taxa), sinEntrega: z.taxa === null, alias: z.alias.join(", ") })));
       })
       .catch((e) => setMensaje(e instanceof Error ? e.message : String(e)));
@@ -679,7 +685,9 @@ function EditorCatalogo() {
 
   const guardar = async () => {
     const catalogo: CatalogoEntregas = {
-      productos: productos.filter((p) => p.nombre.trim()).map((p) => ({ nombre: p.nombre.trim(), precio: Number(p.precio), alias: lista(p.alias) })),
+      productos: productos
+        .filter((p) => p.nombre.trim())
+        .map((p) => ({ nombre: p.nombre.trim(), precio: Number(p.precio), alias: lista(p.alias), ...(p.descricao.trim() ? { descricao: p.descricao.trim() } : {}) })),
       zonas: zonas.filter((z) => z.nombre.trim()).map((z) => ({ nombre: z.nombre.trim(), taxa: z.sinEntrega ? null : Number(z.taxa || 0), alias: lista(z.alias) })),
       zonaGratisPorDefecto: null,
     };
@@ -697,7 +705,7 @@ function EditorCatalogo() {
   return (
     <details open={abierto} onToggle={(ev) => setAbierto((ev.target as HTMLDetailsElement).open)} className="rounded-[12px] border border-linea bg-white">
       <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">
-        Produtos e zonas de entrega{" "}
+        Catálogo: produtos e zonas de entrega{" "}
         {activo !== null && (
           <span className={`ml-2 rounded-full px-2 py-0.5 text-[12px] ${activo ? "bg-ok/12 text-ok-texto" : "bg-atencion/15 text-atencion-texto"}`}>
             {activo ? "Ativo" : "Ainda não ativo"}
@@ -714,15 +722,27 @@ function EditorCatalogo() {
         <div className="flex flex-col gap-2">
           <p className="text-[13px] font-medium">Produtos (preço em {moneda === "AOA" ? "Kz" : moneda})</p>
           {productos.map((p, i) => (
-            <div key={i} className="flex flex-wrap gap-2">
-              <input className={`${campo} flex-1`} value={p.nombre} placeholder="Nome" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} />
-              <input className={`${campo} w-28`} inputMode="numeric" value={p.precio} placeholder="Preço" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, precio: ev.target.value.replace(/\D/g, "") } : x)))} />
-              <input className={`${campo} flex-1`} value={p.alias} placeholder="Outros nomes, separados por vírgula" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, alias: ev.target.value } : x)))} />
-              <Boton tono="mal" onClick={() => setProductos(productos.filter((_, j) => j !== i))}>Tirar</Boton>
+            <div key={i} className="flex flex-col gap-2 rounded-[14px] border border-linea p-3 sm:flex-row">
+              <FotoProduto nome={p.nombre.trim()} versao={fotos[normalizarTexto(p.nombre)]} mudou={lerFotos} />
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <div className="flex flex-wrap gap-2">
+                  <input className={`${campo} flex-1`} value={p.nombre} placeholder="Nome" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, nombre: ev.target.value } : x)))} />
+                  <input className={`${campo} w-28`} inputMode="numeric" value={p.precio} placeholder="Preço" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, precio: ev.target.value.replace(/\D/g, "") } : x)))} />
+                  <Boton tono="mal" onClick={() => setProductos(productos.filter((_, j) => j !== i))}>Tirar</Boton>
+                </div>
+                <textarea
+                  className={`${campo} min-h-16 resize-y`}
+                  maxLength={600}
+                  value={p.descricao}
+                  placeholder="Descrição: o que é, para que serve, tamanho…"
+                  onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, descricao: ev.target.value } : x)))}
+                />
+                <input className={campo} value={p.alias} placeholder="Outros nomes, separados por vírgula" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, alias: ev.target.value } : x)))} />
+              </div>
             </div>
           ))}
           <div>
-            <Boton onClick={() => setProductos([...productos, { nombre: "", precio: "", alias: "" }])}>+ Produto</Boton>
+            <Boton onClick={() => setProductos([...productos, { nombre: "", precio: "", alias: "", descricao: "" }])}>+ Produto</Boton>
           </div>
         </div>
 
@@ -760,5 +780,73 @@ function EditorCatalogo() {
         </div>
       </div>
     </details>
+  );
+}
+
+/** A foto de um produto: tocar para pôr ou trocar; o × tira-a. Fica guardada logo. */
+function FotoProduto({ nome, versao, mudou }: { nome: string; versao?: number; mudou: () => Promise<void> }) {
+  const entrada = useRef<HTMLInputElement>(null);
+  const [aGuardar, setAGuardar] = useState(false);
+  const [erro, setErro] = useState("");
+  const escolher = async (f: File | undefined) => {
+    if (!f || !nome) return;
+    setErro("");
+    if (!/^image\/(jpeg|png)$/.test(f.type)) return setErro("JPG ou PNG");
+    if (f.size > 5 * 1024 * 1024) return setErro("Até 5 MB");
+    setAGuardar(true);
+    try {
+      const datos = await new Promise<string>((ok, falha) => {
+        const leitor = new FileReader();
+        leitor.onload = () => ok(String(leitor.result).split(",")[1] ?? "");
+        leitor.onerror = () => falha(leitor.error);
+        leitor.readAsDataURL(f);
+      });
+      await pedir("/api/entregas/catalogo/foto", { method: "POST", body: JSON.stringify({ produto: nome, mime: f.type, datos }) });
+      await mudou();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  return (
+    <div className="flex shrink-0 flex-col items-center gap-1">
+      <input ref={entrada} type="file" accept="image/jpeg,image/png" className="hidden" onChange={(e) => void escolher(e.target.files?.[0]).then(() => (e.target.value = ""))} />
+      <div className="relative">
+        <button
+          type="button"
+          disabled={!nome || aGuardar}
+          onClick={() => entrada.current?.click()}
+          title={nome ? "Pôr ou trocar a foto" : "Escreve primeiro o nome"}
+          className="flex size-24 cursor-pointer items-center justify-center overflow-hidden rounded-[12px] border border-dashed border-linea bg-lienzo text-[12px] text-secundario hover:border-tinta/40 disabled:cursor-default disabled:opacity-60"
+        >
+          {versao ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/api/entregas/catalogo/foto?produto=${encodeURIComponent(nome)}&v=${versao}`} alt={`Foto de ${nome}`} className="size-full object-cover" />
+          ) : aGuardar ? (
+            "A guardar…"
+          ) : (
+            <span className="flex flex-col items-center gap-1">
+              <ImagePlus className="size-5" aria-hidden />
+              Foto
+            </span>
+          )}
+        </button>
+        {versao && (
+          <button
+            type="button"
+            aria-label="Tirar a foto"
+            onClick={async () => {
+              await pedir(`/api/entregas/catalogo/foto?produto=${encodeURIComponent(nome)}`, { method: "DELETE" }).catch(() => {});
+              await mudou();
+            }}
+            className="absolute -top-2 -right-2 flex size-6 cursor-pointer items-center justify-center rounded-full border border-linea bg-white text-[13px] shadow-sm"
+          >
+            ×
+          </button>
+        )}
+      </div>
+      {erro && <p className="text-[11px] text-error-texto">{erro}</p>}
+    </div>
   );
 }
