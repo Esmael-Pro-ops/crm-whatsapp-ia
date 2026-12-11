@@ -508,7 +508,7 @@ function Cartao({
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
       {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
 
-      {aberta && <TrocarProduto e={e} kz={kz} produtos={produtos} mudou={mudou} erro={erro} />}
+      {(aberta || e.estado === "entregue") && <TrocarProduto e={e} kz={kz} produtos={produtos} mudou={mudou} erro={erro} />}
       {aberta && <TaxaExtra e={e} kz={kz} mudou={mudou} erro={erro} />}
 
       <ConversaEntrega base={`/api/entregador/entregas/${encodeURIComponent(e.id)}`} eu="entregador" grande destinos={destinos} />
@@ -598,12 +598,14 @@ function TrocarProduto({ e, kz, produtos, mudou, erro }: { e: Entrega; kz: (n: n
   if (!aberto) {
     return (
       <button type="button" onClick={() => setAberto(true)} className="flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-linea px-3 py-3 text-[15px]">
-        Trocar produto
+        Mudar quantidade ou produto
       </button>
     );
   }
   const escolhido = produtos.find((p) => p.nome === produto);
-  const novoTotal = escolhido ? escolhido.preco * quantidade + e.taxa + (e.taxaExtra ?? 0) : e.total;
+  // O mesmo produto fica com o preço que já tinha; outro produto, com o do catálogo.
+  const unidade = produto === e.producto ? e.precio : (escolhido?.preco ?? e.precio);
+  const novoTotal = unidade * quantidade + e.taxa + (e.taxaExtra ?? 0);
   const guardar = async () => {
     setAGuardar(true);
     try {
@@ -639,7 +641,7 @@ function TrocarProduto({ e, kz, produtos, mudou, erro }: { e: Entrega; kz: (n: n
         </button>
       </div>
       <p className="text-[14px]">
-        Novo total a cobrar: <strong className="tabular-nums">{kz(novoTotal)}</strong>
+        {e.estado === "entregue" ? "Novo total" : "Novo total a cobrar"}: <strong className="tabular-nums">{kz(novoTotal)}</strong>
       </p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => setAberto(false)} className="cursor-pointer rounded-[10px] px-3 py-3 text-[15px] text-secundario">

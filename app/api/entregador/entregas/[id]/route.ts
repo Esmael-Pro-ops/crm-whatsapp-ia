@@ -1,6 +1,6 @@
 import { definirTaxaExtra, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { entregadorDePeticion, SIN_ENTREGADOR, trocaDeCorpo } from "@/lib/entregador-servidor";
-import { type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -23,8 +23,12 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (c.produto !== undefined) {
     const t = trocaDeCorpo(c, await leerCatalogoEntregas());
     if (typeof t === "string") return Response.json({ ok: false, error: t }, { status: 400 });
-    const entrega = await trocarProdutoEntrega(id, t, entregador.nombre);
-    if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto antes de entregar" }, { status: 409 });
+    // Só a quantidade: fica o preço por unidade que já tinha (a loja pode ter feito desconto).
+    const atual = await leerEntregaDomicilio(id);
+    if (atual && normalizarTexto(atual.producto) === normalizarTexto(t.producto)) t.precio = atual.precio;
+    // Também depois de entregue: o total, o resumo dele e as contas da loja mudam com ela.
+    const entrega = await trocarProdutoEntrega(id, t, entregador.nombre, Date.now(), { tambemEntregue: true });
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para mudar uma entrega agendada, em rota ou entregue" }, { status: 409 });
     void avisarPush({ a: "equipo" }, { titulo: `Produto trocado: ${entrega.nombre}`, cuerpo: `${entregador.nombre}: ${entrega.cantidad}× ${entrega.producto} · total ${entrega.total} Kz`, url: "/panel#entregas", tag: `troca-${id}` });
     return Response.json({ ok: true, entrega });
   }

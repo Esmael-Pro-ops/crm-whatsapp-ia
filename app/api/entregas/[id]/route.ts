@@ -24,7 +24,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     // A loja pode corrigir também uma entrega já entregue: o total e as contas mudam com ela.
     const entrega = await trocarProdutoEntrega(id, t, "Loja", Date.now(), { tambemEntregue: true });
     if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto de uma entrega agendada, em rota ou entregue" }, { status: 409 });
-    if (entrega.estado !== "entregue") void avisarCambioAoEntregador(entrega, "Produto trocado").catch(() => {});
+    void avisarCambioAoEntregador(entrega, entrega.estado === "entregue" ? "Entrega corrigida" : "Produto trocado").catch(() => {});
     return Response.json({ ok: true, entrega });
   }
   const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};
