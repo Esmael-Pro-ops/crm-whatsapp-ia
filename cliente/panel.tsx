@@ -271,7 +271,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     if (!lista) return null;
     if (id === "clientes" && esperan > 0) {
       return (
-        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-atencion/15 px-1.5 text-[12px] leading-4 font-medium text-atencion-texto tabular-nums">
+        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ffffff] px-1.5 text-[12px] leading-4 font-semibold text-[#ea580c] tabular-nums shadow-sm">
           <span aria-hidden>{esperan}</span>
           <span className="sr-only">{esperan === 1 ? "1 à tua espera" : `${esperan} à tua espera`}</span>
         </span>
@@ -303,7 +303,11 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
           aria-current={activa ? "page" : undefined}
           className={`flex w-full cursor-pointer items-center gap-2.5 rounded-[8px] px-2.5 leading-5 transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white/70 ${
             enMenu ? "h-12 text-[15px]" : "h-9 text-[14px]"
-          } ${activa ? "bg-white/10 font-medium text-white" : "text-white/65 hover:bg-white/5 hover:text-white"}`}
+          } ${
+            activa
+              ? "bg-gradient-to-r from-[#f97316] to-[#fb923c] font-semibold text-white shadow-[0_6px_18px_rgba(249,115,22,0.35)]"
+              : "text-white/70 hover:bg-white/[0.07] hover:text-white"
+          }`}
         >
           <Icono aria-hidden className="size-[17px] shrink-0" strokeWidth={1.75} />
           <span className="text-left">{nombreSeccion}</span>
@@ -378,14 +382,16 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   return (
     <div className="min-h-screen bg-lienzo lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="zona-escura sticky top-0 hidden h-screen flex-col self-start bg-[#151515] px-3 pt-4 pb-3 text-white lg:flex">
+      <aside className="zona-escura sticky top-0 hidden h-screen flex-col self-start overflow-hidden bg-gradient-to-b from-[#12244d] via-[#0d1a38] to-[#080f24] px-3 pt-4 pb-3 text-white shadow-[4px_0_24px_rgba(8,15,36,0.18)] lg:flex">
+        {/* Um brilho laranja discreto no topo: a cor da marca. */}
+        <div aria-hidden className="pointer-events-none absolute -top-24 -left-16 size-56 rounded-full bg-[#f97316]/20 blur-3xl" />
         <div className="flex items-start gap-2.5 px-1.5">
           {logo ? (
             <span className="flex h-10 max-w-[88px] shrink-0 items-center justify-center rounded-[8px] bg-white px-1.5">
               <img src={logo} alt="" className="max-h-8 w-auto object-contain" />
             </span>
           ) : (
-            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-[8px] bg-marca text-[15px] font-semibold text-marca-texto">
+            <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-[#fb923c] to-[#ea580c] text-[15px] font-bold text-white shadow-[0_4px_12px_rgba(249,115,22,0.4)]">
               {nombre.charAt(0).toUpperCase()}
             </span>
           )}
@@ -463,13 +469,13 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
       {/* Por debajo de 1024 px, la barra lateral se queda en esta barra de arriba con un menú. */}
       <div className="sticky top-0 z-30 lg:hidden">
-        <div className="zona-escura flex h-14 items-center gap-1 bg-[#151515] pr-1.5 pl-4 text-white">
+        <div className="zona-escura flex h-14 items-center gap-1 bg-gradient-to-r from-[#12244d] to-[#0a1430] pr-1.5 pl-4 text-white shadow-[0_4px_16px_rgba(8,15,36,0.2)]">
           {logo ? (
             <span className="flex h-9 max-w-[72px] shrink-0 items-center justify-center rounded-[8px] bg-white px-1.5">
               <img src={logo} alt="" className="max-h-7 w-auto object-contain" />
             </span>
           ) : (
-            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-[8px] bg-marca text-[14px] font-semibold text-marca-texto">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-gradient-to-br from-[#fb923c] to-[#ea580c] text-[14px] font-bold text-white shadow-[0_3px_10px_rgba(249,115,22,0.4)]">
               {nombre.charAt(0).toUpperCase()}
             </span>
           )}
@@ -506,7 +512,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
                 </span>
               )}
               {linea.tono === "error" && (
-                <span className="absolute bottom-2 left-2 size-2.5 rounded-full bg-error ring-2 ring-[#151515]">
+                <span className="absolute bottom-2 left-2 size-2.5 rounded-full bg-error ring-2 ring-[#0d1a38]">
                   <span className="sr-only">{linea.texto}</span>
                 </span>
               )}
@@ -520,7 +526,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             <div
               ref={hojaMenu}
               id={idMenu}
-              className="zona-escura menu-movil absolute inset-x-0 top-14 flex max-h-[calc(100dvh-56px)] flex-col overflow-y-auto border-t border-white/10 bg-[#151515] px-3 pt-2 pb-3 text-white shadow-[0_16px_32px_rgba(0,0,0,0.25)]"
+              className="zona-escura menu-movil absolute inset-x-0 top-14 flex max-h-[calc(100dvh-56px)] flex-col overflow-y-auto border-t border-white/10 bg-[#0d1a38] px-3 pt-2 pb-3 text-white shadow-[0_16px_32px_rgba(0,0,0,0.25)]"
             >
               <nav aria-label="Secções do painel" className="flex flex-col gap-0.5">
                 {itemsNavegacion(true)}
@@ -565,10 +571,10 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       {/* Sin `position`: las tarjetas del tablero miden su sitio respecto a este `main`. */}
       <main className="min-w-0">
         {/* Opaca, del color de la página: lo que pasa por debajo no se transparenta. En el móvil, bajo la barra. */}
-        <header className="sticky top-0 z-20 border-b border-linea bg-lienzo max-lg:top-14">
+        <header className="sticky top-0 z-20 border-b border-linea bg-lienzo/85 backdrop-blur-md max-lg:top-14">
           <div className="px-4 sm:px-6">
             <div className={`flex h-16 items-center gap-4 max-lg:h-auto max-lg:min-h-16 max-lg:flex-wrap max-lg:gap-y-2 max-lg:py-3 ${columna}`}>
-              <h1 ref={titulo} tabIndex={-1} className="text-[20px] leading-6 font-medium tracking-[-0.01em] outline-none">
+              <h1 ref={titulo} tabIndex={-1} className="text-[22px] leading-7 font-semibold tracking-[-0.02em] outline-none">
                 {tituloVista}
               </h1>
               {/* Las acciones de la vista (en Clientes, «Publicidad · Cerrados» y «+ Cliente») van en esta fila. */}
