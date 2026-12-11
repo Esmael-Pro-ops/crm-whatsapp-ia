@@ -22,6 +22,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { Bd } from "@/lib/tipos";
 import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
+import { Contador, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
 
 // El dashboard: el beneficio real del mes (ventas − coste de producto − entregadores − anuncios −
@@ -1188,79 +1189,6 @@ function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
         </button>
       </div>
       {erro && <p className="text-[12px] text-error">{erro}</p>}
-    </div>
-  );
-}
-
-// ---- Peças do dashboard ----
-
-/** O número sobe até ao valor quando aparece ou muda. */
-function Contador({ valor, formato }: { valor: number; formato?: (n: number) => string }) {
-  const [mostrado, setMostrado] = useState(valor);
-  const anterior = useRef(0);
-  useEffect(() => {
-    const de = anterior.current;
-    anterior.current = valor;
-    if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || de === valor) {
-      setMostrado(valor);
-      return;
-    }
-    let raf = 0;
-    const inicio = performance.now();
-    const passo = (t: number) => {
-      const p = Math.min(1, (t - inicio) / 700);
-      const suave = 1 - Math.pow(1 - p, 3);
-      setMostrado(de + (valor - de) * suave);
-      if (p < 1) raf = requestAnimationFrame(passo);
-    };
-    raf = requestAnimationFrame(passo);
-    return () => cancelAnimationFrame(raf);
-  }, [valor]);
-  const n = Number.isInteger(valor) ? Math.round(mostrado) : Math.round(mostrado * 100) / 100;
-  return <>{formato ? formato(n) : n.toLocaleString("pt-PT")}</>;
-}
-
-function Kpi({
-  icone: Icone,
-  titulo,
-  valor,
-  kz,
-  cor,
-  atraso = 0,
-  destaque,
-}: {
-  icone: LucideIcon;
-  titulo: string;
-  valor: number;
-  kz?: (n: number) => string;
-  cor: string;
-  atraso?: number;
-  destaque?: "ok" | "mal";
-}) {
-  return (
-    <div
-      className="dash-entra group rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
-      style={{ animationDelay: `${atraso}ms` }}
-    >
-      <div className="flex items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: `color-mix(in oklab, ${cor} 16%, transparent)`, color: cor }}>
-          <Icone className="size-4" aria-hidden />
-        </span>
-        <p className="text-[13px] text-secundario">{titulo}</p>
-      </div>
-      <p className={`mt-2 text-[22px] leading-7 font-semibold tabular-nums ${destaque === "mal" ? "text-error-texto" : destaque === "ok" ? "text-ok-texto" : ""}`}>
-        <Contador valor={valor} formato={kz} />
-      </p>
-    </div>
-  );
-}
-
-/** Um cartão com título para um gráfico. */
-function Painel({ titulo, atraso = 0, children }: { titulo: string; atraso?: number; children: React.ReactNode }) {
-  return (
-    <div className="dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]" style={{ animationDelay: `${atraso}ms` }}>
-      <p className="text-[15px] font-semibold">{titulo}</p>
-      {children}
     </div>
   );
 }

@@ -194,6 +194,10 @@ const ESQUEMA = [
     criado_em bigint NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS mensagens_entrega_por_entrega ON mensagens_entrega (entrega_id, criado_em)",
+  // Como no WhatsApp: editar o que escreveste e reagir com um emoji (um de cada lado).
+  "ALTER TABLE mensagens_entrega ADD COLUMN IF NOT EXISTS editada boolean NOT NULL DEFAULT false",
+  "ALTER TABLE mensagens_entrega ADD COLUMN IF NOT EXISTS reacao_equipa text",
+  "ALTER TABLE mensagens_entrega ADD COLUMN IF NOT EXISTS reacao_entregador text",
   // Finanzas: compras de producto (con proveedor), gastos y otras entradas. Las ventas salen de las entregas.
   `CREATE TABLE IF NOT EXISTS lancamentos (
     id text PRIMARY KEY,
@@ -1923,6 +1927,35 @@ export interface MensagemEntrega {
   texto: string;
   temAudio: boolean;
   criadoEm: number;
+  editada?: boolean;
+  reacoes?: { equipa?: string; entregador?: string };
+}
+
+/**
+ * Lo que se hace con un mensaje de la conversación de una entrega: editar o apagar uno propio, o
+ * reaccionar (emoji vacío lo quita). Devuelve el error, o null si se hizo.
+ */
+export async function acaoMensagemEntrega(
+  entregaId: string,
+  id: string,
+  quem: "entregador" | "equipa",
+  a: { acao: "editar"; texto: string } | { acao: "apagar" } | { acao: "reagir"; emoji: string },
+): Promise<string | null> {
+  const [f] = await filas<{ de: string; tem: boolean }>("SELECT de, audio IS NOT NULL AS tem FROM mensagens_entrega WHERE entrega_id = $1 AND id = $2", [entregaId, id]);
+  if (!f) return "Essa mensagem já não existe";
+  if (a.acao === "reagir") {
+    await ejecutar(`UPDATE mensagens_entrega SET ${quem === "equipa" ? "reacao_equipa" : "reacao_entregador"} = $1 WHERE entrega_id = $2 AND id = $3`, [a.emoji || null, entregaId, id]);
+  } else if (f.de !== quem) {
+    return "Só podes mudar as tuas mensagens";
+  } else if (a.acao === "apagar") {
+    await ejecutar("DELETE FROM mensagens_entrega WHERE entrega_id = $1 AND id = $2", [entregaId, id]);
+  } else {
+    const texto = a.texto.trim().slice(0, 2000);
+    if (!texto && !f.tem) return "Escreve a mensagem";
+    await ejecutar("UPDATE mensagens_entrega SET texto = $1, editada = true WHERE entrega_id = $2 AND id = $3", [texto, entregaId, id]);
+  }
+  avisarCambio("leads");
+  return null;
 }
 
 /** Guarda un mensaje (texto, audio o los dos). Devuelve su id, o null si la entrega no existe. */
@@ -1943,11 +1976,32 @@ export async function guardarMensagemEntrega(
 
 /** La conversación de una entrega, de la más antigua a la más nueva (con el audio antiguo del entregador, si lo hay). */
 export async function leerMensagensEntrega(entregaId: string): Promise<MensagemEntrega[]> {
-  const r = await filas<{ id: string; de: "entregador" | "equipa"; autor: string; texto: string; tem: boolean; criado_em: string | number }>(
-    "SELECT id, de, autor, texto, audio IS NOT NULL AS tem, criado_em FROM mensagens_entrega WHERE entrega_id = $1 ORDER BY criado_em",
+  const r = await filas<{
+    id: string;
+    de: "entregador" | "equipa";
+    autor: string;
+    texto: string;
+    tem: boolean;
+    criado_em: string | number;
+    editada: boolean | null;
+    reacao_equipa: string | null;
+    reacao_entregador: string | null;
+  }>(
+    "SELECT id, de, autor, texto, audio IS NOT NULL AS tem, criado_em, editada, reacao_equipa, reacao_entregador FROM mensagens_entrega WHERE entrega_id = $1 ORDER BY criado_em",
     [entregaId],
   );
-  const lista: MensagemEntrega[] = r.map((f) => ({ id: f.id, de: f.de, autor: f.autor, texto: f.texto, temAudio: f.tem, criadoEm: Number(f.criado_em) }));
+  const lista: MensagemEntrega[] = r.map((f) => ({
+    id: f.id,
+    de: f.de,
+    autor: f.autor,
+    texto: f.texto,
+    temAudio: f.tem,
+    criadoEm: Number(f.criado_em),
+    ...(f.editada ? { editada: true } : {}),
+    ...(f.reacao_equipa || f.reacao_entregador
+      ? { reacoes: { ...(f.reacao_equipa ? { equipa: f.reacao_equipa } : {}), ...(f.reacao_entregador ? { entregador: f.reacao_entregador } : {}) } }
+      : {}),
+  }));
   const [antigo] = await filas<{ creado_en: string | number }>("SELECT creado_en FROM audios_entrega WHERE entrega_id = $1", [entregaId]);
   if (antigo) lista.unshift({ id: "antigo", de: "entregador", autor: "Entregador", texto: "", temAudio: true, criadoEm: Number(antigo.creado_en) });
   return lista;

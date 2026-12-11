@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Clock, PackageCheck, PackageX, Target, TrendingUp, Truck, Wallet } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
 import type { DinheiroEntregador } from "@/lib/bd";
@@ -10,6 +10,7 @@ import type { Bd } from "@/lib/tipos";
 import { agruparPipeline, ETAPAS_PIPELINE, NOMBRES_ETAPA, resumirEntregas, type EtapaPipeline } from "@/lib/vendas";
 import { abrirCliente } from "./navegacion";
 import { useNegocio } from "./negocio";
+import { Kpi, Painel } from "./pecas-dashboard";
 
 // Vendas: arriba, cuánto se vendió y cobró en el periodo (y lo que trae cada entregador); debajo, el
 // pipeline con cada cliente en su columna. Todo sale de los clientes y las entregas que ya existen.
@@ -77,14 +78,14 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
   return (
     <section className="flex flex-col gap-6" aria-label="Vendas">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Período">
+      <div className="flex w-fit max-w-full flex-wrap gap-0.5 rounded-full border border-linea bg-white p-1" role="group" aria-label="Período">
         {PERIODOS.map((p) => (
           <button
             key={p.id}
             type="button"
             aria-pressed={periodo === p.id}
             onClick={() => setPeriodo(p.id)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-[13px] ${periodo === p.id ? "border-tinta bg-tinta text-white" : "border-linea bg-white hover:bg-fondo"}`}
+            className={`cursor-pointer rounded-full px-3.5 py-1.5 text-[13px] transition ${periodo === p.id ? "bg-tinta font-medium text-white" : "hover:bg-lienzo"}`}
           >
             {p.texto}
           </button>
@@ -97,34 +98,34 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <Cartao titulo="Vendido" valor={kz(resumo.faturado)} detalhe={`${resumo.vendas} ${resumo.vendas === 1 ? "entrega feita" : "entregas feitas"}`} />
-        <Cartao
-          titulo="Taxa de sucesso"
-          valor={resumo.taxaSucesso === null ? "—" : `${resumo.taxaSucesso}%`}
-          detalhe="entregues sobre entregues + falhadas"
-        />
-        <Cartao titulo="Falhadas" valor={String(resumo.falhadas)} detalhe={`${resumo.canceladas} canceladas · ${resumo.imprevistos} imprevistos`} />
-        <Cartao
-          titulo="Por entregar"
-          valor={String(resumo.porEntregar)}
-          detalhe={`${kz(resumo.valorPorEntregar)} · ${resumo.remarcadas} ${resumo.remarcadas === 1 ? "remarcada" : "remarcadas"}`}
-        />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi icone={TrendingUp} titulo="Vendido" valor={resumo.faturado} kz={kz} cor="#f97316" />
+        <Kpi icone={PackageCheck} titulo="Entregues" valor={resumo.vendas} cor="#2f9e6e" atraso={60} />
+        <Kpi icone={Target} titulo="Taxa de sucesso" valor={resumo.taxaSucesso === null ? "—" : `${resumo.taxaSucesso}%`} cor="#3b82c4" atraso={120} />
+        <Kpi icone={PackageX} titulo="Falhadas" valor={resumo.falhadas} cor="#e0584b" atraso={180} />
+        <Kpi icone={Clock} titulo="Por entregar" valor={resumo.porEntregar} cor="#d9932f" atraso={240} />
+        <Kpi icone={Wallet} titulo="Valor por entregar" valor={resumo.valorPorEntregar} kz={kz} cor="#8b6fd6" atraso={300} />
+        <Kpi icone={CalendarClock} titulo="Remarcadas" valor={resumo.remarcadas} cor="#a3a9b5" atraso={360} />
+        <Kpi icone={Truck} titulo="Taxas de entrega" valor={resumo.taxas} kz={kz} cor="#3b82c4" atraso={420} />
       </div>
 
       <DinheiroEmMao bd={bd} kz={kz} />
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <Bloco titulo="Como pagaram">
-          <Linha a="TPA" b={kz(resumo.porPagamento.tpa)} />
-          <Linha a="Dinheiro" b={kz(resumo.porPagamento.dinheiro)} />
-          <Linha a="Transferência" b={kz(resumo.porPagamento.transferencia)} />
-          <Linha a="Das quais taxas de entrega" b={kz(resumo.taxas)} fraco />
-        </Bloco>
+        <Painel titulo="Como pagaram">
+          <Barras
+            kz={kz}
+            linhas={[
+              { nome: "TPA", valor: resumo.porPagamento.tpa, cor: "#3b82c4" },
+              { nome: "Dinheiro", valor: resumo.porPagamento.dinheiro, cor: "#2f9e6e" },
+              { nome: "Transferência", valor: resumo.porPagamento.transferencia, cor: "#8b6fd6" },
+            ]}
+          />
+        </Painel>
 
-        <Bloco titulo="Entregadores">
+        <Painel titulo="Entregadores">
           {resumo.porEntregador.length === 0 ? (
-            <p className="text-[13px] text-secundario">Ainda nada fechado neste período.</p>
+            <p className="text-[13px] text-secundario">—</p>
           ) : (
             <table className="w-full text-[13px] tabular-nums">
               <thead>
@@ -149,22 +150,17 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               </tbody>
             </table>
           )}
-          <p className="text-[12px] leading-4 text-secundario">«Em dinheiro» é o que o entregador tem em mão para te entregar.</p>
-        </Bloco>
+        </Painel>
 
         {resumo.porProduto.length > 0 && (
-          <Bloco titulo="Produtos vendidos">
-            {resumo.porProduto.map((p) => (
-              <Linha key={p.producto} a={`${p.producto} · ${p.unidades} un.`} b={kz(p.valor)} />
-            ))}
-          </Bloco>
+          <Painel titulo="Produtos vendidos">
+            <Barras kz={kz} linhas={resumo.porProduto.map((p) => ({ nome: `${p.producto} · ${p.unidades} un`, valor: p.valor, cor: "var(--color-marca)" }))} />
+          </Painel>
         )}
         {resumo.porZona.length > 0 && (
-          <Bloco titulo="Por zona">
-            {resumo.porZona.map((z) => (
-              <Linha key={z.zona} a={`${z.zona} · ${z.entregues}`} b={kz(z.valor)} />
-            ))}
-          </Bloco>
+          <Painel titulo="Por zona">
+            <Barras kz={kz} linhas={resumo.porZona.map((z) => ({ nome: `${z.zona} · ${z.entregues}`, valor: z.valor, cor: "#f97316" }))} />
+          </Painel>
         )}
       </div>
 
@@ -178,14 +174,13 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <ChevronRight className="size-4" aria-hidden />
           </button>
         </div>
-        <p className="text-[13px] text-secundario">Onde está cada cliente agora. Toca num cliente para abrir a conversa. Cada etapa desliza para baixo por dentro; as setas e a barra de baixo andam entre as etapas.</p>
         {/* Altura do ecrã: a barra de deslizar para os lados fica sempre à vista, mesmo com muitos clientes. */}
         <div ref={tabuleiro} className="flex h-[calc(100dvh-170px)] min-h-[360px] gap-2 overflow-x-auto overflow-y-hidden pb-2">
           {ETAPAS_PIPELINE.map((et) => (
-            <div key={et} className={`flex w-[220px] shrink-0 flex-col gap-1.5 overflow-y-auto rounded-[12px] border border-t-4 border-linea bg-fondo p-2 ${COLOR_ETAPA[et] ?? ""}`}>
-              <p className="sticky -top-2 z-[1] -mx-2 -mt-2 flex items-center justify-between bg-fondo px-3 pt-2 pb-1 text-[13px] font-medium">
+            <div key={et} className={`flex w-[230px] shrink-0 flex-col gap-1.5 overflow-y-auto rounded-[16px] border border-t-4 border-linea bg-lienzo p-2 ${COLOR_ETAPA[et] ?? ""}`}>
+              <p className="sticky -top-2 z-[1] -mx-2 -mt-2 flex items-center justify-between bg-lienzo px-3 pt-2 pb-1 text-[13px] font-semibold">
                 {NOMBRES_ETAPA[et]}
-                <span className="text-secundario tabular-nums">{columnas[et].length}</span>
+                <span className="rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-secundario tabular-nums">{columnas[et].length}</span>
               </p>
               {columnas[et].slice(0, 200).map((t) => {
                 const lead = bd.leads[t.leadId];
@@ -195,7 +190,7 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                     key={t.leadId}
                     type="button"
                     onClick={() => abrirCliente(t.leadId)}
-                    className="cursor-pointer rounded-[8px] border border-linea bg-white px-2.5 py-2 text-left hover:border-tinta/40"
+                    className="cursor-pointer rounded-[12px] border border-linea bg-white px-3 py-2 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:border-tinta/30 hover:shadow-[0_6px_16px_rgba(0,0,0,0.08)]"
                   >
                     <p className="truncate text-[13px] font-medium">{lead.nombre || `+${lead.telefono}`}</p>
                     {t.entrega ? (
@@ -255,22 +250,22 @@ function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
 
   const total = (lista ?? []).reduce((s, d) => s + Math.max(0, d.emMao), 0);
   return (
-    <Bloco titulo={`Dinheiro em mão dos entregadores · ${kz(total)}`}>
+    <Painel titulo="Dinheiro em mão" acao={<span className="text-[18px] font-semibold tabular-nums">{kz(total)}</span>}>
       {lista === null ? (
-        <p className="text-[13px] text-secundario">A carregar…</p>
+        <p className="text-[13px] text-secundario">…</p>
       ) : lista.length === 0 ? (
-        <p className="text-[13px] text-secundario">Ainda não tens entregadores.</p>
+        <p className="text-[13px] text-secundario">—</p>
       ) : (
         <ul className="flex flex-col">
           {lista.map((d) => (
             <li key={d.entregador} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-linea py-2 first:border-t-0">
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-medium">{d.entregador}</p>
-                <p className="text-[12px] text-secundario tabular-nums">
-                  {d.ultimoAcerto
-                    ? `Última entrega de dinheiro: ${kz(d.ultimoAcerto.valor)} em ${new Date(d.ultimoAcerto.ts).toLocaleDateString("pt-PT")}`
-                    : "Ainda não te entregou dinheiro"}
-                </p>
+                {d.ultimoAcerto && (
+                  <p className="text-[12px] text-secundario tabular-nums">
+                    Último: {kz(d.ultimoAcerto.valor)} · {new Date(d.ultimoAcerto.ts).toLocaleDateString("pt-PT")}
+                  </p>
+                )}
               </div>
               <p className={`text-[16px] font-medium tabular-nums ${d.emMao > 0 ? "" : "text-secundario"}`}>{kz(d.emMao)}</p>
               {confirmar === d.entregador ? (
@@ -306,8 +301,31 @@ function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
           {aviso}
         </p>
       )}
-      <p className="text-[12px] leading-4 text-secundario">É o que cada um cobrou em dinheiro e ainda não te entregou. Quando te entregar, carrega em «Zerar»: fica a zero aqui e no telemóvel dele.</p>
-    </Bloco>
+    </Painel>
+  );
+}
+
+/** Barras horizontais com nome, valor e a % do total. */
+function Barras({ linhas, kz }: { linhas: { nome: string; valor: number; cor: string }[]; kz: (n: number) => string }) {
+  const maximo = Math.max(1, ...linhas.map((l) => l.valor));
+  const total = linhas.reduce((s, l) => s + l.valor, 0);
+  return (
+    <div className="flex flex-col gap-2.5">
+      {linhas.map((l) => (
+        <div key={l.nome} className="flex flex-col gap-1">
+          <p className="flex justify-between gap-2 text-[13px] tabular-nums">
+            <span className="truncate">{l.nome}</span>
+            <span className="shrink-0">
+              <strong>{kz(l.valor)}</strong>
+              {total > 0 && <span className="text-secundario"> · {Math.round((l.valor / total) * 100)}%</span>}
+            </span>
+          </p>
+          <div className="h-2.5 overflow-hidden rounded-full bg-lienzo">
+            <div className="dash-barra-h h-full rounded-full" style={{ width: `${(l.valor / maximo) * 100}%`, background: l.cor }} />
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

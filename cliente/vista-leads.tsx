@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, CalendarDays, Pin, X } from "lucide-react";
+import { BellOff, CalendarDays, Pin, Search, X } from "lucide-react";
 import { traducirServidor, fechaPt } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -383,8 +383,8 @@ function Tarjeta(p: {
   return (
     <article
       data-lead={id}
-      className={`relative rounded-[10px] border border-linea bg-white px-3 py-3 shadow-[0_1px_2px_rgba(20,20,20,0.04)] outline-2 -outline-offset-2 transition-[outline-color,border-color] duration-200 ease-out ${
-        lead ? "hover:border-[#cfcdc8]" : ""
+      className={`relative rounded-[14px] border border-linea bg-white px-3.5 py-3 shadow-[0_1px_2px_rgba(20,20,20,0.04)] outline-2 -outline-offset-2 transition-[outline-color,border-color,box-shadow] duration-200 ease-out ${
+        lead ? "hover:border-[#cfcdc8] hover:shadow-[0_6px_16px_rgba(0,0,0,0.07)]" : ""
       }`}
       style={{ outlineColor: borde ?? "transparent" }}
     >
@@ -486,7 +486,13 @@ export function VistaLeads(
       ? todos.filter((l) => l.estado === "visita" && ["entregue", "cancelado", "remarcado", "imprevisto"].includes(etapaPipeline(l, entregas.filter((e) => e.leadId === l.id)) ?? "")).map((l) => l.id)
       : [],
   );
-  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre && !fora.has(l.id));
+  // Procurar por nome ou número, e ver só uma coluna (no telemóvel poupa deslizar).
+  const [busca, setBusca] = useState("");
+  const [so, setSo] = useState<Columna | null>(null);
+  const termo = busca.trim().toLowerCase();
+  const digitosBusca = termo.replace(/\D/g, "");
+  const combina = (l: Lead) => !termo || l.nombre.toLowerCase().includes(termo) || (digitosBusca.length >= 3 && l.telefono.includes(digitosBusca));
+  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre && !fora.has(l.id) && combina(l));
   const publicidad = todos.filter((l) => l.estado === "spam").length;
   const cerrados = todos.filter((l) => !!l.cierre && l.estado !== "spam").length;
   const resaltados = useResaltados(enTablero);
@@ -571,19 +577,45 @@ export function VistaLeads(
           </a>
         </section>
       ) : (
-        <section ref={seccion} className="grid grid-cols-3 items-start gap-4 max-lg:grid-cols-1" aria-label={frases.seccionClientes}>
-          {COLUMNAS.map(({ id, punto, orden }) => {
+        <>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full border border-linea bg-white px-3.5 focus-within:border-tinta/40 sm:max-w-xs">
+            <Search aria-hidden className="size-4 shrink-0 text-secundario" strokeWidth={1.75} />
+            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Procurar" aria-label="Procurar cliente" className="min-w-0 flex-1 bg-transparent text-[14px] outline-none" />
+            {busca && (
+              <button type="button" aria-label="Limpar" onClick={() => setBusca("")} className="cursor-pointer text-secundario">
+                <X className="size-4" strokeWidth={1.75} />
+              </button>
+            )}
+          </label>
+          <div className="flex flex-wrap gap-0.5 rounded-full border border-linea bg-white p-1">
+            {[{ id: null, nome: "Todos", n: enTablero.length }, ...COLUMNAS.map((c) => ({ id: c.id, nome: nombres[c.id], n: porColumna[c.id].length }))].map((c) => (
+              <button
+                key={c.id ?? "todos"}
+                type="button"
+                aria-pressed={so === c.id}
+                onClick={() => setSo(c.id)}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] transition ${so === c.id ? "bg-tinta font-medium text-white" : "hover:bg-lienzo"}`}
+              >
+                {c.nome}
+                <span className={`rounded-full px-1.5 text-[11px] tabular-nums ${so === c.id ? "bg-white/20" : "bg-lienzo text-secundario"}`}>{c.n}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <section ref={seccion} className={`grid items-start gap-4 ${so ? "grid-cols-1" : "grid-cols-3 max-lg:grid-cols-1"}`} aria-label={frases.seccionClientes}>
+          {COLUMNAS.filter((c) => !so || c.id === so).map(({ id, punto, orden }) => {
             const leads = porColumna[id];
             const provisionalesAqui = id === "asistente" ? provisionales : [];
             return (
               <div key={id} className={`flex min-w-0 flex-col gap-2 ${orden}`}>
-                <h2 className="flex h-7 items-center gap-2 px-1.5 text-[13px] leading-[18px] font-medium">
-                  <span aria-hidden className={`size-2 shrink-0 rounded-full ${punto}`} />
+                <h2 className="flex h-7 items-center gap-2 px-1.5 text-[14px] leading-[18px] font-semibold">
+                  <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${punto}`} />
                   {nombres[id]}
-                  <span className="font-normal text-secundario tabular-nums">{leads.length + provisionalesAqui.length}</span>
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-secundario tabular-nums">{leads.length + provisionalesAqui.length}</span>
                 </h2>
                 {/* La bandeja acaba con su última tarjeta; vacía, guarda el alto de una. */}
-                <div className="flex min-h-[88px] flex-col gap-2 rounded-[12px] bg-black/[0.035] p-1.5">
+                <div className={`min-h-[88px] gap-2 rounded-[16px] bg-black/[0.035] p-1.5 ${so ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3" : "flex flex-col"}`}>
                   {/* Una sola lista: la tarjeta provisional y la real comparten clave, y el nodo se conserva. */}
                   {[...provisionalesAqui.map((e) => tarjeta(e.leadId, undefined, e)), ...leads.map((lead) => tarjeta(lead.id, lead, porLead[lead.id]))]}
                 </div>
@@ -591,6 +623,7 @@ export function VistaLeads(
             );
           })}
         </section>
+        </>
       )}
     </div>
   );

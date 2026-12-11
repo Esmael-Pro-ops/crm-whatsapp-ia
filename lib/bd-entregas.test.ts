@@ -214,3 +214,18 @@ describe("fixar, citar e editar", () => {
     expect(f).toEqual({ conversas: {}, mensagens: {} });
   });
 });
+
+describe("conversa com o entregador", () => {
+  it("edita e apaga só as próprias; reações dos dois lados", async () => {
+    const { acaoMensagemEntrega, guardarMensagemEntrega, leerMensagensEntrega } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "c1" }) }]);
+    const id = (await guardarMensagemEntrega({ entregaId: "c1", de: "equipa", autor: "Loja", texto: "Olá" }))!;
+    expect(await acaoMensagemEntrega("c1", id, "entregador", { acao: "editar", texto: "x" })).toBeTypeOf("string");
+    expect(await acaoMensagemEntrega("c1", id, "equipa", { acao: "editar", texto: "Olá João" })).toBeNull();
+    expect(await acaoMensagemEntrega("c1", id, "entregador", { acao: "reagir", emoji: "👍" })).toBeNull();
+    expect((await leerMensagensEntrega("c1"))[0]).toMatchObject({ texto: "Olá João", editada: true, reacoes: { entregador: "👍" } });
+    expect(await acaoMensagemEntrega("c1", id, "entregador", { acao: "apagar" })).toBeTypeOf("string");
+    expect(await acaoMensagemEntrega("c1", id, "equipa", { acao: "apagar" })).toBeNull();
+    expect(await leerMensagensEntrega("c1")).toEqual([]);
+  });
+});

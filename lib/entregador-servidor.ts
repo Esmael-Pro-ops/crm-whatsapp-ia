@@ -67,3 +67,16 @@ export function trocaDeCorpo(
   }
   return { producto: p.nombre, cantidad, precio: p.precio };
 }
+
+/** El cuerpo de una acción sobre un mensaje de la conversación de una entrega, o el error. */
+export function acaoDeCorpo(c: unknown): { acao: "editar"; texto: string } | { acao: "apagar" } | { acao: "reagir"; emoji: string } | string {
+  const x = c as { acao?: unknown; texto?: unknown; emoji?: unknown } | null;
+  if (x?.acao === "apagar") return { acao: "apagar" };
+  if (x?.acao === "editar" && typeof x.texto === "string") return { acao: "editar", texto: x.texto };
+  if (x?.acao === "reagir" && typeof x.emoji === "string") {
+    const emoji = x.emoji.trim();
+    if (emoji && (emoji.length > 16 || /[\p{L}\p{N}\s]/u.test(emoji))) return "Escolhe um emoji";
+    return { acao: "reagir", emoji };
+  }
+  return "Ação desconhecida";
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
-import { ChevronLeft, ChevronRight, MapPin, Phone } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Clock, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
 import type { CatalogoEntregas, Entrega, EstadoEntregaDomicilio, Pagamento } from "@/lib/entregas";
@@ -9,6 +9,7 @@ import { formatoImporte } from "@/lib/regional";
 import type { Bd } from "@/lib/tipos";
 import { abrirCliente } from "./navegacion";
 import { useNegocio } from "./negocio";
+import { Kpi } from "./pecas-dashboard";
 
 // Entregas a domicilio, por día: lo que marca el asistente y lo que cierra el entregador. Debajo, los
 // productos y las zonas con su tasa; al guardarlos por primera vez, el asistente pasa a marcar entregas.
@@ -88,37 +89,44 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   return (
     <section className="flex flex-col gap-4" aria-label="Entregas">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setDia(sumarDias(dia, -1))} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo" aria-label="Dia anterior">
-          <ChevronLeft className="size-4" aria-hidden />
-        </button>
-        <input
-          type="date"
-          value={dia}
-          onChange={(e) => e.target.value && setDia(e.target.value)}
-          className="rounded-[8px] border border-linea bg-white px-3 py-1.5 text-[14px]"
-          aria-label="Dia"
-        />
-        <button type="button" onClick={() => setDia(sumarDias(dia, 1))} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo" aria-label="Dia seguinte">
-          <ChevronRight className="size-4" aria-hidden />
-        </button>
+        <div className="flex items-center rounded-full border border-linea bg-white p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <button type="button" onClick={() => setDia(sumarDias(dia, -1))} className="cursor-pointer rounded-full p-2 hover:bg-lienzo" aria-label="Dia anterior">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <label className="relative min-w-40 cursor-pointer text-center text-[15px] font-semibold">
+            {prefijo}
+            {textoDiaPt(dia)}
+            <input
+              type="date"
+              value={dia}
+              onChange={(e) => e.target.value && setDia(e.target.value)}
+              onClick={(e) => (e.currentTarget as HTMLInputElement & { showPicker?: () => void }).showPicker?.()}
+              className="absolute inset-0 cursor-pointer opacity-0"
+              aria-label="Escolher o dia"
+            />
+          </label>
+          <button type="button" onClick={() => setDia(sumarDias(dia, 1))} className="cursor-pointer rounded-full p-2 hover:bg-lienzo" aria-label="Dia seguinte">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </div>
         {dia !== hoy && (
-          <button type="button" onClick={() => setDia(hoy)} className="cursor-pointer rounded-[8px] px-3 py-1.5 text-[14px] text-secundario hover:bg-fondo">
+          <button type="button" onClick={() => setDia(hoy)} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-2 text-[13px] hover:bg-lienzo">
             Hoje
           </button>
         )}
-        <p className="ml-1 text-[15px] font-medium">
-          {prefijo}
-          {textoDiaPt(dia)}
-        </p>
+        <div className="ml-auto">
+          <AnalisarConversas depois={cargar} />
+        </div>
       </div>
 
-      <AnalisarConversas depois={cargar} />
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Resumo titulo="Por entregar" valor={String(activas.length)} detalhe={activas.length ? `${kz(activas.reduce((s, e) => s + e.total, 0))} a cobrar` : ""} />
-        <Resumo titulo="Entregues" valor={String(entregues.length)} detalhe={entregues.length ? kz(entregues.reduce((s, e) => s + e.total, 0)) : ""} />
-        <Resumo titulo="Falhadas" valor={String(falhadas.length)} detalhe="" />
-        <Resumo titulo="Remarcadas" valor={String(lista.filter((e) => e.estado === "remarcada").length)} detalhe="" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Kpi icone={Clock} titulo="Por entregar" valor={activas.length} cor="#d9932f" />
+        <Kpi icone={PackageCheck} titulo="Entregues" valor={entregues.length} cor="#2f9e6e" atraso={60} />
+        <Kpi icone={PackageX} titulo="Falhadas" valor={falhadas.length} cor="#e0584b" atraso={120} />
+        <Kpi icone={CalendarClock} titulo="Remarcadas" valor={lista.filter((e) => e.estado === "remarcada").length} cor="#a3a9b5" atraso={180} />
+        <div className="col-span-2 lg:col-span-1">
+          <Kpi icone={TrendingUp} titulo="Faturado" valor={entregues.reduce((s, e) => s + e.total, 0)} kz={kz} cor="#f97316" atraso={240} />
+        </div>
       </div>
 
       <NovaEntrega
@@ -138,17 +146,23 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
       {entregas === null ? (
         <p className="text-[14px] text-secundario">A carregar…</p>
       ) : lista.length === 0 ? (
-        <p className="rounded-[12px] border border-linea bg-white px-6 py-10 text-center text-[14px] leading-5 text-secundario">
-          Sem entregas neste dia. As que o assistente marcar aparecem aqui.
-        </p>
+        <p className="rounded-[16px] border border-dashed border-linea bg-white px-6 py-10 text-center text-[14px] text-secundario">Sem entregas neste dia.</p>
       ) : (
-        <details open={abertas} onToggle={(ev) => setAbertas((ev.target as HTMLDetailsElement).open)} className="rounded-[12px] border border-linea bg-white">
-          <summary className="cursor-pointer px-4 py-3 text-[15px] font-medium">
-            Entregas do dia ({lista.length})
+        <details open={abertas} onToggle={(ev) => setAbertas((ev.target as HTMLDetailsElement).open)} className="rounded-[16px] border border-linea bg-white">
+          <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 text-[15px] font-semibold">
+            Entregas do dia
+            <span className="rounded-full bg-lienzo px-2 py-0.5 text-[12px] font-medium text-secundario tabular-nums">{lista.length}</span>
           </summary>
           <ul className="flex flex-col gap-2 border-t border-linea p-3">
             {lista.map((e) => (
-              <FilaEntrega key={e.id} e={e} kz={kz} cambiar={cambiar} produtos={produtos} />
+              <FilaEntrega
+                key={e.id}
+                e={e}
+                kz={kz}
+                cambiar={cambiar}
+                produtos={produtos}
+                destinos={lista.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
+              />
             ))}
           </ul>
         </details>
@@ -275,11 +289,13 @@ function FilaEntrega({
   kz,
   cambiar,
   produtos,
+  destinos,
 }: {
   e: Entrega;
   kz: (n: number) => string;
   cambiar: (id: string, c: Record<string, unknown>) => Promise<void>;
   produtos: { nombre: string; precio: number }[];
+  destinos: { id: string; nome: string }[];
 }) {
   const [local, setLocal] = useState("");
   const [motivo, setMotivo] = useState(e.motivo ?? "");
@@ -288,7 +304,7 @@ function FilaEntrega({
   const aberta = e.estado === "agendada" || e.estado === "em_rota";
 
   return (
-    <li className="flex flex-col gap-3 rounded-[12px] border border-linea bg-white px-4 py-3">
+    <li className="dash-entra flex flex-col gap-3 rounded-[14px] border border-linea bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)]">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-[15px] font-medium tabular-nums">{e.hora || "Sem hora"}</span>
         <button type="button" onClick={() => abrirCliente(e.leadId)} className="cursor-pointer text-[15px] font-medium underline-offset-2 hover:underline">
@@ -329,7 +345,7 @@ function FilaEntrega({
       {(aberta || e.estado === "entregue") && produtos.length > 0 && <AlterarProduto e={e} kz={kz} produtos={produtos} cambiar={cambiar} />}
 
       <div className="max-w-xl">
-        <ConversaEntrega base={`/api/entregas/${encodeURIComponent(e.id)}`} eu="equipa" recarregar={e.actualizadoEn} />
+        <ConversaEntrega base={`/api/entregas/${encodeURIComponent(e.id)}`} eu="equipa" recarregar={e.actualizadoEn} destinos={destinos} />
       </div>
 
       {e.localPorConfirmar && aberta && (
@@ -402,19 +418,22 @@ function AnalisarConversas({ depois }: { depois: () => Promise<void> }) {
     }
   };
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[12px] border border-linea bg-white px-4 py-3">
-      <p className="min-w-0 flex-1 text-[13px] text-secundario">
-        As entregas que combinas tu pelo WhatsApp entram aqui sozinhas: uns minutos depois da conversa, e o CRM revê as tuas conversas a cada 20 minutos. Para rever já as dos últimos 7 dias:
-      </p>
+    <div className="flex flex-col items-end gap-1">
       <button
         type="button"
         disabled={aAnalisar}
         onClick={() => void analisar()}
-        className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] font-medium text-white disabled:cursor-wait disabled:opacity-60"
+        title="Rever as conversas dos últimos 7 dias e apontar as entregas combinadas"
+        className="flex cursor-pointer items-center gap-1.5 rounded-full border border-linea bg-white px-3 py-2 text-[13px] hover:bg-lienzo disabled:cursor-wait disabled:opacity-60"
       >
-        {aAnalisar ? "A analisar… (pode demorar)" : "Analisar conversas"}
+        <Sparkles className={`size-4 ${aAnalisar ? "animate-pulse" : ""}`} aria-hidden />
+        {aAnalisar ? "A analisar…" : "Analisar conversas"}
       </button>
-      {texto && <p role="status" className="w-full text-[13px]">{texto}</p>}
+      {texto && (
+        <p role="status" className="text-[12px] text-secundario">
+          {texto}
+        </p>
+      )}
     </div>
   );
 }

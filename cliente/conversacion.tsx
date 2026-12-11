@@ -1,15 +1,15 @@
 "use client";
 
-import { BellOff, ChevronDown, Contact, LoaderCircle, Pin, PinOff, PowerOff, Reply, SendHorizontal, Smile, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { BellOff, ChevronDown, Contact, LoaderCircle, Paperclip, Pin, PinOff, PowerOff, Reply, SendHorizontal, Smile, X } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { esperaDecisaoContacto } from "@/lib/contacto-telemovel";
 import { vinoDeLaWeb } from "@/lib/fuente";
 import { textoVentana, ventana24h, volvioAEscribir } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
 import { confirmar } from "./confirmaciones";
-import { cerrarVisita, decidirContacto, desfaseServidor, fixarConversa, permitirMensajes, responderAMano } from "./datos";
-import { recarregarFixados, responderA, useFixados, useRespondendo } from "./fixados";
+import { cerrarVisita, decidirContacto, desfaseServidor, enviarArquivoAoCliente, fixarConversa, permitirMensajes, responderAMano } from "./datos";
+import { recarregarFixados, responderA, useFixados, useRascunho, useRespondendo } from "./fixados";
 import { Ficha } from "./ficha";
 import { Hilo } from "./hilo";
 import { useNegocio } from "./negocio";
@@ -273,6 +273,17 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
   const ejemplo = esEjemplo(lead);
   const [emojis, setEmojis] = useState(false);
   const citada = useRespondendo(lead.id);
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const escolherArquivo = useRef<HTMLInputElement>(null);
+  const previa = useMemo(() => (arquivo?.type.startsWith("image/") ? URL.createObjectURL(arquivo) : null), [arquivo]);
+  useEffect(() => () => void (previa && URL.revokeObjectURL(previa)), [previa]);
+  // «Editar e reenviar» de uma mensagem: o texto dela entra na caixa.
+  const rascunho = useRascunho(lead.id);
+  useEffect(() => {
+    if (!rascunho) return;
+    setTexto(rascunho.texto.slice(0, LARGO_MAXIMO));
+    requestAnimationFrame(() => campo.current?.focus());
+  }, [rascunho]);
 
   // El emoji entra donde está el cursor, como en el WhatsApp.
   const porEmoji = (e: string) => {
@@ -300,10 +311,11 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
 
   const enviar = async () => {
     const limpio = texto.trim();
-    if (!limpio || enviando || ejemplo) return;
+    if ((!limpio && !arquivo) || enviando || ejemplo) return;
     setEnviando(true);
     setError(null);
-    const fallo = await responderAMano(lead.id, limpio, citada?.id);
+    const fallo = arquivo ? await enviarArquivoAoCliente(lead.id, arquivo, limpio, citada?.id) : await responderAMano(lead.id, limpio, citada?.id);
+    if (!fallo) setArquivo(null);
     setEnviando(false);
     if (fallo) {
       setError(fallo);
@@ -339,6 +351,23 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
           </button>
         </div>
       )}
+      {arquivo && (
+        <div className="mb-2 flex items-center gap-2 rounded-[10px] border border-linea bg-lienzo px-3 py-2">
+          {previa ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={previa} alt="" className="size-12 rounded-[8px] object-cover" />
+          ) : (
+            <Paperclip aria-hidden className="size-5 text-secundario" strokeWidth={1.75} />
+          )}
+          <p className="min-w-0 flex-1 truncate text-[13px]">
+            {arquivo.name}
+            <span className="block text-[12px] text-secundario">O que escreveres vai como legenda</span>
+          </p>
+          <button type="button" aria-label="Tirar o ficheiro" onClick={() => setArquivo(null)} className="flex size-7 cursor-pointer items-center justify-center rounded-full text-secundario hover:bg-white">
+            <X className="size-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
       {emojis && !ejemplo && (
         <div role="listbox" aria-label="Emojis" className="mb-2 grid max-h-40 grid-cols-10 gap-0.5 overflow-y-auto rounded-[10px] border border-linea bg-white p-1.5 max-sm:grid-cols-8">
           {EMOJIS.map((e) => (
@@ -358,6 +387,31 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
           className={`flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-secundario hover:bg-lienzo hover:text-tinta disabled:cursor-default disabled:opacity-40 ${emojis ? "bg-lienzo text-tinta" : ""}`}
         >
           <Smile className="size-[20px]" strokeWidth={1.75} />
+        </button>
+        <input
+          ref={escolherArquivo}
+          type="file"
+          accept="image/jpeg,image/png,application/pdf"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            e.target.value = "";
+            if (f && f.size > (f.type.startsWith("image/") ? 5 : 16) * 1024 * 1024) {
+              setError(f.type.startsWith("image/") ? "A foto passa de 5 MB" : "O ficheiro passa de 16 MB");
+              return;
+            }
+            setArquivo(f);
+          }}
+        />
+        <button
+          type="button"
+          aria-label="Anexar foto ou documento"
+          title="Anexar foto ou documento"
+          disabled={ejemplo}
+          onClick={() => escolherArquivo.current?.click()}
+          className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] text-secundario hover:bg-lienzo hover:text-tinta disabled:cursor-default disabled:opacity-40"
+        >
+          <Paperclip className="size-[20px]" strokeWidth={1.75} />
         </button>
         <label htmlFor="respuesta-manual" className="sr-only">
           Mensagem para {lead.nombre}
@@ -385,7 +439,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
         <button
           type="submit"
           aria-label="Enviar pelo WhatsApp"
-          disabled={ejemplo || !texto.trim() || enviando}
+          disabled={ejemplo || (!texto.trim() && !arquivo) || enviando}
           className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-tinta text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:cursor-default disabled:bg-tinta/25"
         >
           {enviando ? <LoaderCircle className="size-[18px] animate-spin" strokeWidth={1.75} /> : <SendHorizontal className="size-[18px]" strokeWidth={1.75} />}
@@ -399,10 +453,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
             {error}
           </p>
         ) : (
-          <p className="text-secundario">
-            {ventana && <span className="text-tinta/80">{ventana}. </span>}
-            Sai pelo WhatsApp a partir do número do negócio.
-          </p>
+          <p className="text-secundario">{ventana && <span className="text-tinta/80">{ventana}</span>}</p>
         )}
         {conLlevarloYo && !ejemplo && (
           <button

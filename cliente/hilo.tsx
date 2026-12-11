@@ -1,13 +1,13 @@
 "use client";
 
-import { Check, CheckCheck, ChevronDown, CircleAlert, Copy, FileText, Forward, Mic, Pin, PinOff, Reply, Trash2, X } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, CircleAlert, Copy, FileText, Forward, Mic, Pencil, Pin, PinOff, Reply, Trash2, X } from "lucide-react";
 import { traducirServidor } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CUERPOS_CONOCIDOS } from "@/lib/configuracion";
 import { agruparMensajes, asistenteCallado, esperaDesde, type Grupo } from "@/lib/hilo";
 import type { Lead, Mensaje } from "@/lib/tipos";
 import { apagarMensagem, fixarMensagem, reagirMensagem, responderAMano } from "./datos";
-import { recarregarFixados, responderA, useFixados } from "./fixados";
+import { porNaCaixa, recarregarFixados, responderA, useFixados } from "./fixados";
 import { useNegocio } from "./negocio";
 import { haceCuanto } from "./piezas";
 
@@ -105,7 +105,7 @@ function MenuMensagem(p: { m: Mensaje; lead: Lead; deCliente: boolean; fixada: b
   };
   const botao = "flex h-9 cursor-pointer items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] hover:bg-lienzo focus-visible:outline-2 focus-visible:outline-tinta";
   return (
-    <div role="menu" className={`z-10 mt-1 flex flex-col gap-1 rounded-[12px] border border-linea bg-white p-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.12)] ${p.deCliente ? "self-start" : "self-end"}`}>
+    <div id={`menu-${m.id}`} role="menu" className={`dash-entra z-10 mt-1 flex flex-col gap-1 rounded-[12px] border border-linea bg-white p-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.12)] ${p.deCliente ? "self-start" : "self-end"}`}>
       <div className="flex items-center gap-0.5">
         {REACOES.map((e) => (
           <button
@@ -167,6 +167,19 @@ function MenuMensagem(p: { m: Mensaje; lead: Lead; deCliente: boolean; fixada: b
             className={botao}
           >
             <Forward aria-hidden className="size-4" strokeWidth={1.75} /> Reencaminhar
+          </button>
+        )}
+        {!p.deCliente && texto && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              p.fechar();
+              porNaCaixa(lead.id, texto);
+            }}
+            className={botao}
+          >
+            <Pencil aria-hidden className="size-4" strokeWidth={1.75} /> Editar e reenviar
           </button>
         )}
         {confirmarApagar ? (
@@ -288,7 +301,7 @@ function Burbuja({ m, tipo, ultima, abrirMenu, citada, irPara }: { m: Mensaje; t
         type="button"
         aria-label="Opções da mensagem"
         onClick={abrirMenu}
-        className="absolute top-0.5 right-0.5 z-[1] flex size-7 cursor-pointer items-center justify-center rounded-full bg-white/80 text-secundario opacity-60 hover:opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover/msg:opacity-100"
+        className={`absolute top-1 z-[1] flex size-7 cursor-pointer items-center justify-center rounded-full border border-linea bg-white text-secundario shadow-sm opacity-70 hover:opacity-100 focus-visible:opacity-100 sm:opacity-0 sm:group-hover/msg:opacity-100 ${deCliente ? "-right-9" : "-left-9"}`}
       >
         <ChevronDown className="size-4" strokeWidth={2} />
       </button>
@@ -305,7 +318,7 @@ function Burbuja({ m, tipo, ultima, abrirMenu, citada, irPara }: { m: Mensaje; t
           Nota de voz · transcrita
         </span>
       )}
-      <p className="break-words whitespace-pre-wrap pr-5">
+      <p className="break-words whitespace-pre-wrap">
         {texto}
         {/* El hueco de la hora, para que no pise la última línea. */}
         {!fallido && <span aria-hidden className={`inline-block h-3 ${conMarca ? "w-[58px]" : "w-[42px]"} ${m.editada ? "pl-[46px]" : ""}`} />}
@@ -358,6 +371,10 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
   const { zona, cfg } = useNegocio();
   const caja = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  // O menu de uma mensagem lá em baixo fica à vista.
+  useEffect(() => {
+    if (menu) requestAnimationFrame(() => document.getElementById(`menu-${menu}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }, [menu]);
   const fixados = useFixados(lead.id);
   const fixadaId = fixados.mensagens[lead.id] ?? null;
   const porId = useMemo(() => new Map(lead.mensajes.map((x) => [x.id, x])), [lead.mensajes]);

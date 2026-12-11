@@ -67,3 +67,21 @@ export function useRespondendo(leadId: string): Mensaje | null {
   );
   return r && r.leadId === leadId ? r.mensagem : null;
 }
+
+// Um texto para pôr na caixa de escrever (editar e reenviar uma mensagem).
+let rascunho: { leadId: string; texto: string; n: number } | null = null;
+
+export function porNaCaixa(leadId: string, texto: string): void {
+  rascunho = { leadId, texto, n: (rascunho?.n ?? 0) + 1 };
+  avisar();
+}
+
+/** O último texto mandado para a caixa desta conversa (muda `n` a cada vez). */
+export function useRascunho(leadId: string): { texto: string; n: number } | null {
+  const r = useSyncExternalStore(
+    suscribir,
+    () => rascunho,
+    () => null,
+  );
+  return r && r.leadId === leadId ? r : null;
+}

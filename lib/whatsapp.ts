@@ -108,6 +108,30 @@ export function enviarTexto(telefono: string, texto: string, respondeA?: string)
 }
 
 /**
+ * Envía una foto o un documento: primero se sube a Meta (da un id) y luego se manda el mensaje con él.
+ * Devuelve el id del mensaje (wamid).
+ */
+export async function enviarArquivo(
+  telefono: string,
+  a: { tipo: "image" | "document"; mime: string; nome: string; datos: Uint8Array; legenda?: string; respondeA?: string },
+): Promise<string> {
+  if (destinoModoPrueba()) throw new ErrorWhatsApp(NO_DISPONIBLE_EN_PRUEBA, undefined, NO_DISPONIBLE_EN_PRUEBA);
+  const { base, numero, token } = destino();
+  const form = new FormData();
+  form.append("messaging_product", "whatsapp");
+  form.append("type", a.mime);
+  form.append("file", new Blob([a.datos as BlobPart], { type: a.mime }), a.nome);
+  const r = await fetch(`${base}/${numero}/media`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(60_000) });
+  const datos = (await r.json().catch(() => ({}))) as { id?: string; error?: { code?: number; message?: string } };
+  if (!r.ok || !datos.id) {
+    const e = explicarMeta(datos.error?.code, datos.error?.message ?? `Meta respondió ${r.status}`);
+    throw new ErrorWhatsApp(`${e.titulo}. ${e.solucion}`, datos.error?.code, datos.error?.message);
+  }
+  const corpo = a.tipo === "image" ? { id: datos.id, ...(a.legenda ? { caption: a.legenda } : {}) } : { id: datos.id, filename: a.nome, ...(a.legenda ? { caption: a.legenda } : {}) };
+  return enviarA(telefono, { type: a.tipo, [a.tipo]: corpo, ...(a.respondeA ? { context: { message_id: a.respondeA } } : {}) });
+}
+
+/**
  * Descarga un archivo que ha mandado el cliente, como una nota de voz. Son dos pasos: Meta da
  * una URL temporal para el id y esa URL también pide el token.
  */

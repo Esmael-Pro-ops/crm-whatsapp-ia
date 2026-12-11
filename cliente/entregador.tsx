@@ -175,7 +175,16 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
       <ul className="flex flex-col gap-3 px-4 pt-4">
         {dados.entregas.length === 0 && <li className="rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Sem entregas neste dia.</li>}
         {[...porFazer, ...feitas].map((e) => (
-          <Cartao key={e.id} e={e} kz={kz} hoy={dados.hoy} mudou={carregar} erro={setErro} produtos={dados.produtos ?? []} />
+          <Cartao
+            key={e.id}
+            e={e}
+            kz={kz}
+            hoy={dados.hoy}
+            mudou={carregar}
+            erro={setErro}
+            produtos={dados.produtos ?? []}
+            destinos={dados.entregas.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
+          />
         ))}
       </ul>
         </>
@@ -326,6 +335,7 @@ function Cartao({
   mudou,
   erro,
   produtos,
+  destinos,
 }: {
   e: Entrega;
   kz: (n: number) => string;
@@ -333,6 +343,7 @@ function Cartao({
   mudou: () => Promise<void>;
   erro: (s: string) => void;
   produtos: { nome: string; preco: number }[];
+  destinos: { id: string; nome: string }[];
 }) {
   const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou">(null);
   const [motivo, setMotivo] = useState("");
@@ -434,7 +445,7 @@ function Cartao({
       {aberta && <TrocarProduto e={e} kz={kz} produtos={produtos} mudou={mudou} erro={erro} />}
       {aberta && <TaxaExtra e={e} kz={kz} mudou={mudou} erro={erro} />}
 
-      <ConversaEntrega base={`/api/entregador/entregas/${encodeURIComponent(e.id)}`} eu="entregador" grande />
+      <ConversaEntrega base={`/api/entregador/entregas/${encodeURIComponent(e.id)}`} eu="entregador" grande destinos={destinos} />
 
       {aberta && painel === null && (
         <div className="grid grid-cols-2 gap-2">

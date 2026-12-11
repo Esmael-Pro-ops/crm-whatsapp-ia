@@ -366,6 +366,18 @@ export function responderAMano(leadId: string, texto: string, respondeA?: string
   return accion("/api/responder", { leadId, texto, ...(respondeA ? { respondeA } : {}) });
 }
 
+/** Manda una foto o un documento al cliente (lo que se escriba va de leyenda). */
+export async function enviarArquivoAoCliente(leadId: string, f: File, legenda: string, respondeA?: string): Promise<string | null> {
+  const datos = await new Promise<string>((ok, falha) => {
+    const leitor = new FileReader();
+    leitor.onload = () => ok(String(leitor.result).split(",")[1] ?? "");
+    leitor.onerror = () => falha(leitor.error);
+    leitor.readAsDataURL(f);
+  }).catch(() => null);
+  if (datos === null) return "Não foi possível ler o ficheiro";
+  return accion("/api/responder/arquivo", { leadId, mime: f.type, nome: f.name, datos, legenda, ...(respondeA ? { respondeA } : {}) });
+}
+
 /** Reacciona con un emoji a un mensaje (vacío lo quita). También le llega al cliente por WhatsApp. */
 export function reagirMensagem(leadId: string, mensagemId: string, emoji: string): Promise<string | null> {
   return accion("/api/mensagens", { leadId, mensagemId, acao: "reagir", emoji });
