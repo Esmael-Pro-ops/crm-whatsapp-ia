@@ -67,13 +67,15 @@ describe("dashboard", () => {
 
   it("o lucro real desconta o custo do vendido, o entregador, os anúncios e as despesas; o pessoal não", () => {
     expect(calcularDashboard({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31")).toMatchObject({
-      faturamento: 15000,
+      // A taxa adicional (200) é do entregador: não entra no faturamento nem no custo.
+      faturamento: 15000 - 200,
       custoProdutos: 6000,
-      entregadores: 1000 + 3000 + 200,
+      // 2 produtos entregues: 2 × 1000, mais a taxa da zona.
+      entregadores: 2 * 1000 + 3000,
       anuncios: 10000 + 11000,
       despesas: 5000,
       retiradas: 2000,
-      lucro: 15000 - 6000 - 4200 - 21000 - 5000,
+      lucro: 14800 - 6000 - 5000 - 21000 - 5000,
     });
   });
 
@@ -81,10 +83,10 @@ describe("dashboard", () => {
     expect(caixa({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config, pagamentos: [{ valor: 4200 }] })).toBe(15000 - 30000 - 7000 - 4200 - 21000);
   });
 
-  it("os ganhos do entregador: fixo + taxa da zona + adicional; falhadas não contam", () => {
+  it("os ganhos do entregador: fixo por produto + taxa da zona + adicional; falhadas não contam", () => {
     const g = ganhosDosEntregadores(ents, [], ["João"], 1000, ["2026-12-01", "2026-12-07"]);
-    expect(g).toEqual([{ entregador: "João", semana: 4200, entregasSemana: 1, aReceber: 4200, ultimoPagamento: null }]);
-    expect(ganhosDosEntregadores(ents, [{ entregador: "João", valor: 4200, ts: 5 }], ["João"], 1000, ["2026-12-01", "2026-12-07"])[0].aReceber).toBe(0);
+    expect(g).toEqual([{ entregador: "João", semana: 5200, entregasSemana: 1, aReceber: 5200, ultimoPagamento: null }]);
+    expect(ganhosDosEntregadores(ents, [{ entregador: "João", valor: 5200, ts: 5 }], ["João"], 1000, ["2026-12-01", "2026-12-07"])[0].aReceber).toBe(0);
   });
 
   it("o câmbio de cada dia e as despesas fixas", () => {

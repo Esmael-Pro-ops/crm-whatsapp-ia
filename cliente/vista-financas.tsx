@@ -496,7 +496,7 @@ function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinanc
         </div>
 
         <div className="flex flex-col gap-2">
-          <p className="text-[13px] font-medium">Pagamento fixo por entrega</p>
+          <p className="text-[13px] font-medium">Pagamento ao entregador por produto entregue</p>
           <div className="flex gap-1.5">
             <input inputMode="numeric" value={base} onChange={(e) => setBase(e.target.value)} className={`${campo} w-32`} />
             <button type="button" onClick={() => void enviar({ pagamentoBaseEntregador: Number(base.replace(/\D/g, "")) }, "Guardado.")} className="cursor-pointer rounded-[8px] bg-tinta px-3 py-2 text-[13px] text-white">

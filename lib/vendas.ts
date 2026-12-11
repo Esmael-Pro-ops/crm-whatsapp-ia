@@ -138,9 +138,11 @@ export function resumirEntregas(entregas: Entrega[], desde: string, hasta: strin
     if (e.dia < desde || e.dia > hasta) continue;
     if (e.estado === "entregue") {
       r.vendas += 1;
-      r.faturado += e.total;
+      // Sem a taxa adicional: essa é do entregador.
+      const receita = e.total - (e.taxaExtra ?? 0);
+      r.faturado += receita;
       r.taxas += e.taxa;
-      if (e.pagamento) r.porPagamento[e.pagamento] += e.total;
+      if (e.pagamento) r.porPagamento[e.pagamento] += receita;
       const q = de(e.entregador);
       q.entregues += 1;
       q.cobrado += e.total;
@@ -152,7 +154,7 @@ export function resumirEntregas(entregas: Entrega[], desde: string, hasta: strin
       const nombreZona = e.zona ?? "Sem zona";
       const z = zonas.get(nombreZona) ?? { zona: nombreZona, entregues: 0, valor: 0 };
       z.entregues += 1;
-      z.valor += e.total;
+      z.valor += receita;
       zonas.set(nombreZona, z);
     } else if (e.estado === "cancelada" || e.estado === "imprevisto") {
       r.falhadas += 1;

@@ -85,9 +85,21 @@ export const CONFIG_FINANCAS: ConfigFinancas = {
   acertoCaixa: null,
 };
 
-/** Lo que gana el entregador por una entrega: el fijo, la tasa de la zona y la adicional. Fallida: nada. */
+/**
+ * Lo que gana el entregador por una entrega: el fijo por cada unidad entregada (2 productos, 2 veces),
+ * la tasa de la zona y la adicional. Fallida: nada.
+ */
 export function ganhoDaEntrega(e: Entrega, base: number): number {
-  return e.estado === "entregue" && (e.entregador ?? "").trim() ? base + e.taxa + (e.taxaExtra ?? 0) : 0;
+  // Por cada unidade entregue (2 produtos ao mesmo cliente = 2 × base), mais a taxa da zona e a adicional.
+  return e.estado === "entregue" && (e.entregador ?? "").trim() ? base * Math.max(1, e.cantidad) + e.taxa + (e.taxaExtra ?? 0) : 0;
+}
+
+/**
+ * O que a entrega deixa à empresa: o total cobrado sem a taxa adicional, que é do entregador
+ * (ele cobra-a ao cliente e fica com ela). É o que conta no faturamento.
+ */
+export function receitaDaEntrega(e: Entrega): number {
+  return e.total - (e.taxaExtra ?? 0);
 }
 
 /** Kz por dólar un día; 0 si aún no se ha apuntado ninguno. */
@@ -388,9 +400,10 @@ export function calcularDashboard(
   const despesas = despesasTodas.filter((l) => l.categoria !== CATEGORIA_PESSOAL).reduce((s, l) => s + l.valor, 0);
   const cats = new Map<string, number>();
   for (const l of despesasTodas) cats.set(l.categoria || "Outras", (cats.get(l.categoria || "Outras") ?? 0) + l.valor);
-  const faturamento = entregues.reduce((s, e) => s + e.total, 0);
+  const faturamento = entregues.reduce((s, e) => s + receitaDaEntrega(e), 0);
   const outrasEntradas = ls.filter((l) => l.tipo === "entrada").reduce((s, l) => s + l.valor, 0);
-  const entregadores = entregues.reduce((s, e) => s + ganhoDaEntrega(e, d.config.pagamentoBaseEntregador), 0);
+  // A taxa adicional não entra no faturamento, por isso também não conta aqui como custo.
+  const entregadores = entregues.reduce((s, e) => s + Math.max(0, ganhoDaEntrega(e, d.config.pagamentoBaseEntregador) - (e.taxaExtra ?? 0)), 0);
   const custo = anunciosNoPeriodo(custoDosAnuncios(d.gastoAnuncios, d.config, hoy), desde, hasta);
   const anuncios = custo.kz;
   const cp = Math.round(custoProdutos);
@@ -544,7 +557,7 @@ export function faturamentoPorProduto(entregas: Entrega[], desde: string, hasta:
     if (e.estado !== "entregue" || e.dia < desde || e.dia > hasta) continue;
     const k = normalizarTexto(e.producto);
     const x = m.get(k) ?? { produto: e.producto, valor: 0, unidades: 0 };
-    x.valor += e.total;
+    x.valor += receitaDaEntrega(e);
     x.unidades += e.cantidad;
     m.set(k, x);
   }
@@ -557,7 +570,7 @@ export function faturamentoPorDia(entregas: Entrega[], desde: string, hasta: str
   for (const e of entregas) {
     if (e.estado !== "entregue" || e.dia < desde || e.dia > hasta) continue;
     const x = m.get(e.dia) ?? { valor: 0, entregas: 0 };
-    x.valor += e.total;
+    x.valor += receitaDaEntrega(e);
     x.entregas += 1;
     m.set(e.dia, x);
   }

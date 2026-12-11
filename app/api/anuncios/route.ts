@@ -54,10 +54,10 @@ export async function GET(request: Request) {
     if (diaLead >= desde) doDia(diaLead).clientes += 1;
     for (const e of entregues.filter((e) => e.leadId === l.leadId)) {
       x.vendas += 1;
-      x.faturamento += e.total;
+      x.faturamento += e.total - (e.taxaExtra ?? 0);
       const y = doDia(e.dia);
       y.vendas += 1;
-      y.faturamento += e.total;
+      y.faturamento += e.total - (e.taxaExtra ?? 0);
     }
     porAnuncio.set(l.anuncioId, x);
   }

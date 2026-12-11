@@ -131,7 +131,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         <Kpi icone={PackageX} titulo="Falhadas" valor={falhadas.length} cor="#e0584b" atraso={120} />
         <Kpi icone={CalendarClock} titulo="Remarcadas" valor={lista.filter((e) => e.estado === "remarcada").length} cor="#a3a9b5" atraso={180} />
         <div className="col-span-2 lg:col-span-1">
-          <Kpi icone={TrendingUp} titulo="Faturado" valor={entregues.reduce((s, e) => s + e.total, 0)} kz={kz} cor="#f97316" atraso={240} />
+          <Kpi icone={TrendingUp} titulo="Faturado" valor={entregues.reduce((s, e) => s + e.total - (e.taxaExtra ?? 0), 0)} kz={kz} cor="#f97316" atraso={240} />
         </div>
       </div>
 
