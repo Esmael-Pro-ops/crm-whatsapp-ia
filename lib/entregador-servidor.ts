@@ -47,11 +47,23 @@ export function leerMensagemDeCuerpo(c: unknown): { texto: string; audio: { mime
 }
 
 /** {produto, quantidade} de una petición: el producto del catálogo y su precio, o el texto del error. */
-export function trocaDeCorpo(c: { produto?: unknown; quantidade?: unknown }, cat: CatalogoEntregas): { producto: string; cantidad: number; precio: number } | string {
+/** Lo más alto que se acepta como precio de una unidad escrito a mano. */
+export const PRECO_MAXIMO = 10_000_000;
+
+/** `comPreco`: la loja puede poner otro precio por unidad (un desconto); el entregador, no. */
+export function trocaDeCorpo(
+  c: { produto?: unknown; quantidade?: unknown; preco?: unknown },
+  cat: CatalogoEntregas,
+  comPreco = false,
+): { producto: string; cantidad: number; precio: number } | string {
   const nome = typeof c.produto === "string" ? c.produto.trim() : "";
   const p = nome ? buscarProducto(nome, cat) : null;
   if (!p) return "Escolhe um produto da lista";
   const cantidad = typeof c.quantidade === "number" && Number.isInteger(c.quantidade) ? c.quantidade : 1;
   if (cantidad < 1 || cantidad > 50) return "A quantidade vai de 1 a 50";
+  if (comPreco && c.preco !== undefined && c.preco !== null) {
+    if (typeof c.preco !== "number" || !Number.isInteger(c.preco) || c.preco < 0 || c.preco > PRECO_MAXIMO) return "O preço tem de ser um número inteiro de Kz";
+    return { producto: p.nombre, cantidad, precio: c.preco };
+  }
   return { producto: p.nombre, cantidad, precio: p.precio };
 }

@@ -19,11 +19,12 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return Response.json({ ok: true, entrega: nova });
   }
   if (c.produto !== undefined) {
-    const t = trocaDeCorpo(c, await leerCatalogoEntregas());
+    const t = trocaDeCorpo(c, await leerCatalogoEntregas(), true);
     if (typeof t === "string") return Response.json({ ok: false, error: t }, { status: 400 });
-    const entrega = await trocarProdutoEntrega(id, t, "Loja");
-    if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto antes de entregar" }, { status: 409 });
-    void avisarCambioAoEntregador(entrega, "Produto trocado").catch(() => {});
+    // A loja pode corrigir também uma entrega já entregue: o total e as contas mudam com ela.
+    const entrega = await trocarProdutoEntrega(id, t, "Loja", Date.now(), { tambemEntregue: true });
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto de uma entrega agendada, em rota ou entregue" }, { status: 409 });
+    if (entrega.estado !== "entregue") void avisarCambioAoEntregador(entrega, "Produto trocado").catch(() => {});
     return Response.json({ ok: true, entrega });
   }
   const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};

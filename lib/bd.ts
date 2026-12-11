@@ -2136,18 +2136,28 @@ export async function leadsDeAnuncios(): Promise<{ leadId: string; anuncioId: st
  * Cambia el producto o la cantidad de una entrega por hacer: precio del catálogo, y el total vuelve a
  * sumar la tasa de la zona y la adicional. Devuelve la entrega como queda, o null.
  */
-export async function trocarProdutoEntrega(id: string, p: { producto: string; cantidad: number; precio: number }, autor: string, ts = Date.now()): Promise<EntregaDomicilio | null> {
+/**
+ * Cambia el producto (y con él el precio y el total). El entregador solo antes de entregar; la loja
+ * también después (`tambemEntregue`), para corregir lo que de verdad se vendió: las cuentas salen de aquí.
+ */
+export async function trocarProdutoEntrega(
+  id: string,
+  p: { producto: string; cantidad: number; precio: number },
+  autor: string,
+  ts = Date.now(),
+  o: { tambemEntregue?: boolean } = {},
+): Promise<EntregaDomicilio | null> {
   let resultado: EntregaDomicilio | null = null;
   await transaccion(async (c) => {
     const subtotal = p.precio * p.cantidad;
     const [f] = await c.filas<FilaEntregaDomicilio>(
       `UPDATE entregas_domicilio SET producto = $1, cantidad = $2, precio = $3, subtotal = $4, total = $4 + taxa + taxa_extra, actualizado_en = $5
-       WHERE id = $6 AND estado IN ('agendada', 'em_rota') RETURNING *`,
-      [p.producto, p.cantidad, p.precio, subtotal, ts, id],
+       WHERE id = $6 AND (estado IN ('agendada', 'em_rota') OR ($7 AND estado = 'entregue')) RETURNING *`,
+      [p.producto, p.cantidad, p.precio, subtotal, ts, id, !!o.tambemEntregue],
     );
     if (!f) return;
     resultado = aEntregaDomicilio(f);
-    await registrarActividad(c, f.lead_id, `troca-${id}-${ts}`, `Produto trocado para ${p.cantidad}× ${p.producto} (${autor})`, ts);
+    await registrarActividad(c, f.lead_id, `troca-${id}-${ts}`, `Produto trocado para ${p.cantidad}× ${p.producto} a ${p.precio} Kz (${autor}${f.estado === "entregue" ? ", depois de entregue" : ""})`, ts);
   });
   if (resultado) avisarCambio("leads");
   return resultado;

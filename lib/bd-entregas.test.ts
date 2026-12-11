@@ -167,6 +167,9 @@ describe("troca de produto", () => {
     expect(e).toMatchObject({ producto: "Sabão mulato", precio: 7000, subtotal: 7000, total: 7000 + 3000 + 200 });
     await editarEntregaDomicilio("x1", { estado: "entregue", pagamento: "dinheiro" });
     expect(await trocarProdutoEntrega("x1", { producto: "Sabão preto", cantidad: 1, precio: 6000 }, "João")).toBeNull();
+    // A loja pode corrigir depois de entregue, com outro preço.
+    const corrigida = await trocarProdutoEntrega("x1", { producto: "Sabão preto", cantidad: 2, precio: 5500 }, "Loja", 30, { tambemEntregue: true });
+    expect(corrigida).toMatchObject({ estado: "entregue", producto: "Sabão preto", cantidad: 2, subtotal: 11000, total: 11000 + 3000 + 200 });
   });
 });
 
