@@ -125,7 +125,12 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <div className="col-span-2 rounded-[12px] bg-tinta px-4 py-4 text-white lg:col-span-1">
               <p className="text-[13px] opacity-75">Saldo de caixa</p>
               <p className="text-[28px] leading-9 font-medium tabular-nums">{kz(d.saldoCaixa)}</p>
-              <p className="text-[12px] opacity-75">Tudo o que entrou menos tudo o que saiu, desde o início.</p>
+              <p className="text-[12px] opacity-75">
+                {d.config.acertoCaixa
+                  ? `Acertado a ${new Date(d.config.acertoCaixa.em).toLocaleDateString("pt-PT")} com ${kz(d.config.acertoCaixa.valor)}; desde aí, cada entrada e saída.`
+                  : "Tudo o que entrou menos tudo o que saiu, desde o início."}
+              </p>
+              <AcertarCaixa feito={carregar} />
             </div>
             <Cartao titulo="Com os entregadores" valor={kz(d.comEntregadores)} detalhe="Dinheiro em mão" />
             <Cartao titulo="A pagar aos entregadores" valor={kz(aPagar)} detalhe="No domingo" />
@@ -1179,6 +1184,54 @@ function ImportarPlanilha({ feito, kz }: { feito: () => Promise<void>; kz: (n: n
         </>
       )}
       {msg && <p className="text-[13px]">{msg}</p>}
+    </div>
+  );
+}
+
+/** Escrever o dinheiro que há de verdade na caixa: o CRM guarda a diferença e segue daí. */
+function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
+  const [aberto, setAberto] = useState(false);
+  const [valor, setValor] = useState("");
+  const [erro, setErro] = useState("");
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)} className="mt-2 cursor-pointer rounded-[8px] border border-white/30 px-2.5 py-1 text-[12px] hover:bg-white/10">
+        Acertar com o dinheiro real
+      </button>
+    );
+  }
+  const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+  const guardar = async () => {
+    setErro("");
+    try {
+      await pedir("/api/financas/config", { method: "POST", body: JSON.stringify({ saldoCaixaReal: n }) });
+      setAberto(false);
+      setValor("");
+      await feito();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  };
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      <p className="text-[12px] opacity-75">Quanto dinheiro tens hoje, de verdade? (faz isto depois de importar a planilha)</p>
+      <div className="flex gap-2">
+        <input
+          autoFocus
+          inputMode="decimal"
+          value={valor}
+          onChange={(e) => setValor(e.target.value)}
+          placeholder="39 720,08"
+          className="w-36 rounded-[8px] border border-white/30 bg-transparent px-2.5 py-1.5 text-[14px] text-white placeholder:text-white/40"
+        />
+        <button type="button" disabled={!Number.isFinite(n) || valor.trim() === ""} onClick={() => void guardar()} className="cursor-pointer rounded-[8px] bg-white px-3 py-1.5 text-[13px] font-medium text-tinta disabled:opacity-50">
+          Guardar
+        </button>
+        <button type="button" onClick={() => setAberto(false)} className="cursor-pointer px-2 text-[13px] opacity-75">
+          Cancelar
+        </button>
+      </div>
+      {erro && <p className="text-[12px] text-error">{erro}</p>}
     </div>
   );
 }

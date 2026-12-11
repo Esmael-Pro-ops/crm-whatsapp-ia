@@ -46,3 +46,12 @@ describe("importar planilha", () => {
     expect(lerDados({})).toBeTypeOf("string");
   });
 });
+
+describe("acerto da caixa", () => {
+  it("soma o ajuste ao calculado", async () => {
+    const { caixa } = await import("./financas");
+    const base = { lancamentos: [], entregas: [ent({})], gastoAnuncios: [], pagamentos: [] };
+    expect(caixa({ ...base, config: CONFIG_FINANCAS })).toBe(6000);
+    expect(caixa({ ...base, config: { ...CONFIG_FINANCAS, acertoCaixa: { valor: 39720.08, ajuste: 33720.08, em: 1 } } })).toBe(39720.08);
+  });
+});

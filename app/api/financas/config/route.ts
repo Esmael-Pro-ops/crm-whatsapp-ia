@@ -1,4 +1,5 @@
-import { guardarConfigFinancas, leerConfigFinancas } from "@/lib/bd";
+import { guardarConfigFinancas, leerConfigFinancas, leerEntregasDomicilio, leerGastoAnuncios, leerLancamentos, leerPagamentosEntregador } from "@/lib/bd";
+import { caixa } from "@/lib/financas";
 import type { DespesaFixa } from "@/lib/financas";
 
 export const dynamic = "force-dynamic";
@@ -40,6 +41,15 @@ export async function POST(request: Request) {
     if (typeof x.kz !== "number" || !(x.kz > 0 && x.kz <= 10_000_000_000)) return erro("Escreve quantos Kz te custaram");
     const novo = { id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, usd: Math.round(x.usd * 100), kz: Math.round(x.kz) };
     cambios.pagamentosMeta = [...atual.pagamentosMeta, novo].slice(-500);
+  }
+  if (c.saldoCaixaReal !== undefined) {
+    // O dinheiro contado agora: a diferença para o calculado fica como acerto.
+    const v = c.saldoCaixaReal;
+    if (typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 100_000_000_000) return erro("Escreve o saldo de caixa em Kz");
+    const real = Math.round(v * 100) / 100;
+    const [lancamentos, entregas, gastoAnuncios, pagamentos] = await Promise.all([leerLancamentos(), leerEntregasDomicilio(), leerGastoAnuncios(), leerPagamentosEntregador()]);
+    const calculado = caixa({ lancamentos, entregas, gastoAnuncios, pagamentos, config: { ...atual, acertoCaixa: null } });
+    cambios.acertoCaixa = { valor: real, ajuste: Math.round((real - calculado) * 100) / 100, em: Date.now() };
   }
   if (c.metaDiaria !== undefined) {
     // A meta de um produto (unidades por dia); 0 tira-a.

@@ -65,6 +65,11 @@ export interface ConfigFinancas {
   despesasFixas: DespesaFixa[];
   /** Los gastos fijos de un mes que se han borrado a mano (ids «fixa-…»): no se vuelven a apuntar. */
   fixasApagadas: string[];
+  /**
+   * El saldo de caja contado de verdad: lo que faltaba o sobraba frente a lo calculado se guarda
+   * como ajuste, y a partir de ahí la caja sigue con cada entrada y salida.
+   */
+  acertoCaixa: { valor: number; ajuste: number; em: number } | null;
 }
 
 export const CONFIG_FINANCAS: ConfigFinancas = {
@@ -77,6 +82,7 @@ export const CONFIG_FINANCAS: ConfigFinancas = {
   contaAnuncios: null,
   despesasFixas: [],
   fixasApagadas: [],
+  acertoCaixa: null,
 };
 
 /** Lo que gana el entregador por una entrega: el fijo, la tasa de la zona y la adicional. Fallida: nada. */
@@ -394,7 +400,7 @@ export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gasto
   // Los anuncios salen de la caja cuando se paga a Meta, no cuando se gasta.
   const anuncios = custoDosAnuncios(d.gastoAnuncios, d.config, "9999-12-31").saidaCaixa;
   const pagos = d.pagamentos.reduce((s, p) => s + p.valor, 0);
-  return vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios;
+  return Math.round((vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios + (d.config.acertoCaixa?.ajuste ?? 0)) * 100) / 100;
 }
 
 export interface GanhosEntregador {
