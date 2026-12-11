@@ -48,6 +48,12 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const [error, setError] = useState("");
   const [abertas, setAbertas] = useState(true);
   const [produtos, setProdutos] = useState<{ nombre: string; precio: number }[]>([]);
+  const [entregadores, setEntregadores] = useState<string[]>([]);
+  useEffect(() => {
+    void pedir<{ entregadores?: { nombre: string }[] }>("/api/entregas/entregadores")
+      .then((r) => setEntregadores((r.entregadores ?? []).map((x) => x.nombre)))
+      .catch(() => {});
+  }, []);
   const kz = (n: number) => formatoImporte(n, moneda);
 
   useEffect(() => {
@@ -161,6 +167,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 kz={kz}
                 cambiar={cambiar}
                 produtos={produtos}
+                entregadores={entregadores}
                 destinos={lista.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
               />
             ))}
@@ -290,14 +297,22 @@ function FilaEntrega({
   cambiar,
   produtos,
   destinos,
+  entregadores,
 }: {
   e: Entrega;
   kz: (n: number) => string;
   cambiar: (id: string, c: Record<string, unknown>) => Promise<void>;
   produtos: { nombre: string; precio: number }[];
   destinos: { id: string; nome: string }[];
+  entregadores: string[];
 }) {
   const [local, setLocal] = useState("");
+  // Quem entregou: o que já está, ou o único entregador, ou o primeiro.
+  const [quem, setQuem] = useState(e.entregador || entregadores[0] || "");
+  useEffect(() => {
+    if (!quem && entregadores[0]) setQuem(entregadores[0]);
+  }, [entregadores, quem]);
+  const comQuem = (c: Record<string, unknown>) => (quem ? { ...c, entregador: quem } : c);
   const [motivo, setMotivo] = useState(e.motivo ?? "");
   const [novoDia, setNovoDia] = useState("");
   const estado = ESTADOS[e.estado];
@@ -342,6 +357,22 @@ function FilaEntrega({
         {e.motivo && <span>Motivo: {e.motivo}</span>}
       </div>
 
+      {/* Entregue sem entregador (fechada no painel antes): escolhe quem foi, para contar no resumo dele. */}
+      {(e.estado === "entregue" || e.estado === "cancelada" || e.estado === "imprevisto") && entregadores.length > 0 && (
+        <label className="flex w-fit items-center gap-2 text-[13px] text-secundario">
+          Entregador
+          <select
+            value={e.entregador ?? ""}
+            onChange={(ev) => void cambiar(e.id, { entregador: ev.target.value || null })}
+            className={`rounded-[8px] border bg-white px-2.5 py-1.5 text-[13px] text-tinta ${e.entregador ? "border-linea" : "border-atencion"}`}
+          >
+            {!e.entregador && <option value="">— escolhe —</option>}
+            {entregadores.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {(aberta || e.estado === "entregue") && produtos.length > 0 && <AlterarProduto e={e} kz={kz} produtos={produtos} cambiar={cambiar} />}
 
       <div className="max-w-xl">
@@ -365,18 +396,25 @@ function FilaEntrega({
 
       {aberta && (
         <div className="flex flex-col gap-2">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {entregadores.length > 0 && (
+              <select value={quem} onChange={(ev) => setQuem(ev.target.value)} aria-label="Entregador" className="rounded-[8px] border border-linea bg-white px-2.5 py-1.5 text-[13px]">
+                {entregadores.map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            )}
             {e.estado === "agendada" && <Boton onClick={() => cambiar(e.id, { estado: "em_rota" })}>Saiu para entrega</Boton>}
             {(["tpa", "dinheiro", "transferencia"] as const).map((p) => (
-              <Boton key={p} tono="ok" onClick={() => cambiar(e.id, { estado: "entregue", pagamento: p })}>
+              <Boton key={p} tono="ok" onClick={() => cambiar(e.id, comQuem({ estado: "entregue", pagamento: p }))}>
                 Entregue · {PAGAMENTOS_PT[p]}
               </Boton>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (para cancelada, imprevisto ou remarcada)" className="min-w-0 flex-1 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" />
-            <Boton tono="mal" onClick={() => cambiar(e.id, { estado: "cancelada", motivo: motivo || null })}>Cancelada</Boton>
-            <Boton tono="mal" onClick={() => cambiar(e.id, { estado: "imprevisto", motivo: motivo || null })}>Imprevisto</Boton>
+            <Boton tono="mal" onClick={() => cambiar(e.id, comQuem({ estado: "cancelada", motivo: motivo || null }))}>Cancelada</Boton>
+            <Boton tono="mal" onClick={() => cambiar(e.id, comQuem({ estado: "imprevisto", motivo: motivo || null }))}>Imprevisto</Boton>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Novo dia" />

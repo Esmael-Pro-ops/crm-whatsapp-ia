@@ -261,7 +261,7 @@ function GraficoDiario({ dias, usd, kz }: { dias: Dia[]; usd: (n: number) => str
   return (
     <div className="dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[15px] font-semibold">Dia a dia</p>
+        <p className="text-[15px] font-semibold">Evolução diária</p>
         <div className="flex flex-wrap gap-1">
           {METRICAS.map((m) => (
             <button

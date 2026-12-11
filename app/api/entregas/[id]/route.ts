@@ -1,4 +1,4 @@
-import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
+import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { trocaDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
 import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
@@ -39,6 +39,17 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (c.motivo !== undefined) {
     if (c.motivo !== null && (typeof c.motivo !== "string" || c.motivo.length > 500)) return Response.json({ ok: false, error: "Motivo no válido" }, { status: 400 });
     cambios.motivo = (c.motivo as string | null) || null;
+  }
+  // Quem fez a entrega: conta no resumo dele, no que recebe ao domingo e no dinheiro em mão.
+  if (c.entregador !== undefined) {
+    if (c.entregador !== null && (typeof c.entregador !== "string" || c.entregador.trim().length > 60)) return Response.json({ ok: false, error: "Entregador não válido" }, { status: 400 });
+    cambios.entregador = typeof c.entregador === "string" && c.entregador.trim() ? c.entregador.trim() : null;
+  }
+  if (cambios.estado && ["entregue", "cancelada", "imprevisto"].includes(cambios.estado) && cambios.entregador === undefined) {
+    // Fechada no painel sem dizer quem: se só há um entregador, foi ele.
+    const actual = await leerEntregaDomicilio(id);
+    const todos = await leerEntregadores();
+    if (actual && !(actual.entregador ?? "").trim() && todos.length === 1) cambios.entregador = todos[0].nombre;
   }
   if (c.dia !== undefined) {
     if (typeof c.dia !== "string" || !DIA.test(c.dia)) return Response.json({ ok: false, error: "Día no válido" }, { status: 400 });

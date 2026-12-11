@@ -196,7 +196,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           </div>
 
           {d.graficos && (
-            <Painel titulo="Faturamento" atraso={120}>
+            <Painel titulo="Faturamento por dia" atraso={120}>
               <GraficoDiario
                 dias={d.graficos.porDia}
                 kz={kz}
@@ -211,23 +211,23 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
           {d.graficos && (
             <div className="grid gap-3 lg:grid-cols-3">
-              <Painel titulo={dia ? "Meta do dia" : "Meta de hoje"} atraso={160}>
+              <Painel titulo={dia ? "Meta diária do dia" : "Meta diária de hoje"} atraso={160}>
                 <MetaGrafico linhas={d.graficos.metaHoje} />
               </Painel>
-              <Painel titulo="Com o entregador" atraso={200}>
+              <Painel titulo="Produtos com o entregador" atraso={200}>
                 <EntregadorGrafico linhas={d.graficos.comEntregador} />
               </Painel>
-              <Painel titulo="Por produto" atraso={240}>
+              <Painel titulo="Faturamento por produto" atraso={240}>
                 <FaturamentoGrafico linhas={d.graficos.porProduto} kz={kz} />
               </Painel>
             </div>
           )}
 
           <div className="grid gap-3 lg:grid-cols-2">
-            <Painel titulo="Stock" atraso={280}>
+            <Painel titulo="Stock disponível" atraso={280}>
               <StockGrafico stock={d.stock} kz={kz} />
             </Painel>
-            <Painel titulo="Despesas" atraso={320}>
+            <Painel titulo="Despesas por categoria" atraso={320}>
               {r.porCategoria.length === 0 ? (
                 <p className="text-[13px] text-secundario">—</p>
               ) : (
