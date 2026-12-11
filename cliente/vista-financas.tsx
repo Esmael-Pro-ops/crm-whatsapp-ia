@@ -22,7 +22,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { Bd } from "@/lib/tipos";
 import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
-import { Contador, Kpi, Painel } from "./pecas-dashboard";
+import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
 
 // El dashboard: el beneficio real del mes (ventas − coste de producto − entregadores − anuncios −
@@ -764,7 +764,7 @@ function Barra({ nome, valor, maximo, kz }: { nome: string; valor: number; maxim
         <span className="font-medium">{kz(valor)}</span>
       </p>
       <div className="h-2 overflow-hidden rounded-full bg-lienzo">
-        <div className="dash-barra-h h-full rounded-full bg-atencion" style={{ width: `${maximo > 0 ? Math.max(2, (valor / maximo) * 100) : 0}%` }} />
+        <div className="dash-barra-h h-full rounded-full" style={{ background: GRADIENTE_H, width: `${maximo > 0 ? Math.max(2, (valor / maximo) * 100) : 0}%` }} />
       </div>
     </div>
   );
@@ -845,7 +845,7 @@ function FaturamentoGrafico({ linhas, kz }: { linhas: { produto: string; valor: 
               <strong>{kz(l.valor)}</strong> <span className="text-secundario">· {total > 0 ? Math.round((l.valor / total) * 100) : 0}%</span>
             </span>
           </p>
-          <BarraPct pct={l.valor / maximo} cor="var(--color-marca)" etiqueta="" />
+          <BarraPct pct={l.valor / maximo} cor={GRADIENTE_H} etiqueta="" />
         </div>
       ))}
     </div>
@@ -867,7 +867,7 @@ function StockGrafico({ stock, kz }: { stock: LinhaStock[]; kz: (n: number) => s
             </span>
             <span className={`shrink-0 font-medium ${s.stock < 0 ? "text-error-texto" : s.stock <= 5 ? "text-atencion-texto" : ""}`}>{s.stock} un</span>
           </p>
-          <BarraPct pct={Math.max(0, s.stock) / maximo} cor={s.stock <= 5 ? AMARELO : "var(--color-conversacion)"} etiqueta="" />
+          <BarraPct pct={Math.max(0, s.stock) / maximo} cor={s.stock <= 5 ? AMARELO : GRADIENTE_H} etiqueta="" />
         </div>
       ))}
     </div>
@@ -1248,7 +1248,7 @@ function GraficoDiario({
                 style={{
                   height: `${altura}%`,
                   animationDelay: `${i * 12}ms`,
-                  background: sel ? "var(--color-tinta)" : d.valor > 0 ? "linear-gradient(180deg, #fb923c, #f97316)" : "var(--color-linea)",
+                  background: sel ? "var(--color-tinta)" : d.valor > 0 ? GRADIENTE_V : "var(--color-linea)",
                   opacity: selecionado && !sel ? 0.45 : 1,
                 }}
               />

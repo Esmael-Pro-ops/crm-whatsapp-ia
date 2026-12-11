@@ -10,7 +10,7 @@ import type { Bd } from "@/lib/tipos";
 import { agruparPipeline, ETAPAS_PIPELINE, NOMBRES_ETAPA, resumirEntregas, type EtapaPipeline } from "@/lib/vendas";
 import { abrirCliente } from "./navegacion";
 import { useNegocio } from "./negocio";
-import { Kpi, Painel } from "./pecas-dashboard";
+import { GRADIENTE_H, Kpi, Painel } from "./pecas-dashboard";
 
 // Vendas: arriba, cuánto se vendió y cobró en el periodo (y lo que trae cada entregador); debajo, el
 // pipeline con cada cliente en su columna. Todo sale de los clientes y las entregas que ya existen.
@@ -116,9 +116,9 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           <Barras
             kz={kz}
             linhas={[
-              { nome: "TPA", valor: resumo.porPagamento.tpa, cor: "#3b82c4" },
-              { nome: "Dinheiro", valor: resumo.porPagamento.dinheiro, cor: "#2f9e6e" },
-              { nome: "Transferência", valor: resumo.porPagamento.transferencia, cor: "#8b6fd6" },
+              { nome: "TPA", valor: resumo.porPagamento.tpa, cor: GRADIENTE_H },
+              { nome: "Dinheiro", valor: resumo.porPagamento.dinheiro, cor: GRADIENTE_H },
+              { nome: "Transferência", valor: resumo.porPagamento.transferencia, cor: GRADIENTE_H },
             ]}
           />
         </Painel>
@@ -154,12 +154,12 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
         {resumo.porProduto.length > 0 && (
           <Painel titulo="Produtos vendidos">
-            <Barras kz={kz} linhas={resumo.porProduto.map((p) => ({ nome: `${p.producto} · ${p.unidades} un`, valor: p.valor, cor: "var(--color-marca)" }))} />
+            <Barras kz={kz} linhas={resumo.porProduto.map((p) => ({ nome: `${p.producto} · ${p.unidades} un`, valor: p.valor, cor: GRADIENTE_H }))} />
           </Painel>
         )}
         {resumo.porZona.length > 0 && (
           <Painel titulo="Por zona">
-            <Barras kz={kz} linhas={resumo.porZona.map((z) => ({ nome: `${z.zona} · ${z.entregues}`, valor: z.valor, cor: "#f97316" }))} />
+            <Barras kz={kz} linhas={resumo.porZona.map((z) => ({ nome: `${z.zona} · ${z.entregues}`, valor: z.valor, cor: GRADIENTE_H }))} />
           </Painel>
         )}
       </div>

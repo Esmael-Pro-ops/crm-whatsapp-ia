@@ -1,4 +1,4 @@
-import { fechaEn } from "@/lib/agenda";
+import { fechaEn, sumarDias } from "@/lib/agenda";
 import { dinheiroDoEntregador, leerConfigFinancas, leerEntregasDomicilio, leerPagamentosEntregador } from "@/lib/bd";
 import { ganhoDaEntrega, ganhosDosEntregadores } from "@/lib/financas";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
@@ -23,15 +23,39 @@ export async function GET(request: Request) {
   const dele = entregas.filter((e) => e.estado === "entregue" && (e.entregador ?? "").trim() === entregador.nombre);
   const ganho = dele.reduce((s, e) => s + ganhoDaEntrega(e, fin.pagamentoBaseEntregador), 0);
   const conta = ganhosDosEntregadores(todas, pagamentos, [entregador.nombre], fin.pagamentoBaseEntregador, [desde, hasta]).find((g) => g.entregador === entregador.nombre);
+  // Para motivar: os últimos 7 dias, o melhor dia de sempre e esta semana contra a passada.
+  const minhas = todas.filter((e) => e.estado === "entregue" && (e.entregador ?? "").trim() === entregador.nombre);
+  const porDiaMap = new Map<string, { entregas: number; ganho: number }>();
+  for (const e of minhas) {
+    const x = porDiaMap.get(e.dia) ?? { entregas: 0, ganho: 0 };
+    x.entregas += 1;
+    x.ganho += ganhoDaEntrega(e, fin.pagamentoBaseEntregador);
+    porDiaMap.set(e.dia, x);
+  }
+  const ultimos7 = Array.from({ length: 7 }, (_, i) => sumarDias(hoy, i - 6)).map((dia) => ({ dia, ...(porDiaMap.get(dia) ?? { entregas: 0, ganho: 0 }) }));
+  let recorde = { dia: "", entregas: 0 };
+  for (const [dia, x] of porDiaMap) if (x.entregas > recorde.entregas) recorde = { dia, entregas: x.entregas };
+  const [semIni, semFim] = rangoDoPeriodo("semana", hoy);
+  const somar = (de: string, ate: string) => minhas.filter((e) => e.dia >= de && e.dia <= ate).reduce((s, e) => s + ganhoDaEntrega(e, fin.pagamentoBaseEntregador), 0);
+  const estaSemana = somar(semIni, semFim);
+  const semanaPassada = somar(sumarDias(semIni, -7), sumarDias(semIni, -1));
+  const r = resumirDoEntregador(entregas, entregador.nombre, desde, hasta);
+  const tentativas = r.entregues + r.falhadas;
   return Response.json(
     {
       ok: true,
       periodo,
+      ultimos7,
+      recorde,
+      hojeEntregas: porDiaMap.get(hoy)?.entregas ?? 0,
+      estaSemana,
+      semanaPassada,
+      taxaSucesso: tentativas ? Math.round((r.entregues / tentativas) * 100) : null,
       desde,
       hasta,
       entregador: entregador.nombre,
       moneda: config.regional.moneda,
-      resumo: resumirDoEntregador(entregas, entregador.nombre, desde, hasta),
+      resumo: r,
       emMao: dinheiro.emMao,
       ganho,
       aReceber: conta?.aReceber ?? 0,

@@ -81,3 +81,8 @@ export function Painel({ titulo, atraso = 0, children, acao }: { titulo: string;
   );
 }
 
+
+// A cor dos gráficos (a do «Do anúncio à venda»): do azul ao verde.
+export const GRADIENTE = "linear-gradient(135deg, #3b82f6, #2f9e6e)";
+export const GRADIENTE_H = "linear-gradient(90deg, #3b82f6, #2f9e6e)";
+export const GRADIENTE_V = "linear-gradient(180deg, #3b82f6, #2f9e6e)";

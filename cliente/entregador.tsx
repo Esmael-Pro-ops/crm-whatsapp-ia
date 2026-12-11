@@ -1,7 +1,8 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
-import { ChevronLeft, ChevronRight, Clock, LogOut, MapPin, Phone, Plus } from "lucide-react";
+import { Award, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Coins, LogOut, MapPin, Moon, Package, Phone, Plus, Sun, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Contador, GRADIENTE, GRADIENTE_H, GRADIENTE_V } from "./pecas-dashboard";
 import { useCallback, useEffect, useState } from "react";
 import type { Entrega, Pagamento } from "@/lib/entregas";
 import { formatoImporte, type Moneda } from "@/lib/regional";
@@ -91,6 +92,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
         <p className="truncate text-[16px] font-medium">{negocio}</p>
         <p className="text-[13px] text-secundario">{dados && !semSessao ? `Entregas · ${dados.entregador}` : "Entregas"}</p>
       </div>
+      <BotaoTemaEntregador />
       {dados && !semSessao && (
         <button
           type="button"
@@ -203,6 +205,12 @@ interface DadosResumo {
   ganho: number;
   aReceber: number;
   ultimoPagamento: { valor: number; ts: number } | null;
+  ultimos7?: { dia: string; entregas: number; ganho: number }[];
+  recorde?: { dia: string; entregas: number };
+  hojeEntregas?: number;
+  estaSemana?: number;
+  semanaPassada?: number;
+  taxaSucesso?: number | null;
 }
 
 const PERIODOS_RESUMO = [
@@ -211,7 +219,9 @@ const PERIODOS_RESUMO = [
   { id: "mes", texto: "Mês" },
 ] as const;
 
-/** O resumo do entregador: o que fez no dia, na semana ou no mês, e o dinheiro que tem em mão. */
+const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+
+/** O resumo do entregador: o que vai receber, o dinheiro em mão, os números e o que o motiva. */
 function Resumo({ kz, erro }: { kz: (n: number) => string; erro: (s: string) => void }) {
   const [periodo, setPeriodo] = useState<DadosResumo["periodo"]>("dia");
   const [d, setD] = useState<DadosResumo | null>(null);
@@ -230,64 +240,106 @@ function Resumo({ kz, erro }: { kz: (n: number) => string; erro: (s: string) => 
     };
   }, [periodo, erro]);
 
-  const dataCurta = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+  const dias = d?.ultimos7 ?? [];
+  const maximo = Math.max(1, ...dias.map((x) => x.entregas));
+  const variacao = d && d.semanaPassada ? Math.round((((d.estaSemana ?? 0) - d.semanaPassada) / d.semanaPassada) * 100) : null;
+  const recorde = d?.recorde?.entregas ?? 0;
+  const hoje = d?.hojeEntregas ?? 0;
+
   return (
     <div className="flex flex-col gap-3 px-4 pt-4">
-      <div className="rounded-[12px] bg-tinta px-4 py-4 text-white">
-        <p className="text-[14px] opacity-80">Dinheiro em mão</p>
-        <p className="text-[30px] leading-9 font-medium tabular-nums">{d ? kz(d.emMao) : "…"}</p>
-        <p className="text-[13px] opacity-80">
-          {d?.ultimoAcerto
-            ? `Última vez que entregaste: ${kz(d.ultimoAcerto.valor)} em ${new Date(d.ultimoAcerto.ts).toLocaleDateString("pt-PT")}`
-            : "Cobrado em dinheiro e ainda não entregue"}
+      <div className="dash-entra relative overflow-hidden rounded-[18px] px-5 py-5 text-[#ffffff] shadow-[0_10px_28px_rgba(59,130,246,0.25)]" style={{ background: GRADIENTE }}>
+        <div aria-hidden className="absolute -top-12 -right-10 size-36 rounded-full bg-[#ffffff]/15 blur-2xl" />
+        <p className="flex items-center gap-2 text-[14px] opacity-90">
+          <Coins className="size-4" aria-hidden /> Vais receber no domingo
         </p>
+        <p className="mt-1 text-[34px] leading-10 font-semibold tabular-nums">{d ? <Contador valor={d.aReceber} formato={kz} /> : "…"}</p>
+        {variacao !== null && (
+          <p className="mt-1 inline-flex items-center gap-1 rounded-full bg-[#ffffff]/20 px-2.5 py-1 text-[13px] font-medium">
+            {variacao >= 0 ? <TrendingUp className="size-4" aria-hidden /> : <TrendingDown className="size-4" aria-hidden />}
+            {variacao >= 0 ? "+" : ""}
+            {variacao}% que a semana passada
+          </p>
+        )}
       </div>
-      <div className="rounded-[12px] border border-ok/40 bg-white px-4 py-3">
-        <p className="text-[14px] text-secundario">Vais receber no domingo</p>
-        <p className="text-[26px] leading-8 font-medium tabular-nums text-ok-texto">{d ? kz(d.aReceber) : "…"}</p>
-        <p className="text-[12px] text-secundario">
-          {d?.ultimoPagamento ? `Último pagamento: ${kz(d.ultimoPagamento.valor)} em ${new Date(d.ultimoPagamento.ts).toLocaleDateString("pt-PT")}` : "Valor fixo por entrega, mais a taxa da zona e a adicional"}
-        </p>
+
+      <div className="dash-entra flex items-center gap-3 rounded-[16px] border border-linea bg-white px-4 py-3.5" style={{ animationDelay: "60ms" }}>
+        <span className="flex size-10 items-center justify-center rounded-[12px] bg-[#8b6fd6]/15 text-[#8b6fd6]">
+          <Wallet className="size-5" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] text-secundario">Dinheiro em mão</p>
+          <p className="text-[22px] leading-7 font-semibold tabular-nums">{d ? <Contador valor={d.emMao} formato={kz} /> : "…"}</p>
+        </div>
       </div>
-      <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Período">
+
+      {dias.length > 0 && (
+        <div className="dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4" style={{ animationDelay: "120ms" }}>
+          <p className="text-[15px] font-semibold">Últimos 7 dias</p>
+          <div className="flex h-32 items-end gap-2">
+            {dias.map((x, i) => (
+              <div key={x.dia} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
+                <span className="text-[12px] font-semibold tabular-nums">{x.entregas || ""}</span>
+                <span
+                  className="dash-barra block w-full rounded-t-[6px]"
+                  style={{ height: `${x.entregas ? Math.max(6, (x.entregas / maximo) * 100) : 3}%`, background: x.entregas ? GRADIENTE_V : "var(--color-linea)", animationDelay: `${i * 50}ms` }}
+                />
+                <span className={`text-[11px] ${i === dias.length - 1 ? "font-semibold" : "text-secundario"}`}>{i === dias.length - 1 ? "hoje" : DIAS_CURTOS[new Date(`${x.dia}T12:00:00Z`).getUTCDay()]}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {recorde > 0 && (
+        <div className="dash-entra flex flex-col gap-2 rounded-[16px] border border-linea bg-white px-4 py-4" style={{ animationDelay: "180ms" }}>
+          <p className="flex items-center gap-2 text-[15px] font-semibold">
+            <Award className="size-5 text-[#d9932f]" aria-hidden /> O teu recorde: {recorde} {recorde === 1 ? "entrega" : "entregas"} num dia
+          </p>
+          <div className="h-3 overflow-hidden rounded-full bg-lienzo">
+            <div className="dash-barra-h h-full rounded-full" style={{ width: `${Math.min(100, (hoje / recorde) * 100)}%`, background: GRADIENTE_H }} />
+          </div>
+          <p className="text-[13px] text-secundario">
+            {hoje >= recorde ? "Hoje bateste o teu recorde! 🎉" : `Hoje: ${hoje}. Faltam ${recorde - hoje + 1} para bateres o recorde 💪`}
+          </p>
+        </div>
+      )}
+
+      <div className="flex rounded-full border border-linea bg-white p-1" role="group" aria-label="Período">
         {PERIODOS_RESUMO.map((p) => (
           <button
             key={p.id}
             type="button"
             aria-pressed={periodo === p.id}
             onClick={() => setPeriodo(p.id)}
-            className={`cursor-pointer rounded-full border py-2 text-[15px] ${periodo === p.id ? "border-tinta bg-tinta text-white" : "border-linea bg-white"}`}
+            className={`flex-1 cursor-pointer rounded-full py-2 text-[15px] transition ${periodo === p.id ? "bg-tinta font-medium text-white" : ""}`}
           >
             {p.texto}
           </button>
         ))}
       </div>
       {d && (
-        <>
-          <p className="text-center text-[13px] text-secundario">{d.desde === d.hasta ? dataCurta(d.desde) : `${dataCurta(d.desde)} a ${dataCurta(d.hasta)}`}</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Numero titulo="Entregas feitas" valor={String(d.resumo.entregues)} />
-            <Numero titulo="Ganhaste" valor={kz(d.ganho)} />
-            <Numero titulo="Taxas de entrega" valor={kz(d.resumo.taxas)} />
-            <Numero titulo="Total cobrado" valor={kz(d.resumo.cobrado)} />
-            <Numero titulo="Cobrado em dinheiro" valor={kz(d.resumo.dinheiro)} />
-          </div>
-          {(d.resumo.falhadas > 0 || d.resumo.remarcadas > 0) && (
-            <p className="text-center text-[13px] text-secundario">
-              {d.resumo.falhadas} {d.resumo.falhadas === 1 ? "falhada" : "falhadas"} · {d.resumo.remarcadas} {d.resumo.remarcadas === 1 ? "remarcada" : "remarcadas"}
-            </p>
-          )}
-        </>
+        <div className="grid grid-cols-2 gap-2">
+          <Numero icone={Package} cor="#3b82f6" titulo="Entregas" valor={<Contador valor={d.resumo.entregues} />} />
+          <Numero icone={Coins} cor="#2f9e6e" titulo="Ganhaste" valor={<Contador valor={d.ganho} formato={kz} />} />
+          <Numero icone={CircleCheck} cor="#2f9e6e" titulo="Sucesso" valor={d.taxaSucesso == null ? "—" : `${d.taxaSucesso}%`} />
+          <Numero icone={Wallet} cor="#8b6fd6" titulo="Em dinheiro" valor={<Contador valor={d.resumo.dinheiro} formato={kz} />} />
+        </div>
       )}
     </div>
   );
 }
 
-function Numero({ titulo, valor }: { titulo: string; valor: string }) {
+function Numero({ titulo, valor, icone: Icone, cor }: { titulo: string; valor: React.ReactNode; icone: typeof Package; cor: string }) {
   return (
-    <div className="rounded-[12px] border border-linea bg-white px-3 py-3">
-      <p className="text-[13px] text-secundario">{titulo}</p>
-      <p className="text-[20px] leading-7 font-medium tabular-nums">{valor}</p>
+    <div className="dash-entra rounded-[16px] border border-linea bg-white px-3.5 py-3">
+      <p className="flex items-center gap-2 text-[13px] text-secundario">
+        <span className="flex size-7 items-center justify-center rounded-[9px]" style={{ background: `color-mix(in oklab, ${cor} 15%, transparent)`, color: cor }}>
+          <Icone className="size-4" aria-hidden />
+        </span>
+        {titulo}
+      </p>
+      <p className="mt-1.5 text-[20px] leading-7 font-semibold tabular-nums">{valor}</p>
     </div>
   );
 }
@@ -346,6 +398,7 @@ function Cartao({
   destinos: { id: string; nome: string }[];
 }) {
   const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou">(null);
+  const [expandida, setExpandida] = useState(e.estado === "em_rota");
   const [motivo, setMotivo] = useState("");
   const [novoDia, setNovoDia] = useState(sumarDias(hoy, 1));
   const aberta = e.estado === "agendada" || e.estado === "em_rota";
@@ -364,15 +417,28 @@ function Cartao({
   const botao = "cursor-pointer rounded-[10px] px-3 py-3 text-[15px] font-medium";
 
   return (
-    <li className={`flex flex-col gap-3 rounded-[14px] bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${aberta ? "" : "opacity-70"}`}>
-      <div className="flex items-baseline gap-2">
-        <span className="text-[18px] font-medium tabular-nums">{e.hora || "--:--"}</span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-medium">{e.nombre}</span>
-          <span className="block text-[13px] text-secundario tabular-nums">+{e.telefono}</span>
+    <li className={`dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${aberta ? "" : "opacity-75"}`}>
+      {/* Fechado: só a hora, o produto e o cliente. Toca para abrir. */}
+      <button type="button" aria-expanded={expandida} onClick={() => setExpandida(!expandida)} className="flex w-full cursor-pointer items-center gap-3 text-left">
+        <span className="flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-[12px] text-[#ffffff]" style={{ background: aberta ? GRADIENTE : "var(--color-secundario)" }}>
+          <span className="text-[17px] leading-5 font-semibold tabular-nums">{e.hora || "--:--"}</span>
         </span>
-        <span className="rounded-full bg-fondo px-2 py-0.5 text-[12px]">{ESTADO_TEXTO[e.estado]}</span>
-      </div>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[16px] font-semibold">
+            {e.cantidad}× {e.producto}
+          </span>
+          <span className="block truncate text-[13px] text-secundario">
+            {e.nombre} · {kz(e.total)}
+          </span>
+        </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <span className="rounded-full bg-fondo px-2 py-0.5 text-[12px]">{ESTADO_TEXTO[e.estado]}</span>
+          <ChevronDown aria-hidden className={`size-5 text-secundario transition-transform ${expandida ? "rotate-180" : ""}`} />
+        </span>
+      </button>
+      {expandida && (
+        <>
+      <p className="-mt-1 text-[13px] text-secundario tabular-nums">+{e.telefono}</p>
 
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[15px]">
@@ -516,6 +582,8 @@ function Cartao({
           </button>
         </div>
       )}
+        </>
+      )}
     </li>
   );
 }
@@ -634,5 +702,31 @@ function TaxaExtra({ e, kz, mudou, erro }: { e: Entrega; kz: (n: number) => stri
         </button>
       )}
     </div>
+  );
+}
+
+/** Claro ou escuro, como no painel (fica guardado neste telemóvel). */
+function BotaoTemaEntregador() {
+  const [escuro, setEscuro] = useState(false);
+  useEffect(() => setEscuro(document.documentElement.classList.contains("escuro")), []);
+  const Icone = escuro ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      aria-label={escuro ? "Tema claro" : "Tema escuro"}
+      onClick={() => {
+        const novo = !escuro;
+        document.documentElement.classList.toggle("escuro", novo);
+        try {
+          localStorage.setItem("tema", novo ? "escuro" : "claro");
+        } catch {
+          // Sem armazenamento: vale até recarregar.
+        }
+        setEscuro(novo);
+      }}
+      className="cursor-pointer rounded-[8px] p-2 text-secundario hover:bg-fondo"
+    >
+      <Icone className="size-5" aria-hidden />
+    </button>
   );
 }
