@@ -141,3 +141,16 @@ describe("custo real dos anúncios (pagamentos à Meta)", () => {
     expect(c.saidaCaixa).toBe(18200 + 13500);
   });
 });
+
+describe("pagamento à Meta sem dólares", () => {
+  it("paga tudo o que havia até esse dia; sem gasto registado, os Kz contam no dia", async () => {
+    const { custoDosAnuncios, anunciosNoPeriodo } = await import("./financas");
+    const g = [{ dia: "2026-12-01", centimos: 500, moeda: "USD" }, { dia: "2026-12-05", centimos: 300, moeda: "USD" }, { dia: "2026-12-10", centimos: 200, moeda: "USD" }];
+    const c = custoDosAnuncios(g, { pagamentosMeta: [{ id: "a", dia: "2026-12-05", usd: 0, kz: 11200 }], cambio: [] }, "2026-12-10");
+    expect(anunciosNoPeriodo(c, "2026-12-01", "2026-12-05")).toEqual({ kz: 11200, estimado: 0 });
+    expect(c.porPagar).toEqual({ usd: 2, kz: 2800 });
+    const s = custoDosAnuncios([], { pagamentosMeta: [{ id: "b", dia: "2026-12-01", usd: 0, kz: 11070 }, { id: "c", dia: "2026-12-09", usd: 0, kz: 22320 }], cambio: [] }, "2026-12-10");
+    expect(anunciosNoPeriodo(s, "2026-12-01", "2026-12-31").kz).toBe(33390);
+    expect(s.saidaCaixa).toBe(33390);
+  });
+});

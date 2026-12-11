@@ -141,7 +141,12 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             )}
           </div>
 
-          <LucroLiquido r={r} kz={kz} mesNome={`${MESES[m - 1]} de ${a}`} semCambio={r.anuncios === 0 && d.cambioHoje === 0} />
+          <div className="flex flex-col items-center gap-1 rounded-[12px] border border-linea bg-white px-4 py-6 text-center">
+            <p className="text-[14px] text-secundario">
+              {r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} da empresa · {MESES[m - 1]} de {a}
+            </p>
+            <p className={`text-[40px] leading-[48px] font-semibold tabular-nums ${r.lucro < 0 ? "text-error-texto" : "text-ok-texto"}`}>{kz(r.lucro)}</p>
+          </div>
 
           {d.graficos && (
             <div className="grid gap-3 lg:grid-cols-3">
@@ -197,6 +202,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             </Bloco>
           </div>
 
+          <Recolhivel id="lancamentos" titulo={`Lançamentos de ${MESES[m - 1]} (${d.lancamentos.length})`}>
           <Bloco titulo={`Lançamentos de ${MESES[m - 1]}`}>
             {d.lancamentos.length === 0 ? (
               <p className="text-[13px] text-secundario">Ainda não há lançamentos neste mês.</p>
@@ -229,6 +235,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               </ul>
             )}
           </Bloco>
+          </Recolhivel>
 
           {/* Em baixo: o que se regista. Abre e fecha como nas Entregas. */}
           <Recolhivel id="lancar" titulo="Registar compra, despesa ou entrada">
@@ -304,8 +311,8 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
         className="flex flex-wrap items-end gap-2"
         onSubmit={(ev) => {
           ev.preventDefault();
-          if (!(usdN > 0 && kzN > 0)) return setMsg("Escreve os dólares e os Kz");
-          void enviar({ pagamentoMeta: { dia, usd: usdN, kz: kzN } }, "Pagamento registado.").then(() => {
+          if (!(kzN > 0)) return setMsg("Escreve quantos Kz pagaste");
+          void enviar({ pagamentoMeta: { dia, ...(usdN > 0 ? { usd: usdN } : {}), kz: kzN } }, "Pagamento registado.").then(() => {
             setUsd("");
             setValorKz("");
           });
@@ -316,7 +323,7 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
           <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} className={campo} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Dólares pagos
+          Dólares (opcional)
           <input inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} placeholder="13" className={`${campo} w-28`} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-secundario">
@@ -326,7 +333,9 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
         <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50">
           Registar pagamento
         </button>
-        {cambio > 0 && <p className="w-full text-[12px] text-secundario">Câmbio deste pagamento: {kz(Math.round(cambio * 100) / 100)} por dólar</p>}
+        <p className="w-full text-[12px] text-secundario">
+          {cambio > 0 ? `Câmbio deste pagamento: ${kz(Math.round(cambio * 100) / 100)} por dólar` : "Sem os dólares, o pagamento conta como tudo o que estava por pagar à Meta até esse dia."}
+        </p>
       </form>
       {msg && <p className="text-[12px] text-secundario">{msg}</p>}
 
@@ -338,7 +347,8 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
                 {p.dia.slice(8, 10)}/{p.dia.slice(5, 7)}/{p.dia.slice(2, 4)}
               </span>
               <span className="flex-1">
-                {dolar(p.usd / 100)} · {kz(p.kz)} <span className="text-secundario">({kz(p.cambio)}/USD)</span>
+                {p.usd > 0 ? `${dolar(p.usd / 100)} · ` : ""}
+                {kz(p.kz)} {p.cambio > 0 && <span className="text-secundario">({kz(p.cambio)}/USD)</span>}
               </span>
               <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={() => enviar({ apagarPagamentoMeta: p.id }, "Pagamento apagado.")} />
             </li>
@@ -702,92 +712,6 @@ function Barra({ nome, valor, maximo, kz }: { nome: string; valor: number; maxim
   );
 }
 
-const CORES_CUSTO = {
-  produtos: "#8b6fd6",
-  entregadores: "var(--color-atencion)",
-  anuncios: "#3b82c4",
-  despesas: "#a3a9b5",
-  lucro: "var(--color-ok)",
-};
-
-/**
- * O lucro líquido do mês, em imagem: o número grande e a margem, e uma barra com o que se vendeu
- * dividida em para onde foi o dinheiro (produtos, entregadores, anúncios, despesas) e o que ficou.
- */
-function LucroLiquido({ r, kz, mesNome, semCambio }: { r: Dashboard; kz: (n: number) => string; mesNome: string; semCambio: boolean }) {
-  const entrou = r.faturamento + r.outrasEntradas;
-  const partes = [
-    { id: "produtos", nome: "Custo dos produtos", valor: r.custoProdutos },
-    { id: "entregadores", nome: "Entregadores", valor: r.entregadores },
-    { id: "anuncios", nome: r.anunciosEstimados > 0 ? "Anúncios Meta (parte estimada)" : "Anúncios Meta", valor: r.anuncios },
-    { id: "despesas", nome: "Despesas da empresa", valor: r.despesas },
-  ] as const;
-  const custos = partes.reduce((s, p) => s + p.valor, 0);
-  const prejuizo = r.lucro < 0;
-  // A barra tem a largura do maior: o que entrou, ou os custos se houve prejuízo.
-  const total = Math.max(entrou, custos, 1);
-  const pct = (v: number) => `${Math.round((v / total) * 1000) / 10}%`;
-  const margem = entrou > 0 ? Math.round((r.lucro / entrou) * 100) : 0;
-  const porVenda = r.entregasEntregues > 0 ? Math.round(r.lucro / r.entregasEntregues) : null;
-  return (
-    <div className="flex flex-col gap-4 rounded-[12px] border border-linea bg-white px-4 py-4">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <p className="text-[13px] text-secundario">{prejuizo ? "Prejuízo" : "Lucro líquido"} de {mesNome}</p>
-          <p className={`text-[34px] leading-10 font-semibold tabular-nums ${prejuizo ? "text-error-texto" : "text-ok-texto"}`}>{kz(r.lucro)}</p>
-        </div>
-        <div className="flex gap-6 text-right">
-          <div>
-            <p className="text-[12px] text-secundario">Vendeste</p>
-            <p className="text-[18px] font-medium tabular-nums">{kz(entrou)}</p>
-            <p className="text-[12px] text-secundario">{r.entregasEntregues} {r.entregasEntregues === 1 ? "entrega" : "entregas"}</p>
-          </div>
-          <div>
-            <p className="text-[12px] text-secundario">Margem</p>
-            <p className={`text-[18px] font-medium tabular-nums ${prejuizo ? "text-error-texto" : ""}`}>{entrou > 0 ? `${margem}%` : "—"}</p>
-            <p className="text-[12px] text-secundario">{porVenda !== null ? `${kz(porVenda)} por entrega` : ""}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex h-5 w-full overflow-hidden rounded-full bg-lienzo" role="img" aria-label="Para onde foi o dinheiro">
-        {partes.map((p) => (p.valor > 0 ? <div key={p.id} title={`${p.nome}: ${kz(p.valor)}`} style={{ width: pct(p.valor), background: CORES_CUSTO[p.id] }} /> : null))}
-        {!prejuizo && r.lucro > 0 && <div title={`Lucro: ${kz(r.lucro)}`} style={{ width: pct(r.lucro), background: CORES_CUSTO.lucro }} />}
-      </div>
-
-      <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-        {partes.map((p) => (
-          <li key={p.id} className="flex items-center gap-2 text-[13px] tabular-nums">
-            <span aria-hidden className="size-3 shrink-0 rounded-[3px]" style={{ background: CORES_CUSTO[p.id] }} />
-            <span className="flex-1 text-secundario">{p.nome}</span>
-            <span className="font-medium">{kz(p.valor)}</span>
-            <span className="w-12 text-right text-[12px] text-secundario">{entrou > 0 ? `${Math.round((p.valor / entrou) * 100)}%` : ""}</span>
-          </li>
-        ))}
-        <li className="flex items-center gap-2 text-[13px] font-medium tabular-nums">
-          <span aria-hidden className="size-3 shrink-0 rounded-[3px]" style={{ background: prejuizo ? "var(--color-error)" : CORES_CUSTO.lucro }} />
-          <span className="flex-1">{prejuizo ? "Prejuízo" : "Ficou para a empresa"}</span>
-          <span className={prejuizo ? "text-error-texto" : "text-ok-texto"}>{kz(r.lucro)}</span>
-          <span className="w-12 text-right text-[12px] text-secundario">{entrou > 0 ? `${margem}%` : ""}</span>
-        </li>
-      </ul>
-
-      {entrou > 0 && !prejuizo && (
-        <p className="rounded-[8px] bg-lienzo px-3 py-2 text-[13px] leading-5">
-          De cada <strong className="tabular-nums">{kz(1000)}</strong> que vendes, ficam <strong className="tabular-nums text-ok-texto">{kz(Math.round((r.lucro / entrou) * 1000))}</strong> de lucro para a empresa.
-        </p>
-      )}
-      {r.outrasEntradas > 0 && <p className="text-[12px] text-secundario">Inclui {kz(r.outrasEntradas)} de outras entradas.</p>}
-      {r.retiradas > 0 && <p className="text-[12px] text-secundario">Retiraste {kz(r.retiradas)} para ti (pessoal) neste mês — não conta no lucro.</p>}
-      {r.semCusto > 0 && (
-        <p className="text-[12px] leading-4 text-atencion-texto">
-          {r.semCusto} {r.semCusto === 1 ? "venda sem custo conhecido" : "vendas sem custo conhecido"}: regista as compras desses produtos com o valor pago, para o lucro ficar certo.
-        </p>
-      )}
-      {semCambio && <p className="text-[12px] leading-4 text-secundario">Para contar os anúncios, liga a conta no separador Anúncios e regista os pagamentos à Meta em baixo.</p>}
-    </div>
-  );
-}
 
 // ---- Gráficos ----
 

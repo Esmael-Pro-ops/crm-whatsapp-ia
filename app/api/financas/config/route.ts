@@ -37,9 +37,10 @@ export async function POST(request: Request) {
     // Um pagamento à Meta: os dólares comprados nesse dia e o que custaram em Kz.
     const x = c.pagamentoMeta as { dia?: unknown; usd?: unknown; kz?: unknown };
     if (typeof x?.dia !== "string" || !DIA.test(x.dia)) return erro("Escolhe o dia do pagamento");
-    if (typeof x.usd !== "number" || !(x.usd > 0 && x.usd <= 1_000_000)) return erro("Escreve quantos dólares pagaste");
+    // Sem dólares: paga tudo o que estava por pagar até esse dia.
+    if (x.usd !== undefined && x.usd !== null && (typeof x.usd !== "number" || !(x.usd >= 0 && x.usd <= 1_000_000))) return erro("Os dólares não são válidos");
     if (typeof x.kz !== "number" || !(x.kz > 0 && x.kz <= 10_000_000_000)) return erro("Escreve quantos Kz te custaram");
-    const novo = { id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, usd: Math.round(x.usd * 100), kz: Math.round(x.kz) };
+    const novo = { id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, usd: typeof x.usd === "number" ? Math.round(x.usd * 100) : 0, kz: Math.round(x.kz) };
     cambios.pagamentosMeta = [...atual.pagamentosMeta, novo].slice(-500);
   }
   if (c.saldoCaixaReal !== undefined) {

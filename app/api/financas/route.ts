@@ -27,6 +27,7 @@ import {
   metaDoDia,
   stockComEntregador,
 } from "@/lib/financas";
+import { normalizarTexto } from "@/lib/entregas";
 import { rangoDoPeriodo } from "@/lib/vendas";
 
 export const dynamic = "force-dynamic";
@@ -76,7 +77,10 @@ export async function GET(request: Request) {
       comEntregadores: dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0),
       entregadores: ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy)),
       lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
-      stock: calcularStock(lancamentos, entregas, catalogo.productos.map((p) => p.nombre)),
+      // Um produto que já não se vende (fora do catálogo) e sem stock não aparece.
+      stock: calcularStock(lancamentos, entregas, catalogo.productos.map((p) => p.nombre)).filter(
+        (s) => s.stock !== 0 || catalogo.productos.some((p) => normalizarTexto(p.nombre) === normalizarTexto(s.produto)),
+      ),
       produtos: catalogo.productos.map((p) => p.nombre),
       fornecedores: [...new Set(lancamentos.map((l) => l.fornecedor).filter(Boolean))].slice(0, 50),
       config,
@@ -93,7 +97,7 @@ export async function GET(request: Request) {
         pagamentos: [...config.pagamentosMeta]
           .sort((a, b) => b.dia.localeCompare(a.dia) || b.id.localeCompare(a.id))
           .slice(0, 30)
-          .map((p) => ({ ...p, cambio: Math.round(cambioDoPagamento(p) * 100) / 100 })),
+          .map((p) => ({ ...p, cambio: Math.round((custo.taxas.get(p.id) ?? cambioDoPagamento(p)) * 100) / 100 })),
       },
       anunciosAtualizado: gastoAnuncios.reduce((m, g) => Math.max(m, g.atualizadoEm), 0) || null,
     },

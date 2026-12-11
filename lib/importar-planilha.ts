@@ -167,7 +167,7 @@ export function previsualizar(d: DadosPlanilha, crm: { entregas: Entrega[]; lanc
       jaExiste,
       marcado: !jaExiste,
       precisaUsd: !p.usd,
-      nota: p.usd ? `${p.usd} USD` : "Escreve quantos dólares pagaste",
+      nota: p.usd ? `${p.usd} USD` : "Conta como custo dos anúncios. Os dólares são opcionais",
     });
   }
   (d.cargasEntregador ?? []).forEach((c, i) => {
@@ -265,12 +265,10 @@ export async function aplicar(d: DadosPlanilha, escolhidos: Set<string>, usd: Re
   for (const p of d.pagamentosMeta ?? []) {
     const chave = `meta:${p.n}`;
     if (!vale(chave)) continue;
+    // Sem dólares: paga tudo o que estava por pagar até esse dia.
     const dolares = p.usd ?? usd[chave];
-    if (!(typeof dolares === "number" && dolares > 0 && dolares <= 1_000_000)) {
-      saltados.push(`Pagamento à Meta de ${p.dia}: faltam os dólares`);
-      continue;
-    }
-    pagamentos.push({ id: `pm-plan-${p.n}`, dia: p.dia, usd: Math.round(dolares * 100), kz: p.kz });
+    const centimos = typeof dolares === "number" && dolares > 0 && dolares <= 1_000_000 ? Math.round(dolares * 100) : 0;
+    pagamentos.push({ id: `pm-plan-${p.n}`, dia: p.dia, usd: centimos, kz: p.kz });
     feitos++;
   }
   if (pagamentos.length !== config.pagamentosMeta.length) cambios.pagamentosMeta = pagamentos;

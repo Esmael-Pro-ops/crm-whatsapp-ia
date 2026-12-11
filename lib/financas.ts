@@ -33,7 +33,7 @@ export interface PagamentoMeta {
   id: string;
   /** AAAA-MM-DD */
   dia: string;
-  /** Dólares pagados, en céntimos. */
+  /** Dólares pagados, en céntimos. 0: no se sabe; paga todo lo que se debía hasta ese día. */
   usd: number;
   /** Kz que costaron esos dólares. */
   kz: number;
@@ -115,6 +115,8 @@ export interface CustoAnuncios {
   /** Kz por dólar del último pago; si no hay, el de la tabla de cambios de hoy (o 0). */
   cambioAtual: number;
   ultimoPagamento: PagamentoMeta | null;
+  /** El cambio efectivo de cada pago (por id), si pagó gasto. */
+  taxas: Map<string, number>;
 }
 
 /** Kz por dólar de un pago. */
@@ -133,9 +135,19 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
   const pagamentos = [...(config.pagamentosMeta ?? [])].sort((a, b) => a.dia.localeCompare(b.dia) || a.id.localeCompare(b.id));
   const ultimo = pagamentos.at(-1) ?? null;
   const dias = [...gastos].sort((a, b) => a.dia.localeCompare(b.dia)).map((g) => ({ ...g, resta: g.moeda === "AOA" ? 0 : g.centimos, real: g.moeda === "AOA" ? g.centimos / 100 : 0 }));
+  const taxas = new Map<string, number>();
+  const soltos = new Map<string, number>();
   for (const p of pagamentos) {
-    let falta = p.usd;
-    const taxa = cambioDoPagamento(p);
+    // Sin dólares: se paga todo lo que se debía hasta ese día (así funciona el límite de Meta).
+    const devido = dias.filter((d) => d.dia <= p.dia).reduce((s, d) => s + d.resta, 0);
+    let falta = p.usd > 0 ? p.usd : devido;
+    if (falta <= 0) {
+      // Sin gasto de Meta que pagar (de antes de conectar la cuenta): los Kz cuentan ese día.
+      soltos.set(p.dia, (soltos.get(p.dia) ?? 0) + p.kz);
+      continue;
+    }
+    const taxa = p.kz / (falta / 100);
+    taxas.set(p.id, taxa);
     for (let i = dias.length - 1; i >= 0 && falta > 0; i--) {
       const d = dias[i];
       if (d.dia > p.dia || d.resta <= 0) continue;
@@ -145,7 +157,8 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
       falta -= usa;
     }
   }
-  const cambioAtual = ultimo ? cambioDoPagamento(ultimo) : cambioDoDia(config.cambio, hoy);
+  const ultimaTaxa = [...pagamentos].reverse().find((p) => taxas.has(p.id));
+  const cambioAtual = ultimaTaxa ? taxas.get(ultimaTaxa.id)! : cambioDoDia(config.cambio, hoy);
   const porDia = new Map<string, { kz: number; estimado: number }>();
   let porPagarUsd = 0;
   let porPagarKz = 0;
@@ -155,7 +168,8 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
     if (d.resta > 0) {
       const depois = !!ultimo && d.dia >= ultimo.dia;
       // Después del último pago: al cambio de ese pago. Antes: a la tabla; si no hay, al primer pago.
-      const taxa = depois ? cambioAtual : cambioDoDia(config.cambio, d.dia) || (pagamentos[0] ? cambioDoPagamento(pagamentos[0]) : 0);
+      const primeira = pagamentos.find((p) => taxas.has(p.id));
+      const taxa = depois ? cambioAtual : cambioDoDia(config.cambio, d.dia) || (primeira ? taxas.get(primeira.id)! : 0);
       estimado = (d.resta / 100) * taxa;
       if (depois) {
         porPagarUsd += d.resta;
@@ -163,6 +177,10 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
       } else semRegisto += estimado;
     }
     porDia.set(d.dia, { kz: Math.round(d.real + estimado), estimado: Math.round(estimado) });
+  }
+  for (const [dia, kz] of soltos) {
+    const x = porDia.get(dia) ?? { kz: 0, estimado: 0 };
+    porDia.set(dia, { kz: x.kz + kz, estimado: x.estimado });
   }
   const pagos = pagamentos.reduce((s, p) => s + p.kz, 0);
   const emKwanzas = dias.filter((d) => d.moeda === "AOA").reduce((s, d) => s + d.real, 0);
@@ -172,6 +190,7 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
     saidaCaixa: Math.round(pagos + semRegisto + emKwanzas),
     cambioAtual,
     ultimoPagamento: ultimo,
+    taxas,
   };
 }
 
