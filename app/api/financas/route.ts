@@ -14,7 +14,7 @@ import {
   leerPagamentosEntregador,
 } from "@/lib/bd";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
-import { caixa, calcularDashboard, calcularStock, cambioDoDia, despesasFixasEmFalta, ganhosDosEntregadores, lancamentoDeCorpo } from "@/lib/financas";
+import { caixa, calcularDashboard, calcularStock, cambioDoPagamento, custoDosAnuncios, despesasFixasEmFalta, ganhosDosEntregadores, lancamentoDeCorpo } from "@/lib/financas";
 import { rangoDoPeriodo } from "@/lib/vendas";
 
 export const dynamic = "force-dynamic";
@@ -52,13 +52,14 @@ export async function GET(request: Request) {
     leerEntregadores(),
   ]);
   const base = { lancamentos, entregas, gastoAnuncios, config };
+  const custo = custoDosAnuncios(gastoAnuncios, config, hoy);
   return Response.json(
     {
       ok: true,
       mes,
       hoy,
       moeda: cfg.regional.moneda,
-      dashboard: calcularDashboard(base, desde, hasta),
+      dashboard: calcularDashboard(base, desde, hasta, hoy),
       saldoCaixa: caixa({ ...base, pagamentos }),
       comEntregadores: dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0),
       entregadores: ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy)),
@@ -67,7 +68,15 @@ export async function GET(request: Request) {
       produtos: catalogo.productos.map((p) => p.nombre),
       fornecedores: [...new Set(lancamentos.map((l) => l.fornecedor).filter(Boolean))].slice(0, 50),
       config,
-      cambioHoje: cambioDoDia(config.cambio, hoy),
+      cambioHoje: custo.cambioAtual,
+      meta: {
+        porPagar: custo.porPagar,
+        cambioAtual: Math.round(custo.cambioAtual * 100) / 100,
+        pagamentos: [...config.pagamentosMeta]
+          .sort((a, b) => b.dia.localeCompare(a.dia) || b.id.localeCompare(a.id))
+          .slice(0, 30)
+          .map((p) => ({ ...p, cambio: Math.round(cambioDoPagamento(p) * 100) / 100 })),
+      },
       anunciosAtualizado: gastoAnuncios.reduce((m, g) => Math.max(m, g.atualizadoEm), 0) || null,
     },
     SEM_CACHE,

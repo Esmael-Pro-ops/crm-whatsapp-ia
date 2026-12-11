@@ -24,6 +24,11 @@ interface Dados {
   config: ConfigFinancas;
   cambioHoje: number;
   anunciosAtualizado: number | null;
+  meta?: {
+    porPagar: { usd: number; kz: number } | null;
+    cambioAtual: number;
+    pagamentos: { id: string; dia: string; usd: number; kz: number; cambio: number }[];
+  };
 }
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -115,7 +120,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               {r.outrasEntradas > 0 && <Linha a="+ Outras entradas" b={kz(r.outrasEntradas)} />}
               <Linha a="− Custo dos produtos vendidos" b={`−${kz(r.custoProdutos)}`} fraco />
               <Linha a="− Entregadores (fixo + taxas por entrega)" b={`−${kz(r.entregadores)}`} fraco />
-              <Linha a="− Anúncios Meta" b={`−${kz(r.anuncios)}`} fraco />
+              <Linha a={r.anunciosEstimados > 0 ? `− Anúncios Meta (${kz(r.anunciosEstimados)} ainda estimado)` : "− Anúncios Meta"} b={`−${kz(r.anuncios)}`} fraco />
               <Linha a="− Despesas da empresa" b={`−${kz(r.despesas)}`} fraco />
               <p className={`mt-1 flex justify-between gap-3 border-t border-linea pt-2 text-[18px] font-medium tabular-nums ${r.lucro < 0 ? "text-error-texto" : "text-ok-texto"}`}>
                 <span>{r.lucro < 0 ? "Prejuízo" : "Lucro líquido"}</span>
@@ -146,6 +151,8 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               </div>
             </div>
           </div>
+
+          <PagamentosMeta meta={d.meta} hoje={d.hoy} kz={kz} feito={carregar} />
 
           <Bloco titulo="Pagamentos aos entregadores">
             {d.entregadores.length === 0 ? (
@@ -255,6 +262,100 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   );
 }
 
+/**
+ * Los pagos a Meta: cada vez que la cuenta se bloquea al límite, compras dólares al cambio del día y
+ * pagas. Aquí se apunta cuánto (USD) y cuánto costó (Kz); el coste de los anuncios sale de eso.
+ */
+function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: string; kz: (n: number) => string; feito: () => Promise<void> }) {
+  const [dia, setDia] = useState(hoje);
+  const [usd, setUsd] = useState("");
+  const [valorKz, setValorKz] = useState("");
+  const [msg, setMsg] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  const n = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
+  const usdN = n(usd);
+  const kzN = n(valorKz);
+  const cambio = usdN > 0 && kzN > 0 ? kzN / usdN : 0;
+  const dolar = (v: number) => `${v.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+  const enviar = async (corpo: unknown, ok: string) => {
+    setMsg("");
+    setAGuardar(true);
+    try {
+      await pedir("/api/financas/config", { method: "POST", body: JSON.stringify(corpo) });
+      setMsg(ok);
+      await feito();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  const campo = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
+  return (
+    <Bloco titulo="Pagamentos à Meta (anúncios)">
+      {meta?.porPagar ? (
+        <div className="rounded-[10px] bg-lienzo px-3 py-2.5">
+          <p className="text-[13px] text-secundario">Por pagar à Meta desde o último pagamento</p>
+          <p className="text-[20px] font-medium tabular-nums">
+            {dolar(meta.porPagar.usd)} <span className="text-[14px] font-normal text-secundario">≈ {kz(meta.porPagar.kz)}</span>
+          </p>
+          <p className="text-[12px] text-secundario">Estimado ao câmbio do último pagamento ({kz(meta.cambioAtual)} por dólar). Passa a real quando registares o pagamento.</p>
+        </div>
+      ) : (
+        <p className="text-[13px] leading-5 text-secundario">
+          Quando pagares a Meta, regista aqui os dólares e quanto te custaram em Kz. Cada dólar gasto passa a contar ao câmbio do pagamento que o pagou: o lucro mostra o que saiu mesmo do teu bolso.
+        </p>
+      )}
+
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (!(usdN > 0 && kzN > 0)) return setMsg("Escreve os dólares e os Kz");
+          void enviar({ pagamentoMeta: { dia, usd: usdN, kz: kzN } }, "Pagamento registado.").then(() => {
+            setUsd("");
+            setValorKz("");
+          });
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Dia
+          <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} className={campo} />
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Dólares pagos
+          <input inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} placeholder="13" className={`${campo} w-28`} />
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Custou (Kz)
+          <input inputMode="numeric" value={valorKz} onChange={(e) => setValorKz(e.target.value)} placeholder="18200" className={`${campo} w-32`} />
+        </label>
+        <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50">
+          Registar pagamento
+        </button>
+        {cambio > 0 && <p className="w-full text-[12px] text-secundario">Câmbio deste pagamento: {kz(Math.round(cambio * 100) / 100)} por dólar</p>}
+      </form>
+      {msg && <p className="text-[12px] text-secundario">{msg}</p>}
+
+      {meta && meta.pagamentos.length > 0 && (
+        <ul className="flex flex-col text-[13px]">
+          {meta.pagamentos.map((p) => (
+            <li key={p.id} className="flex items-center gap-3 border-t border-linea py-1.5 tabular-nums">
+              <span className="w-20 text-secundario">
+                {p.dia.slice(8, 10)}/{p.dia.slice(5, 7)}/{p.dia.slice(2, 4)}
+              </span>
+              <span className="flex-1">
+                {dolar(p.usd / 100)} · {kz(p.kz)} <span className="text-secundario">({kz(p.cambio)}/USD)</span>
+              </span>
+              <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={() => enviar({ apagarPagamentoMeta: p.id }, "Pagamento apagado.")} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Bloco>
+  );
+}
+
 function BotaoConfirmar({ texto, confirmar, acao, disabled }: { texto: string; confirmar: string; acao: () => Promise<void>; disabled?: boolean }) {
   const [aberto, setAberto] = useState(false);
   const [aGuardar, setAGuardar] = useState(false);
@@ -309,7 +410,8 @@ function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinanc
     <Bloco titulo="Ajustes do dashboard">
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="flex flex-col gap-2">
-          <p className="text-[13px] font-medium">Taxa de câmbio do dólar (anúncios)</p>
+          <p className="text-[13px] font-medium">Câmbio de referência do dólar</p>
+          <p className="text-[12px] leading-4 text-secundario">Só se usa nos dias de anúncios sem pagamento à Meta registado. O custo real vem dos pagamentos.</p>
           <p className="text-[12px] text-secundario">Hoje: {cambioHoje > 0 ? `1 USD = ${kz(cambioHoje)}` : "ainda não escreveste nenhuma"}</p>
           <div className="flex flex-wrap gap-1.5">
             <input inputMode="decimal" value={taxa} onChange={(e) => setTaxa(e.target.value)} placeholder="Kz por 1 USD" className={`${campo} w-32`} />

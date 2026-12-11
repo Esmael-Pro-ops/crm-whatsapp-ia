@@ -32,6 +32,16 @@ export async function POST(request: Request) {
     cambios.cambio = [...atual.cambio.filter((y) => y.desde !== x.desde), { desde: x.desde, kz: Math.round(x.kz * 100) / 100 }].sort((a, b) => a.desde.localeCompare(b.desde));
   }
   if (typeof c.apagarCambio === "string") cambios.cambio = atual.cambio.filter((y) => y.desde !== c.apagarCambio);
+  if (c.pagamentoMeta !== undefined) {
+    // Um pagamento à Meta: os dólares comprados nesse dia e o que custaram em Kz.
+    const x = c.pagamentoMeta as { dia?: unknown; usd?: unknown; kz?: unknown };
+    if (typeof x?.dia !== "string" || !DIA.test(x.dia)) return erro("Escolhe o dia do pagamento");
+    if (typeof x.usd !== "number" || !(x.usd > 0 && x.usd <= 1_000_000)) return erro("Escreve quantos dólares pagaste");
+    if (typeof x.kz !== "number" || !(x.kz > 0 && x.kz <= 10_000_000_000)) return erro("Escreve quantos Kz te custaram");
+    const novo = { id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, usd: Math.round(x.usd * 100), kz: Math.round(x.kz) };
+    cambios.pagamentosMeta = [...atual.pagamentosMeta, novo].slice(-500);
+  }
+  if (typeof c.apagarPagamentoMeta === "string") cambios.pagamentosMeta = atual.pagamentosMeta.filter((p) => p.id !== c.apagarPagamentoMeta);
   if (c.despesaFixa !== undefined) {
     const f = c.despesaFixa as Partial<DespesaFixa>;
     const descricao = typeof f?.descricao === "string" ? f.descricao.trim().slice(0, 120) : "";

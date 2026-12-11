@@ -2,7 +2,7 @@ import { fechaEn, sumarDias } from "@/lib/agenda";
 import { anunciosLigados, contasDeAnuncios, lerCampanhasEAnuncios, sincronizarSeFaltar } from "@/lib/anuncios";
 import { leadsDeAnuncios, leerConfigFinancas, leerEntregasDomicilio, leerGastoAnuncios } from "@/lib/bd";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
-import { cambioDoDia, gastoEmKz } from "@/lib/financas";
+import { anunciosNoPeriodo, custoDosAnuncios } from "@/lib/financas";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,10 @@ export async function GET(request: Request) {
   }
   const contas = await contasDeAnuncios();
   const moeda = "contas" in contas ? (contas.contas.find((c) => c.id === config.contaAnuncios)?.moeda ?? "USD") : "USD";
-  const gasto = (await leerGastoAnuncios()).filter((g) => g.dia >= desde && g.dia <= hoy);
+  const todoGasto = await leerGastoAnuncios();
+  const gasto = todoGasto.filter((g) => g.dia >= desde && g.dia <= hoy);
+  // O custo real: cada dólar ao câmbio do pagamento que o pagou (o que falta pagar, estimado).
+  const custo = custoDosAnuncios(todoGasto, config, hoy);
 
   // Lo que cada anuncio ha traído al CRM en esos días: clientes nuevos y entregas entregadas.
   const inicio = Date.parse(`${desde}T00:00:00Z`) - 86_400_000;
@@ -59,9 +62,9 @@ export async function GET(request: Request) {
       periodo,
       desde,
       ate: hoy,
-      cambioHoje: cambioDoDia(config.cambio, hoy),
+      cambioHoje: custo.cambioAtual,
       gastoMoeda: gasto.reduce((s, g) => s + g.centimos, 0) / 100,
-      gastoKz: gasto.reduce((s, g) => s + gastoEmKz(g, config.cambio), 0),
+      gastoKz: anunciosNoPeriodo(custo, desde, hoy).kz,
       crm: [...porAnuncio.values()].reduce((s, x) => ({ clientes: s.clientes + x.clientes, vendas: s.vendas + x.vendas, faturamento: s.faturamento + x.faturamento }), { clientes: 0, vendas: 0, faturamento: 0 }),
       campanhas: listas.campanhas,
       anuncios: listas.anuncios.map((a) => ({ ...a, crm: porAnuncio.get(a.id) ?? { clientes: 0, vendas: 0, faturamento: 0 } })),

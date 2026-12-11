@@ -105,3 +105,39 @@ describe("traduções das Ligações", () => {
     );
   });
 });
+
+describe("custo real dos anúncios (pagamentos à Meta)", () => {
+  const usd = (dia: string, dolares: number) => ({ dia, centimos: Math.round(dolares * 100), moeda: "USD" });
+  const pm = (id: string, dia: string, dolares: number, kz: number) => ({ id, dia, usd: Math.round(dolares * 100), kz });
+
+  it("sem pagamentos, como antes: o câmbio da tabela", async () => {
+    const { custoDosAnuncios, anunciosNoPeriodo } = await import("./financas");
+    const c = custoDosAnuncios([usd("2026-12-01", 10)], { pagamentosMeta: [], cambio: [{ desde: "2026-12-01", kz: 1300 }] }, "2026-12-05");
+    expect(anunciosNoPeriodo(c, "2026-12-01", "2026-12-31")).toEqual({ kz: 13000, estimado: 13000 });
+    expect(c.porPagar).toBeNull();
+    expect(c.saidaCaixa).toBe(13000);
+  });
+
+  it("cada dólar vale o câmbio do pagamento que o pagou; o resto fica por pagar", async () => {
+    const { custoDosAnuncios, anunciosNoPeriodo } = await import("./financas");
+    const gastos = [usd("2026-12-01", 5), usd("2026-12-03", 8), usd("2026-12-06", 10), usd("2026-12-08", 5), usd("2026-12-10", 4)];
+    // 13 USD pagos a 1 380 no dia 03 (pagam 01 e 03); 15 USD a 1 400 no dia 08 (pagam 06 e 08); 4 USD do dia 10 por pagar.
+    const c = custoDosAnuncios(gastos, { pagamentosMeta: [pm("a", "2026-12-03", 13, 17940), pm("b", "2026-12-08", 15, 21000)], cambio: [] }, "2026-12-10");
+    expect(c.porDia.get("2026-12-01")).toEqual({ kz: 6900, estimado: 0 });
+    expect(c.porDia.get("2026-12-06")).toEqual({ kz: 14000, estimado: 0 });
+    expect(c.porDia.get("2026-12-10")).toEqual({ kz: 5600, estimado: 5600 });
+    expect(c.porPagar).toEqual({ usd: 4, kz: 5600 });
+    expect(anunciosNoPeriodo(c, "2026-12-01", "2026-12-31")).toEqual({ kz: 17940 + 21000 + 5600, estimado: 5600 });
+    // Da caixa só saiu o que foi pago.
+    expect(c.saidaCaixa).toBe(17940 + 21000);
+    expect(c.cambioAtual).toBe(1400);
+  });
+
+  it("gasto antigo sem pagamento registado conta como pago antes, ao câmbio de referência", async () => {
+    const { custoDosAnuncios } = await import("./financas");
+    const c = custoDosAnuncios([usd("2026-11-20", 10), usd("2026-12-02", 13)], { pagamentosMeta: [pm("a", "2026-12-02", 13, 18200)], cambio: [{ desde: "2026-11-01", kz: 1350 }] }, "2026-12-02");
+    expect(c.porDia.get("2026-11-20")).toEqual({ kz: 13500, estimado: 13500 });
+    expect(c.porPagar).toEqual({ usd: 0, kz: 0 });
+    expect(c.saidaCaixa).toBe(18200 + 13500);
+  });
+});

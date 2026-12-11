@@ -25,8 +25,21 @@ export interface DespesaFixa {
   desde: string;
 }
 
+/** Un pago a Meta: los dólares que se compraron ese día y lo que costaron en Kz. */
+export interface PagamentoMeta {
+  id: string;
+  /** AAAA-MM-DD */
+  dia: string;
+  /** Dólares pagados, en céntimos. */
+  usd: number;
+  /** Kz que costaron esos dólares. */
+  kz: number;
+}
+
 export interface ConfigFinancas {
   pagamentoBaseEntregador: number;
+  /** Los pagos a Meta: el coste real de los anuncios sale de aquí. */
+  pagamentosMeta: PagamentoMeta[];
   /** Kz por 1 USD, cada uno a partir de un día (AAAA-MM-DD). El último que ya empezó es el que vale. */
   cambio: { desde: string; kz: number }[];
   /** act_… de la cuenta de anuncios de Meta. */
@@ -36,7 +49,14 @@ export interface ConfigFinancas {
   fixasApagadas: string[];
 }
 
-export const CONFIG_FINANCAS: ConfigFinancas = { pagamentoBaseEntregador: PAGAMENTO_BASE_ENTREGADOR, cambio: [], contaAnuncios: null, despesasFixas: [], fixasApagadas: [] };
+export const CONFIG_FINANCAS: ConfigFinancas = {
+  pagamentoBaseEntregador: PAGAMENTO_BASE_ENTREGADOR,
+  pagamentosMeta: [],
+  cambio: [],
+  contaAnuncios: null,
+  despesasFixas: [],
+  fixasApagadas: [],
+};
 
 /** Lo que gana el entregador por una entrega: el fijo, la tasa de la zona y la adicional. Fallida: nada. */
 export function ganhoDaEntrega(e: Entrega, base: number): number {
@@ -54,6 +74,90 @@ export function gastoEmKz(g: { dia: string; centimos: number; moeda: string }, c
   const valor = g.centimos / 100;
   if (g.moeda === "AOA") return Math.round(valor);
   return Math.round(valor * cambioDoDia(cambio, g.dia));
+}
+
+type GastoDia = { dia: string; centimos: number; moeda: string };
+
+export interface CustoAnuncios {
+  /** Kz de cada día: lo pagado de verdad más lo estimado. */
+  porDia: Map<string, { kz: number; estimado: number }>;
+  /** Lo gastado después del último pago: aún se debe a Meta. Null si no hay ningún pago apuntado. */
+  porPagar: { usd: number; kz: number } | null;
+  /** Kz que han salido de verdad (los pagos) más lo estimado de antes del último pago sin pago apuntado. */
+  saidaCaixa: number;
+  /** Kz por dólar del último pago; si no hay, el de la tabla de cambios de hoy (o 0). */
+  cambioAtual: number;
+  ultimoPagamento: PagamentoMeta | null;
+}
+
+/** Kz por dólar de un pago. */
+export function cambioDoPagamento(p: PagamentoMeta): number {
+  return p.usd > 0 ? p.kz / (p.usd / 100) : 0;
+}
+
+/**
+ * El coste real de los anuncios. La cuenta de Meta acumula gasto en dólares y se paga cuando llega al
+ * límite, comprando los dólares al cambio de ese día. Cada pago paga el gasto que tenía antes, del día
+ * del pago hacia atrás: ese gasto vale lo que costó el pago. Lo de después del último pago aún se debe
+ * y se estima con su cambio. Lo de antes sin pago apuntado (historial viejo) se estima con la tabla de
+ * cambios. Sin ningún pago, todo como antes: el gasto de cada día por el cambio de ese día.
+ */
+export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas, "pagamentosMeta" | "cambio">, hoy: string): CustoAnuncios {
+  const pagamentos = [...(config.pagamentosMeta ?? [])].sort((a, b) => a.dia.localeCompare(b.dia) || a.id.localeCompare(b.id));
+  const ultimo = pagamentos.at(-1) ?? null;
+  const dias = [...gastos].sort((a, b) => a.dia.localeCompare(b.dia)).map((g) => ({ ...g, resta: g.moeda === "AOA" ? 0 : g.centimos, real: g.moeda === "AOA" ? g.centimos / 100 : 0 }));
+  for (const p of pagamentos) {
+    let falta = p.usd;
+    const taxa = cambioDoPagamento(p);
+    for (let i = dias.length - 1; i >= 0 && falta > 0; i--) {
+      const d = dias[i];
+      if (d.dia > p.dia || d.resta <= 0) continue;
+      const usa = Math.min(falta, d.resta);
+      d.real += (usa / 100) * taxa;
+      d.resta -= usa;
+      falta -= usa;
+    }
+  }
+  const cambioAtual = ultimo ? cambioDoPagamento(ultimo) : cambioDoDia(config.cambio, hoy);
+  const porDia = new Map<string, { kz: number; estimado: number }>();
+  let porPagarUsd = 0;
+  let porPagarKz = 0;
+  let semRegisto = 0;
+  for (const d of dias) {
+    let estimado = 0;
+    if (d.resta > 0) {
+      const depois = !!ultimo && d.dia >= ultimo.dia;
+      // Después del último pago: al cambio de ese pago. Antes: a la tabla; si no hay, al primer pago.
+      const taxa = depois ? cambioAtual : cambioDoDia(config.cambio, d.dia) || (pagamentos[0] ? cambioDoPagamento(pagamentos[0]) : 0);
+      estimado = (d.resta / 100) * taxa;
+      if (depois) {
+        porPagarUsd += d.resta;
+        porPagarKz += estimado;
+      } else semRegisto += estimado;
+    }
+    porDia.set(d.dia, { kz: Math.round(d.real + estimado), estimado: Math.round(estimado) });
+  }
+  const pagos = pagamentos.reduce((s, p) => s + p.kz, 0);
+  const emKwanzas = dias.filter((d) => d.moeda === "AOA").reduce((s, d) => s + d.real, 0);
+  return {
+    porDia,
+    porPagar: ultimo ? { usd: porPagarUsd / 100, kz: Math.round(porPagarKz) } : null,
+    saidaCaixa: Math.round(pagos + semRegisto + emKwanzas),
+    cambioAtual,
+    ultimoPagamento: ultimo,
+  };
+}
+
+/** Los Kz de los anuncios entre dos días (ambos incluidos) y cuánto de eso es estimado. */
+export function anunciosNoPeriodo(c: CustoAnuncios, desde: string, hasta: string): { kz: number; estimado: number } {
+  let kz = 0;
+  let estimado = 0;
+  for (const [dia, v] of c.porDia) {
+    if (dia < desde || dia > hasta) continue;
+    kz += v.kz;
+    estimado += v.estimado;
+  }
+  return { kz, estimado };
 }
 
 export interface Lancamento {
@@ -201,6 +305,8 @@ export interface Dashboard {
   semCusto: number;
   entregadores: number;
   anuncios: number;
+  /** La parte de `anuncios` que es estimada (aún sin pago apuntado). */
+  anunciosEstimados: number;
   despesas: number;
   outrasEntradas: number;
   /** Lo real de la empresa: ventas y entradas menos coste de producto, entregadores, anuncios y gastos. */
@@ -215,6 +321,7 @@ export function calcularDashboard(
   d: { lancamentos: Lancamento[]; entregas: Entrega[]; gastoAnuncios: { dia: string; centimos: number; moeda: string }[]; config: ConfigFinancas },
   desde: string,
   hasta: string,
+  hoy = hasta,
 ): Dashboard {
   const dentro = (dia: string) => dia >= desde && dia <= hasta;
   const custos = custosMedios(d.lancamentos);
@@ -235,7 +342,8 @@ export function calcularDashboard(
   const faturamento = entregues.reduce((s, e) => s + e.total, 0);
   const outrasEntradas = ls.filter((l) => l.tipo === "entrada").reduce((s, l) => s + l.valor, 0);
   const entregadores = entregues.reduce((s, e) => s + ganhoDaEntrega(e, d.config.pagamentoBaseEntregador), 0);
-  const anuncios = d.gastoAnuncios.filter((g) => dentro(g.dia)).reduce((s, g) => s + gastoEmKz(g, d.config.cambio), 0);
+  const custo = anunciosNoPeriodo(custoDosAnuncios(d.gastoAnuncios, d.config, hoy), desde, hasta);
+  const anuncios = custo.kz;
   const cp = Math.round(custoProdutos);
   return {
     faturamento,
@@ -244,6 +352,7 @@ export function calcularDashboard(
     semCusto,
     entregadores,
     anuncios,
+    anunciosEstimados: custo.estimado,
     despesas,
     outrasEntradas,
     lucro: faturamento + outrasEntradas - cp - entregadores - anuncios - despesas,
@@ -260,7 +369,8 @@ export function calcularDashboard(
 export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gastoAnuncios: { dia: string; centimos: number; moeda: string }[]; config: ConfigFinancas; pagamentos: { valor: number }[] }): number {
   const vendas = d.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
   const soma = (t: TipoLancamento) => d.lancamentos.filter((l) => l.tipo === t).reduce((s, l) => s + l.valor, 0);
-  const anuncios = d.gastoAnuncios.reduce((s, g) => s + gastoEmKz(g, d.config.cambio), 0);
+  // Los anuncios salen de la caja cuando se paga a Meta, no cuando se gasta.
+  const anuncios = custoDosAnuncios(d.gastoAnuncios, d.config, "9999-12-31").saidaCaixa;
   const pagos = d.pagamentos.reduce((s, p) => s + p.valor, 0);
   return vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios;
 }
