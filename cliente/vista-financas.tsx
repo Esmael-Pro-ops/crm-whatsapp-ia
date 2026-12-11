@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, type ConfigFinancas, type Dashboard, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { useNegocio } from "./negocio";
 
@@ -24,6 +24,12 @@ interface Dados {
   config: ConfigFinancas;
   cambioHoje: number;
   anunciosAtualizado: number | null;
+  graficos?: {
+    metaHoje: LinhaMeta[];
+    comEntregador: LinhaEntregador[];
+    porProduto: { produto: string; valor: number; unidades: number }[];
+    cargas: CargaEntregador[];
+  };
   meta?: {
     porPagar: { usd: number; kz: number } | null;
     cambioAtual: number;
@@ -132,6 +138,20 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
           <LucroLiquido r={r} kz={kz} mesNome={`${MESES[m - 1]} de ${a}`} semCambio={r.anuncios === 0 && d.cambioHoje === 0} />
 
+          {d.graficos && (
+            <div className="grid gap-3 lg:grid-cols-3">
+              <Bloco titulo="Meta diária de hoje">
+                <MetaGrafico linhas={d.graficos.metaHoje} />
+              </Bloco>
+              <Bloco titulo="Produtos com o entregador">
+                <EntregadorGrafico linhas={d.graficos.comEntregador} repor={d.config.reporQuando} />
+              </Bloco>
+              <Bloco titulo={`Faturamento por produto · ${MESES[m - 1]}`}>
+                <FaturamentoGrafico linhas={d.graficos.porProduto} kz={kz} />
+              </Bloco>
+            </div>
+          )}
+
           <Bloco titulo="Pagamentos aos entregadores">
             {d.entregadores.length === 0 ? (
               <p className="text-[13px] text-secundario">Ainda não tens entregadores.</p>
@@ -158,35 +178,9 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           </Bloco>
 
           <div className="grid gap-3 lg:grid-cols-2">
-            <Bloco titulo="Stock dos produtos">
-              {d.stock.length === 0 ? (
-                <p className="text-[13px] text-secundario">Sem produtos.</p>
-              ) : (
-                <table className="w-full text-[13px] tabular-nums">
-                  <thead className="text-left text-secundario">
-                    <tr>
-                      <th className="py-1 font-normal">Produto</th>
-                      <th className="py-1 text-right font-normal">Comprado</th>
-                      <th className="py-1 text-right font-normal">Vendido</th>
-                      <th className="py-1 text-right font-normal">Em stock</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.stock.map((s) => (
-                      <tr key={s.produto} className="border-t border-linea">
-                        <td className="py-1.5">
-                          {s.produto}
-                          {s.custoMedio > 0 && <span className="block text-[11px] text-secundario">custo médio {kz(s.custoMedio)}</span>}
-                        </td>
-                        <td className="py-1.5 text-right">{s.comprado}</td>
-                        <td className="py-1.5 text-right">{s.vendido}</td>
-                        <td className={`py-1.5 text-right font-medium ${s.stock < 0 ? "text-error-texto" : s.stock <= 5 ? "text-atencion-texto" : ""}`}>{s.stock}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="text-[12px] leading-4 text-secundario">Para começar, lança uma compra com o que tens hoje em armazém. Cada compra soma ao stock e cada entrega entregue tira.</p>
+            <Bloco titulo="Stock disponível">
+              <StockGrafico stock={d.stock} kz={kz} />
+              <p className="text-[12px] leading-4 text-secundario">Cada compra soma ao stock e cada entrega entregue tira.</p>
             </Bloco>
 
             <Bloco titulo="Despesas por categoria">
@@ -237,6 +231,15 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           </Recolhivel>
           <Recolhivel id="meta" titulo="Pagamentos à Meta (anúncios)" detalhe={d.meta?.porPagar ? `Por pagar: ${kz(d.meta.porPagar.kz)}` : undefined}>
             <PagamentosMeta meta={d.meta} hoje={d.hoy} kz={kz} feito={carregar} />
+          </Recolhivel>
+          <Recolhivel id="cargas" titulo="Produtos dados ao entregador">
+            <CargasEntregador cargas={d.graficos?.cargas ?? []} produtos={d.produtos} hoje={d.hoy} repor={d.config.reporQuando} feito={carregar} />
+          </Recolhivel>
+          <Recolhivel id="metas" titulo="Metas diárias por produto">
+            <MetasDiarias metas={d.config.metasDiarias} produtos={d.produtos} feito={carregar} />
+          </Recolhivel>
+          <Recolhivel id="importar" titulo="Importar dados de uma planilha">
+            <ImportarPlanilha feito={carregar} kz={kz} />
           </Recolhivel>
           <Recolhivel id="ajustes" titulo="Ajustes: câmbio, entregadores e despesas fixas">
             <Ajustes config={d.config} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />
@@ -777,6 +780,405 @@ function LucroLiquido({ r, kz, mesNome, semCambio }: { r: Dashboard; kz: (n: num
         </p>
       )}
       {semCambio && <p className="text-[12px] leading-4 text-secundario">Para contar os anúncios, liga a conta no separador Anúncios e regista os pagamentos à Meta em baixo.</p>}
+    </div>
+  );
+}
+
+// ---- Gráficos ----
+
+const VERDE_ESCURO = "#1f7a4f";
+const VERDE_CLARO = "#5fbf8a";
+const AMARELO = "var(--color-atencion)";
+const VERMELHO = "var(--color-error)";
+
+/** Una barra con fondo: `pct` de 0 a 1 (se corta en 1). */
+function BarraPct({ pct, cor, etiqueta }: { pct: number; cor: string; etiqueta: string }) {
+  return (
+    <div className="relative h-6 overflow-hidden rounded-[6px] bg-lienzo">
+      <div className="h-full rounded-[6px] transition-[width]" style={{ width: `${Math.max(0, Math.min(1, pct)) * 100}%`, background: cor }} />
+      <span className="absolute inset-y-0 right-2 flex items-center text-[12px] font-medium tabular-nums">{etiqueta}</span>
+    </div>
+  );
+}
+
+function Legenda({ itens }: { itens: [string, string][] }) {
+  return (
+    <p className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-secundario">
+      {itens.map(([cor, t]) => (
+        <span key={t} className="inline-flex items-center gap-1">
+          <span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: cor }} />
+          {t}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Lo vendido hoy de cada producto frente a su meta, con los colores de la hoja. */
+function MetaGrafico({ linhas }: { linhas: LinhaMeta[] }) {
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Escreve a meta de cada produto em «Metas diárias», em baixo.</p>;
+  const cor = (p: number) => (p >= 1 ? VERDE_ESCURO : p >= 0.9 ? VERDE_CLARO : p >= 0.7 ? AMARELO : VERMELHO);
+  const meta = linhas.reduce((s, l) => s + l.meta, 0);
+  const vendidas = linhas.reduce((s, l) => s + l.vendidas, 0);
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="text-[13px] tabular-nums">
+        <strong className="text-[20px]">{vendidas}</strong> de {meta} vendidas hoje · faltam {Math.max(0, meta - vendidas)}
+      </p>
+      {linhas.map((l) => (
+        <div key={l.produto} className="flex flex-col gap-1">
+          <p className="flex justify-between text-[13px] tabular-nums">
+            <span>{l.produto}</span>
+            <span className="text-secundario">
+              {l.vendidas}/{l.meta}
+            </span>
+          </p>
+          <BarraPct pct={l.pct} cor={cor(l.pct)} etiqueta={`${Math.round(l.pct * 100)}%`} />
+        </div>
+      ))}
+      <Legenda itens={[[VERMELHO, "< 70%"], [AMARELO, "70–89%"], [VERDE_CLARO, "90–99%"], [VERDE_ESCURO, "100%+"]]} />
+    </div>
+  );
+}
+
+/** Lo que tiene el entregador de cada producto, frente a lo que se le dio. */
+function EntregadorGrafico({ linhas, repor }: { linhas: LinhaEntregador[]; repor: number }) {
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Regista em baixo os produtos que deste ao entregador.</p>;
+  const cor = (l: LinhaEntregador) => (l.repor ? VERMELHO : l.pct >= 0.8 ? VERDE_ESCURO : l.pct >= 0.6 ? VERDE_CLARO : AMARELO);
+  const total = linhas.reduce((s, l) => s + l.comEle, 0);
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="text-[13px] tabular-nums">
+        <strong className="text-[20px]">{total}</strong> {total === 1 ? "unidade" : "unidades"} com o entregador
+      </p>
+      {linhas.map((l) => (
+        <div key={l.produto} className="flex flex-col gap-1">
+          <p className="flex justify-between text-[13px] tabular-nums">
+            <span>{l.produto}</span>
+            <span className={l.repor ? "font-medium text-error-texto" : "text-secundario"}>
+              {l.comEle}/{l.carregado}
+              {l.repor ? " · repor" : ""}
+            </span>
+          </p>
+          <BarraPct pct={l.pct} cor={cor(l)} etiqueta={`${l.comEle} un`} />
+        </div>
+      ))}
+      <Legenda itens={[[VERDE_ESCURO, "80%+"], [VERDE_CLARO, "60–79%"], [AMARELO, "< 60%"], [VERMELHO, `${repor} ou menos: repor`]]} />
+    </div>
+  );
+}
+
+function FaturamentoGrafico({ linhas, kz }: { linhas: { produto: string; valor: number; unidades: number }[]; kz: (n: number) => string }) {
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Ainda sem vendas entregues neste mês.</p>;
+  const maximo = linhas[0].valor || 1;
+  const total = linhas.reduce((s, l) => s + l.valor, 0);
+  return (
+    <div className="flex flex-col gap-2.5">
+      {linhas.map((l) => (
+        <div key={l.produto} className="flex flex-col gap-1">
+          <p className="flex justify-between gap-2 text-[13px] tabular-nums">
+            <span className="truncate">{l.produto}</span>
+            <span className="shrink-0">
+              <strong>{kz(l.valor)}</strong> <span className="text-secundario">· {l.unidades} un · {total > 0 ? Math.round((l.valor / total) * 100) : 0}%</span>
+            </span>
+          </p>
+          <BarraPct pct={l.valor / maximo} cor="var(--color-marca)" etiqueta="" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** El stock de cada producto en barras: lo que queda frente a lo que se ha comprado. */
+function StockGrafico({ stock, kz }: { stock: LinhaStock[]; kz: (n: number) => string }) {
+  const linhas = stock.filter((s) => s.comprado > 0 || s.vendido > 0);
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Regista as compras para ver o stock.</p>;
+  const maximo = Math.max(1, ...linhas.map((s) => Math.max(0, s.stock)));
+  return (
+    <div className="flex flex-col gap-2.5">
+      {linhas.map((s) => (
+        <div key={s.produto} className="flex flex-col gap-1">
+          <p className="flex justify-between gap-2 text-[13px] tabular-nums">
+            <span className="truncate">
+              {s.produto}
+              {s.custoMedio > 0 && <span className="text-[11px] text-secundario"> · custo {kz(s.custoMedio)}</span>}
+            </span>
+            <span className={`shrink-0 font-medium ${s.stock < 0 ? "text-error-texto" : s.stock <= 5 ? "text-atencion-texto" : ""}`}>{s.stock} un</span>
+          </p>
+          <BarraPct pct={Math.max(0, s.stock) / maximo} cor={s.stock <= 5 ? AMARELO : "var(--color-conversacion)"} etiqueta="" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---- Lo que se registra para los gráficos ----
+
+function useEnviar(feito: () => Promise<void>) {
+  const [msg, setMsg] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  const enviar = async (corpo: unknown, ok: string) => {
+    setMsg("");
+    setAGuardar(true);
+    try {
+      await pedir("/api/financas/config", { method: "POST", body: JSON.stringify(corpo) });
+      setMsg(ok);
+      await feito();
+      return true;
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      return false;
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  return { msg, aGuardar, enviar };
+}
+
+const CAMPO = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
+
+/** Los productos que se dan al entregador (o que devuelve). Lo que tiene sale de restar lo entregado. */
+function CargasEntregador({ cargas, produtos, hoje, repor, feito }: { cargas: CargaEntregador[]; produtos: string[]; hoje: string; repor: number; feito: () => Promise<void> }) {
+  const [dia, setDia] = useState(hoje);
+  const [produto, setProduto] = useState(produtos[0] ?? "");
+  const [qtd, setQtd] = useState("");
+  const [devolucao, setDevolucao] = useState(false);
+  const [limite, setLimite] = useState(String(repor));
+  const { msg, aGuardar, enviar } = useEnviar(feito);
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] leading-5 text-secundario">
+        Quando dás produtos ao entregador, regista quantos. Cada entrega entregue desconta sozinha e o gráfico mostra quantos ainda tem. Se ele te devolver, marca «Devolução».
+      </p>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const n = Number(qtd);
+          if (!Number.isInteger(n) || n <= 0) return;
+          void enviar({ cargaEntregador: { dia, produto, quantidade: devolucao ? -n : n } }, devolucao ? "Devolução registada." : "Registado.").then((ok) => ok && setQtd(""));
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Dia
+          <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} className={CAMPO} />
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Produto
+          <select value={produto} onChange={(e) => setProduto(e.target.value)} className={CAMPO}>
+            {produtos.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Unidades
+          <input inputMode="numeric" value={qtd} onChange={(e) => setQtd(e.target.value.replace(/\D/g, ""))} placeholder="5" className={`${CAMPO} w-24`} />
+        </label>
+        <label className="flex items-center gap-2 py-2 text-[13px]">
+          <input type="checkbox" checked={devolucao} onChange={(e) => setDevolucao(e.target.checked)} className="size-4" />
+          Devolução
+        </label>
+        <button type="submit" disabled={aGuardar || !produto || !qtd} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50">
+          Registar
+        </button>
+      </form>
+      {msg && <p className="text-[12px] text-secundario">{msg}</p>}
+      {cargas.length > 0 && (
+        <ul className="flex flex-col text-[13px]">
+          {cargas.map((c) => (
+            <li key={c.id} className="flex items-center gap-3 border-t border-linea py-1.5 tabular-nums">
+              <span className="w-20 text-secundario">
+                {c.dia.slice(8, 10)}/{c.dia.slice(5, 7)}
+              </span>
+              <span className="flex-1">
+                {c.quantidade > 0 ? "Deste" : "Devolveu"} {Math.abs(c.quantidade)}× {c.produto}
+              </span>
+              <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={async () => void (await enviar({ apagarCarga: c.id }, "Apagado."))} />
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="flex flex-wrap items-end gap-2 border-t border-linea pt-3"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          void enviar({ reporQuando: Number(limite) || 0 }, "Guardado.");
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Avisar para repor com
+          <input inputMode="numeric" value={limite} onChange={(e) => setLimite(e.target.value.replace(/\D/g, ""))} className={`${CAMPO} w-24`} />
+        </label>
+        <span className="pb-2 text-[13px] text-secundario">unidades ou menos</span>
+        <button type="submit" className="cursor-pointer rounded-[8px] border border-linea px-3 py-2 text-[13px] hover:bg-lienzo">
+          Guardar
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** Las metas de unidades por día de cada producto. */
+function MetasDiarias({ metas, produtos, feito }: { metas: ConfigFinancas["metasDiarias"]; produtos: string[]; feito: () => Promise<void> }) {
+  const atual = (p: string) => metas.find((m) => m.produto.toLowerCase() === p.toLowerCase())?.meta ?? 0;
+  const [valores, setValores] = useState<Record<string, string>>(() => Object.fromEntries(produtos.map((p) => [p, String(atual(p) || "")])));
+  const { msg, aGuardar, enviar } = useEnviar(feito);
+  const guardar = async () => {
+    for (const p of produtos) {
+      const n = Number(valores[p] || 0);
+      if (n !== atual(p)) await enviar({ metaDiaria: { produto: p, meta: n } }, "Metas guardadas.");
+    }
+  };
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] text-secundario">Quantas unidades de cada produto queres vender por dia. Vazio ou 0: sem meta.</p>
+      <div className="flex flex-wrap gap-3">
+        {produtos.map((p) => (
+          <label key={p} className="flex flex-col gap-1 text-[12px] text-secundario">
+            {p}
+            <input inputMode="numeric" value={valores[p] ?? ""} onChange={(e) => setValores({ ...valores, [p]: e.target.value.replace(/\D/g, "") })} className={`${CAMPO} w-24`} />
+          </label>
+        ))}
+      </div>
+      <div>
+        <button type="button" disabled={aGuardar} onClick={() => void guardar()} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50">
+          Guardar metas
+        </button>
+      </div>
+      {msg && <p className="text-[12px] text-secundario">{msg}</p>}
+    </div>
+  );
+}
+
+interface ItemImportacao {
+  chave: string;
+  grupo: "venda" | "compra" | "stock" | "despesa" | "meta" | "carga" | "metas";
+  dia: string;
+  texto: string;
+  valor: number | null;
+  jaExiste: boolean;
+  marcado: boolean;
+  precisaUsd?: boolean;
+  nota?: string;
+}
+
+const GRUPOS: { id: ItemImportacao["grupo"]; nome: string }[] = [
+  { id: "venda", nome: "Vendas (entram como entregas entregues)" },
+  { id: "compra", nome: "Compras" },
+  { id: "stock", nome: "Stock que já havia" },
+  { id: "despesa", nome: "Despesas" },
+  { id: "meta", nome: "Pagamentos à Meta" },
+  { id: "carga", nome: "Produtos com o entregador" },
+  { id: "metas", nome: "Metas diárias" },
+];
+
+/** Abre o ficheiro preparado da planilha, mostra o que entraria e grava só o que marcares. */
+function ImportarPlanilha({ feito, kz }: { feito: () => Promise<void>; kz: (n: number) => string }) {
+  const [dados, setDados] = useState<unknown>(null);
+  const [itens, setItens] = useState<ItemImportacao[] | null>(null);
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const [usd, setUsd] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+
+  const abrir = async (f: File | undefined) => {
+    setMsg("");
+    setItens(null);
+    if (!f) return;
+    try {
+      const json = JSON.parse(await f.text()) as unknown;
+      const r = await pedir<{ itens: ItemImportacao[] }>("/api/financas/importar", { method: "POST", body: JSON.stringify({ dados: json }) });
+      setDados(json);
+      setItens(r.itens);
+      setMarcados(new Set(r.itens.filter((i) => i.marcado).map((i) => i.chave)));
+    } catch (e) {
+      setMsg(e instanceof SyntaxError ? "Esse ficheiro não é o que preparei (tem de ser .json)" : e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const importar = async () => {
+    setAGuardar(true);
+    setMsg("");
+    try {
+      const dolares = Object.fromEntries(Object.entries(usd).map(([k, v]) => [k, Number(v.replace(",", "."))]));
+      const r = await pedir<{ feitos: number; saltados: string[] }>("/api/financas/importar", {
+        method: "POST",
+        body: JSON.stringify({ dados, aplicar: true, escolhidos: [...marcados], usd: dolares }),
+      });
+      setMsg(`Importados ${r.feitos} registos.${r.saltados.length ? ` Ficaram de fora: ${r.saltados.join("; ")}.` : ""}`);
+      setItens(null);
+      await feito();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+
+  const alternar = (k: string) => {
+    const n = new Set(marcados);
+    if (n.has(k)) n.delete(k);
+    else n.add(k);
+    setMarcados(n);
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] leading-5 text-secundario">
+        Escolhe o ficheiro .json que preparei a partir da tua planilha. Primeiro vês tudo o que entraria; o que já está no CRM fica desmarcado para não duplicar.
+      </p>
+      <input type="file" accept=".json,application/json" onChange={(e) => void abrir(e.target.files?.[0])} className="text-[13px]" />
+      {itens && (
+        <>
+          {GRUPOS.map((g) => {
+            const lista = itens.filter((i) => i.grupo === g.id);
+            if (lista.length === 0) return null;
+            return (
+              <div key={g.id} className="flex flex-col">
+                <p className="pb-1 text-[13px] font-medium">
+                  {g.nome} <span className="font-normal text-secundario">({lista.length})</span>
+                </p>
+                <ul className="flex flex-col">
+                  {lista.map((i) => (
+                    <li key={i.chave} className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-linea py-1.5 text-[13px] ${i.jaExiste ? "opacity-55" : ""}`}>
+                      <input type="checkbox" checked={marcados.has(i.chave)} disabled={i.jaExiste} onChange={() => alternar(i.chave)} className="size-4" aria-label={i.texto} />
+                      <span className="w-12 shrink-0 text-secundario tabular-nums">{i.dia ? `${i.dia.slice(8, 10)}/${i.dia.slice(5, 7)}` : ""}</span>
+                      <span className="min-w-0 flex-1">
+                        {i.texto}
+                        {(i.nota || i.jaExiste) && <span className="block text-[11px] text-secundario">{i.jaExiste ? (i.nota ?? "Já está no CRM") : i.nota}</span>}
+                      </span>
+                      {i.precisaUsd && !i.jaExiste && (
+                        <input
+                          inputMode="decimal"
+                          placeholder="USD"
+                          aria-label="Dólares pagos"
+                          value={usd[i.chave] ?? ""}
+                          onChange={(e) => setUsd({ ...usd, [i.chave]: e.target.value })}
+                          className="w-20 rounded-[6px] border border-linea bg-white px-2 py-1 text-[13px]"
+                        />
+                      )}
+                      {i.valor !== null && <span className="shrink-0 font-medium tabular-nums">{kz(i.valor)}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={aGuardar || marcados.size === 0}
+              onClick={() => void importar()}
+              className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50"
+            >
+              {aGuardar ? "A importar…" : `Importar ${marcados.size} ${marcados.size === 1 ? "registo" : "registos"}`}
+            </button>
+            <span className="text-[12px] text-secundario">Podes importar o mesmo ficheiro outra vez: o que já entrou não se duplica.</span>
+          </div>
+        </>
+      )}
+      {msg && <p className="text-[13px]">{msg}</p>}
     </div>
   );
 }

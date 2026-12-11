@@ -14,7 +14,19 @@ import {
   leerPagamentosEntregador,
 } from "@/lib/bd";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
-import { caixa, calcularDashboard, calcularStock, cambioDoPagamento, custoDosAnuncios, despesasFixasEmFalta, ganhosDosEntregadores, lancamentoDeCorpo } from "@/lib/financas";
+import {
+  caixa,
+  calcularDashboard,
+  calcularStock,
+  cambioDoPagamento,
+  custoDosAnuncios,
+  despesasFixasEmFalta,
+  faturamentoPorProduto,
+  ganhosDosEntregadores,
+  lancamentoDeCorpo,
+  metaDoDia,
+  stockComEntregador,
+} from "@/lib/financas";
 import { rangoDoPeriodo } from "@/lib/vendas";
 
 export const dynamic = "force-dynamic";
@@ -69,6 +81,12 @@ export async function GET(request: Request) {
       fornecedores: [...new Set(lancamentos.map((l) => l.fornecedor).filter(Boolean))].slice(0, 50),
       config,
       cambioHoje: custo.cambioAtual,
+      graficos: {
+        metaHoje: metaDoDia(entregas, config.metasDiarias, hoy),
+        comEntregador: stockComEntregador(entregas, config.cargasEntregador, config.reporQuando),
+        porProduto: faturamentoPorProduto(entregas, desde, hasta),
+        cargas: [...config.cargasEntregador].sort((a, b) => b.dia.localeCompare(a.dia) || b.id.localeCompare(a.id)).slice(0, 30),
+      },
       meta: {
         porPagar: custo.porPagar,
         cambioAtual: Math.round(custo.cambioAtual * 100) / 100,

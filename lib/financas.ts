@@ -11,6 +11,9 @@ export type TipoLancamento = (typeof TIPOS_LANCAMENTO)[number];
 export const CATEGORIA_PESSOAL = "Pessoal (retiradas do dono)";
 export const CATEGORIAS_DESPESA = ["Transporte e entregas", "Publicidade", "Salários", "Salário do dono", "Internet e telefone", "Embalagens", "Renda", "Outras", CATEGORIA_PESSOAL] as const;
 
+/** Compras que solo dicen lo que había en el almacén al empezar: suman stock y coste, no salen de la caja. */
+export const CATEGORIA_STOCK_INICIAL = "Stock inicial";
+
 /** Lo que cobra un entregador por entrega entregada, antes de la tasa de la zona y la adicional. */
 export const PAGAMENTO_BASE_ENTREGADOR = 1000;
 
@@ -36,7 +39,22 @@ export interface PagamentoMeta {
   kz: number;
 }
 
+/** Una carga de producto que se da al entregador (o una devolución, en negativo). */
+export interface CargaEntregador {
+  id: string;
+  /** AAAA-MM-DD */
+  dia: string;
+  produto: string;
+  quantidade: number;
+}
+
 export interface ConfigFinancas {
+  /** Unidades por día que se quieren vender de cada producto. */
+  metasDiarias: { produto: string; meta: number }[];
+  /** Lo que se ha dado al entregador: lo que tiene se calcula restando lo entregado desde entonces. */
+  cargasEntregador: CargaEntregador[];
+  /** Con estas unidades o menos con el entregador, toca reponer. */
+  reporQuando: number;
   pagamentoBaseEntregador: number;
   /** Los pagos a Meta: el coste real de los anuncios sale de aquí. */
   pagamentosMeta: PagamentoMeta[];
@@ -50,6 +68,9 @@ export interface ConfigFinancas {
 }
 
 export const CONFIG_FINANCAS: ConfigFinancas = {
+  metasDiarias: [],
+  cargasEntregador: [],
+  reporQuando: 3,
   pagamentoBaseEntregador: PAGAMENTO_BASE_ENTREGADOR,
   pagamentosMeta: [],
   cambio: [],
@@ -357,7 +378,7 @@ export function calcularDashboard(
     outrasEntradas,
     lucro: faturamento + outrasEntradas - cp - entregadores - anuncios - despesas,
     retiradas,
-    compras: ls.filter((l) => l.tipo === "compra").reduce((s, l) => s + l.valor, 0),
+    compras: ls.filter((l) => l.tipo === "compra" && l.categoria !== CATEGORIA_STOCK_INICIAL).reduce((s, l) => s + l.valor, 0),
     porCategoria: [...cats].map(([categoria, valor]) => ({ categoria, valor })).sort((a, b) => b.valor - a.valor),
   };
 }
@@ -368,7 +389,8 @@ export function calcularDashboard(
  */
 export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gastoAnuncios: { dia: string; centimos: number; moeda: string }[]; config: ConfigFinancas; pagamentos: { valor: number }[] }): number {
   const vendas = d.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
-  const soma = (t: TipoLancamento) => d.lancamentos.filter((l) => l.tipo === t).reduce((s, l) => s + l.valor, 0);
+  // El stock inicial no se pagó desde la caja del CRM: ya estaba en el almacén.
+  const soma = (t: TipoLancamento) => d.lancamentos.filter((l) => l.tipo === t && !(t === "compra" && l.categoria === CATEGORIA_STOCK_INICIAL)).reduce((s, l) => s + l.valor, 0);
   // Los anuncios salen de la caja cuando se paga a Meta, no cuando se gasta.
   const anuncios = custoDosAnuncios(d.gastoAnuncios, d.config, "9999-12-31").saidaCaixa;
   const pagos = d.pagamentos.reduce((s, p) => s + p.valor, 0);
@@ -432,4 +454,71 @@ export function despesasFixasEmFalta(fixas: DespesaFixa[], existentes: Set<strin
     }
   }
   return novos;
+}
+
+// ---- Los gráficos del dashboard: meta diaria, producto con el entregador, facturación por producto ----
+
+export interface LinhaMeta {
+  produto: string;
+  meta: number;
+  vendidas: number;
+  /** 0-1 (o más si se pasó). */
+  pct: number;
+  faltam: number;
+}
+
+/** Lo vendido (entregado) de cada producto un día frente a su meta. */
+export function metaDoDia(entregas: Entrega[], metas: ConfigFinancas["metasDiarias"], dia: string): LinhaMeta[] {
+  return metas
+    .filter((m) => m.meta > 0)
+    .map((m) => {
+      const k = normalizarTexto(m.produto);
+      const vendidas = entregas.filter((e) => e.estado === "entregue" && e.dia === dia && normalizarTexto(e.producto) === k).reduce((s, e) => s + e.cantidad, 0);
+      return { produto: m.produto, meta: m.meta, vendidas, pct: vendidas / m.meta, faltam: Math.max(0, m.meta - vendidas) };
+    });
+}
+
+export interface LinhaEntregador {
+  produto: string;
+  carregado: number;
+  vendidas: number;
+  comEle: number;
+  /** Lo que le queda frente a lo que se le dio (0-1). */
+  pct: number;
+  repor: boolean;
+  desde: string;
+}
+
+/**
+ * Lo que tiene el entregador de cada producto: lo que se le dio (cargas, y devoluciones en negativo)
+ * menos lo entregado desde la primera carga de ese producto. Como en la hoja ENTREGADOR.
+ */
+export function stockComEntregador(entregas: Entrega[], cargas: CargaEntregador[], reporQuando: number): LinhaEntregador[] {
+  const porProduto = new Map<string, { produto: string; carregado: number; desde: string }>();
+  for (const c of cargas) {
+    const k = normalizarTexto(c.produto);
+    const x = porProduto.get(k) ?? { produto: c.produto, carregado: 0, desde: c.dia };
+    x.carregado += c.quantidade;
+    if (c.dia < x.desde) x.desde = c.dia;
+    porProduto.set(k, x);
+  }
+  return [...porProduto.entries()].map(([k, x]) => {
+    const vendidas = entregas.filter((e) => e.estado === "entregue" && e.dia >= x.desde && normalizarTexto(e.producto) === k).reduce((s, e) => s + e.cantidad, 0);
+    const comEle = Math.max(0, x.carregado - vendidas);
+    return { produto: x.produto, carregado: x.carregado, vendidas, comEle, pct: x.carregado > 0 ? comEle / x.carregado : 0, repor: comEle <= reporQuando, desde: x.desde };
+  });
+}
+
+/** Lo cobrado por producto en unos días (con sus tasas), del que más al que menos. */
+export function faturamentoPorProduto(entregas: Entrega[], desde: string, hasta: string): { produto: string; valor: number; unidades: number }[] {
+  const m = new Map<string, { produto: string; valor: number; unidades: number }>();
+  for (const e of entregas) {
+    if (e.estado !== "entregue" || e.dia < desde || e.dia > hasta) continue;
+    const k = normalizarTexto(e.producto);
+    const x = m.get(k) ?? { produto: e.producto, valor: 0, unidades: 0 };
+    x.valor += e.total;
+    x.unidades += e.cantidad;
+    m.set(k, x);
+  }
+  return [...m.values()].sort((a, b) => b.valor - a.valor);
 }

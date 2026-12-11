@@ -41,6 +41,30 @@ export async function POST(request: Request) {
     const novo = { id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, usd: Math.round(x.usd * 100), kz: Math.round(x.kz) };
     cambios.pagamentosMeta = [...atual.pagamentosMeta, novo].slice(-500);
   }
+  if (c.metaDiaria !== undefined) {
+    // A meta de um produto (unidades por dia); 0 tira-a.
+    const x = c.metaDiaria as { produto?: unknown; meta?: unknown };
+    const produto = typeof x?.produto === "string" ? x.produto.trim().slice(0, 80) : "";
+    if (!produto) return erro("Escolhe o produto");
+    if (typeof x.meta !== "number" || !Number.isInteger(x.meta) || x.meta < 0 || x.meta > 10_000) return erro("A meta é um número de unidades por dia");
+    const outras = atual.metasDiarias.filter((m) => m.produto.toLowerCase() !== produto.toLowerCase());
+    cambios.metasDiarias = x.meta > 0 ? [...outras, { produto, meta: x.meta }] : outras;
+  }
+  if (c.reporQuando !== undefined) {
+    if (typeof c.reporQuando !== "number" || !Number.isInteger(c.reporQuando) || c.reporQuando < 0 || c.reporQuando > 1000) return erro("Escreve com quantas unidades se repõe");
+    cambios.reporQuando = c.reporQuando;
+  }
+  if (c.cargaEntregador !== undefined) {
+    // Produtos dados ao entregador (ou devolvidos, em negativo).
+    const x = c.cargaEntregador as { dia?: unknown; produto?: unknown; quantidade?: unknown };
+    if (typeof x?.dia !== "string" || !DIA.test(x.dia)) return erro("Escolhe o dia");
+    const produto = typeof x.produto === "string" ? x.produto.trim().slice(0, 80) : "";
+    if (!produto) return erro("Escolhe o produto");
+    if (typeof x.quantidade !== "number" || !Number.isInteger(x.quantidade) || x.quantidade === 0 || Math.abs(x.quantidade) > 10_000) return erro("Escreve quantas unidades (negativo para devolução)");
+    const nova = { id: `ce-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, produto, quantidade: x.quantidade };
+    cambios.cargasEntregador = [...atual.cargasEntregador, nova].slice(-1000);
+  }
+  if (typeof c.apagarCarga === "string") cambios.cargasEntregador = atual.cargasEntregador.filter((x) => x.id !== c.apagarCarga);
   if (typeof c.apagarPagamentoMeta === "string") cambios.pagamentosMeta = atual.pagamentosMeta.filter((p) => p.id !== c.apagarPagamentoMeta);
   if (c.despesaFixa !== undefined) {
     const f = c.despesaFixa as Partial<DespesaFixa>;

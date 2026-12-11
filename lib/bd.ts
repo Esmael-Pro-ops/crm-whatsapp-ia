@@ -1953,6 +1953,24 @@ export async function leerAudioMensagemEntrega(entregaId: string, id: string): P
 // ---- Limpieza: los audios viejos de las entregas ----
 
 /** Borra los audios de antes de `antesDe` (ms). Los mensajes quedan, con una nota. Devuelve cuántos audios. */
+/** Una venta ya entregada que viene de una hoja: se apunta tal cual, sin tocar las marcaciones del cliente. */
+export async function importarEntregaFeita(e: EntregaDomicilio, nota: string): Promise<boolean> {
+  let nova = false;
+  await transaccion(async (c) => {
+    const n = await c.ejecutar(
+      `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
+         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, false, 'entregue', NULL, $15, NULL, $16, $16, 0)
+       ON CONFLICT (id) DO NOTHING`,
+      [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local, e.pagamento, e.creadoEn],
+    );
+    nova = n > 0;
+    if (nova) await registrarActividad(c, e.leadId, `import-${e.id}`, nota, e.creadoEn);
+  });
+  if (nova) avisarCambio("leads");
+  return nova;
+}
+
 // ---- Fotos, áudios y documentos de las conversaciones ----
 
 /** Los clientes con conversación, del último mensaje al más antiguo: para reencaminhar un mensaje. */
