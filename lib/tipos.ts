@@ -28,6 +28,10 @@ export interface Mensaje {
   nombrePlantilla?: string;
   /** Foto, áudio, vídeo, documento o sticker: el archivo está en midias_mensajes con el id del mensaje. */
   midia?: TipoMidia;
+  /** El id del mensaje al que responde (citado), como en el WhatsApp. */
+  respondeA?: string;
+  /** Lo editó quien lo escribió (en el WhatsApp): el texto es el nuevo. */
+  editada?: boolean;
   /** Solo fotos del cliente: lo que la IA ha visto en ella, en texto. El asistente contesta a esto. */
   descricao?: string;
   /** El emoji con que la loja reaccionó a este mensaje. */
@@ -233,6 +237,8 @@ export interface Entrante {
   ts: number;
   /** Solo en audios: el id del archivo en Meta. */
   mediaId?: string;
+  /** El mensaje al que responde el cliente (lo citó en el WhatsApp). */
+  respondeA?: string;
   /** Foto, áudio, vídeo, documento o sticker: el id del archivo en Meta, para guardarlo. */
   midia?: { tipo: TipoMidia; id: string; nome?: string };
   /** Solo en el primer mensaje que llega desde un anuncio. */

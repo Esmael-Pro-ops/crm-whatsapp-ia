@@ -25,7 +25,7 @@ const MOTIVO_BORRAR_DATOS = "Pide que borres sus datos";
 
 /** Lo que se guarda de cada mensaje entrante. Un audio se guarda ya transcrito. */
 async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean }> {
-  const base = { id: m.wamid, de: "cliente" as const, ts: m.ts, ...(m.midia ? { midia: m.midia.tipo } : {}) };
+  const base = { id: m.wamid, de: "cliente" as const, ts: m.ts, ...(m.midia ? { midia: m.midia.tipo } : {}), ...(m.respondeA ? { respondeA: m.respondeA } : {}) };
   // Una foto: la IA la mira y el asistente contesta a lo que ha visto, sin pedir que se lo escriban.
   // Los contactos del móvil (familia, amigos) que aún no son clientes no pasan por la IA.
   if (m.midia && podeVer(m.midia.tipo) && !m.contactoTelemovel) {

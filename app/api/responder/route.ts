@@ -45,13 +45,15 @@ export async function POST(request: Request) {
   }
 
   try {
-    const wamid = await enviarTexto(lead.telefono, texto);
+    // Responder a uma mensagem: só a uma que veio ou saiu pelo WhatsApp (tem o id da Meta).
+    const citada = typeof cuerpo.respondeA === "string" ? lead.mensajes.find((m) => m.id === cuerpo.respondeA && m.id.startsWith("wamid.")) : undefined;
+    const wamid = await enviarTexto(lead.telefono, texto, citada?.id);
     const ts = Date.now();
     await guardarMutaciones([
       {
         t: "mensaje",
         leadId: lead.id,
-        mensaje: { id: wamid || `manual-${randomUUID()}`, de: "agente", texto, ts, manual: true, entrega: wamid ? "enviado" : undefined },
+        mensaje: { id: wamid || `manual-${randomUUID()}`, de: "agente", texto, ts, manual: true, entrega: wamid ? "enviado" : undefined, ...(citada ? { respondeA: citada.id } : {}) },
       },
     ]);
     log(`Respuesta a mano a ${lead.nombre}: ${recortar(texto)}`);

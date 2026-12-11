@@ -191,3 +191,26 @@ describe("fotos, reações e mensagens apagadas", () => {
     expect(await leerMidia("wamid.f1")).toBeNull();
   });
 });
+
+describe("fixar, citar e editar", () => {
+  it("guarda a mensagem citada, a edição e o que está fixado", async () => {
+    const { editarTextoMensagem, fixar, leerFixados } = await import("./bd");
+    await guardarMutaciones([
+      { t: "lead", lead },
+      { t: "mensaje", leadId: lead.id, mensaje: { id: "wamid.a", de: "cliente", texto: "Quero um", ts: 1 } },
+      { t: "mensaje", leadId: lead.id, mensaje: { id: "wamid.b", de: "agente", texto: "Qual?", ts: 2, respondeA: "wamid.a" } },
+    ]);
+    expect(await editarTextoMensagem("wamid.a", "Quero dois")).toBe(true);
+    const ms = (await leerLead(lead.id))!.mensajes;
+    expect(ms[0]).toMatchObject({ texto: "Quero dois", editada: true });
+    expect(ms[1].respondeA).toBe("wamid.a");
+
+    await fixar(lead.id, { conversa: true, mensagemId: "wamid.b" });
+    let f = await leerFixados();
+    expect(f.mensagens[lead.id]).toBe("wamid.b");
+    expect(f.conversas[lead.id]).toBeGreaterThan(0);
+    await fixar(lead.id, { conversa: false, mensagemId: null });
+    f = await leerFixados();
+    expect(f).toEqual({ conversas: {}, mensagens: {} });
+  });
+});

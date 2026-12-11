@@ -1,12 +1,13 @@
 "use client";
 
-import { Check, CheckCheck, ChevronDown, CircleAlert, Copy, FileText, Forward, Mic, Trash2, X } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, CircleAlert, Copy, FileText, Forward, Mic, Pin, PinOff, Reply, Trash2, X } from "lucide-react";
 import { traducirServidor } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CUERPOS_CONOCIDOS } from "@/lib/configuracion";
 import { agruparMensajes, asistenteCallado, esperaDesde, type Grupo } from "@/lib/hilo";
 import type { Lead, Mensaje } from "@/lib/tipos";
-import { apagarMensagem, reagirMensagem, responderAMano } from "./datos";
+import { apagarMensagem, fixarMensagem, reagirMensagem, responderAMano } from "./datos";
+import { recarregarFixados, responderA, useFixados } from "./fixados";
 import { useNegocio } from "./negocio";
 import { haceCuanto } from "./piezas";
 
@@ -63,8 +64,23 @@ function Midia({ m }: { m: Mensaje }) {
   }
 }
 
+/** El mensaje citado dentro de una respuesta; tocarlo lleva a él. */
+function Citacao({ m, irPara }: { m?: Mensaje; irPara: (id: string) => void }) {
+  return (
+    <button
+      type="button"
+      disabled={!m}
+      onClick={() => m && irPara(m.id)}
+      className="mb-1 block w-full cursor-pointer rounded-[8px] border-l-[3px] border-marca bg-black/5 px-2 py-1 text-left text-[12px] leading-4 disabled:cursor-default"
+    >
+      <span className="block font-medium text-marca-texto">{m ? (m.de === "cliente" ? "Cliente" : "Tu") : "Mensagem"}</span>
+      <span className="line-clamp-2 text-secundario">{m ? textoVisivel(m) || "(ficheiro)" : "Mensagem antiga"}</span>
+    </button>
+  );
+}
+
 /** Lo que se puede hacer con un mensaje: reaccionar, copiar, reencaminhar o apagar. */
-function MenuMensagem(p: { m: Mensaje; lead: Lead; deCliente: boolean; fechar: () => void; reencaminhar: () => void; aviso: (s: string) => void }) {
+function MenuMensagem(p: { m: Mensaje; lead: Lead; deCliente: boolean; fixada: boolean; fechar: () => void; reencaminhar: () => void; aviso: (s: string) => void }) {
   const { m, lead } = p;
   const [confirmarApagar, setConfirmarApagar] = useState(false);
   const texto = textoVisivel(m).trim();
@@ -108,6 +124,33 @@ function MenuMensagem(p: { m: Mensaje; lead: Lead; deCliente: boolean; fechar: (
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-0.5 border-t border-linea pt-1">
+        {m.id.startsWith("wamid.") && (
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              p.fechar();
+              responderA(lead.id, m);
+            }}
+            className={botao}
+          >
+            <Reply aria-hidden className="size-4" strokeWidth={1.75} /> Responder
+          </button>
+        )}
+        <button
+          type="button"
+          role="menuitem"
+          onClick={async () => {
+            p.fechar();
+            const fallo = await fixarMensagem(lead.id, p.fixada ? null : m.id);
+            await recarregarFixados();
+            p.aviso(fallo ?? (p.fixada ? "Mensagem desafixada" : "Mensagem fixada"));
+          }}
+          className={botao}
+        >
+          {p.fixada ? <PinOff aria-hidden className="size-4" strokeWidth={1.75} /> : <Pin aria-hidden className="size-4" strokeWidth={1.75} />}
+          {p.fixada ? "Desafixar" : "Fixar"}
+        </button>
         {texto && (
           <button type="button" role="menuitem" onClick={() => void copiar()} className={botao}>
             <Copy aria-hidden className="size-4" strokeWidth={1.75} /> Copiar
@@ -220,7 +263,7 @@ function Entrega({ m }: { m: Mensaje }) {
   }
 }
 
-function Burbuja({ m, tipo, ultima, abrirMenu }: { m: Mensaje; tipo: Grupo["tipo"]; ultima: boolean; abrirMenu: () => void }) {
+function Burbuja({ m, tipo, ultima, abrirMenu, citada, irPara }: { m: Mensaje; tipo: Grupo["tipo"]; ultima: boolean; abrirMenu: () => void; citada?: Mensaje; irPara: (id: string) => void }) {
   const { formato } = useNegocio();
   const deCliente = tipo === "cliente";
   const fallido = !deCliente && m.entrega === "fallido";
@@ -249,6 +292,7 @@ function Burbuja({ m, tipo, ultima, abrirMenu }: { m: Mensaje; tipo: Grupo["tipo
       >
         <ChevronDown className="size-4" strokeWidth={2} />
       </button>
+      {m.respondeA && <Citacao m={citada} irPara={irPara} />}
       <Midia m={m} />
       {m.descricao && (
         <p className="mb-1 rounded-[8px] bg-lienzo/70 px-2 py-1 text-[12px] leading-4 text-secundario">
@@ -264,7 +308,7 @@ function Burbuja({ m, tipo, ultima, abrirMenu }: { m: Mensaje; tipo: Grupo["tipo
       <p className="break-words whitespace-pre-wrap pr-5">
         {texto}
         {/* El hueco de la hora, para que no pise la última línea. */}
-        {!fallido && <span aria-hidden className={`inline-block h-3 ${conMarca ? "w-[58px]" : "w-[42px]"}`} />}
+        {!fallido && <span aria-hidden className={`inline-block h-3 ${conMarca ? "w-[58px]" : "w-[42px]"} ${m.editada ? "pl-[46px]" : ""}`} />}
       </p>
       {fallido ? (
         <span className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 tabular-nums">
@@ -275,6 +319,7 @@ function Burbuja({ m, tipo, ultima, abrirMenu }: { m: Mensaje; tipo: Grupo["tipo
         </span>
       ) : (
         <span className="absolute right-2.5 bottom-1.5 flex items-center gap-1 text-[11px] leading-4 text-secundario tabular-nums">
+          {m.editada && <span className="italic">editada</span>}
           {formato.hora(m.ts)}
           {conMarca && <Entrega m={m} />}
         </span>
@@ -313,6 +358,17 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
   const { zona, cfg } = useNegocio();
   const caja = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const fixados = useFixados(lead.id);
+  const fixadaId = fixados.mensagens[lead.id] ?? null;
+  const porId = useMemo(() => new Map(lead.mensajes.map((x) => [x.id, x])), [lead.mensajes]);
+  const fixada = fixadaId ? porId.get(fixadaId) : undefined;
+  const [destacada, setDestacada] = useState<string | null>(null);
+  // Leva a uma mensagem (a citada ou a fixada) e realça-a um momento.
+  const irPara = (id: string) => {
+    document.getElementById(`msg-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setDestacada(id);
+    setTimeout(() => setDestacada((x) => (x === id ? null : x)), 1600);
+  };
   const [reencaminhar, setReencaminhar] = useState<string | null>(null);
   const [aviso, setAviso] = useState("");
   useEffect(() => {
@@ -343,6 +399,25 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
 
   return (
     <div ref={caja} className="min-h-0 flex-1 overflow-y-auto bg-lienzo" aria-label="Mensagens" role="log">
+      {fixada && (
+        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-linea bg-white/95 px-4 py-2 backdrop-blur">
+          <Pin aria-hidden className="size-4 shrink-0 text-secundario" strokeWidth={1.75} />
+          <button type="button" onClick={() => irPara(fixada.id)} className="min-w-0 flex-1 cursor-pointer truncate text-left text-[13px]">
+            {textoVisivel(fixada) || "(ficheiro)"}
+          </button>
+          <button
+            type="button"
+            aria-label="Desafixar"
+            onClick={async () => {
+              await fixarMensagem(lead.id, null);
+              await recarregarFixados();
+            }}
+            className="flex size-7 cursor-pointer items-center justify-center rounded-full text-secundario hover:bg-lienzo"
+          >
+            <X className="size-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
       <div className="flex min-h-full flex-col justify-end gap-3 px-5 py-5">
         {total === 0 && <p className="m-auto text-[13px] leading-[18px] text-secundario">Ainda não há mensagens.</p>}
 
@@ -360,11 +435,21 @@ export function Hilo(p: { lead: Lead; escribiendo: boolean; ahora: number; conte
               )}
               {item.grupo.mensajes.map((m, j) => (
                 <div key={m.id} className={`flex w-full flex-col ${item.grupo.tipo === "cliente" ? "items-start" : "items-end"}`}>
-                  <Burbuja m={m} tipo={item.grupo.tipo} ultima={j === item.grupo.mensajes.length - 1} abrirMenu={() => setMenu(menu === m.id ? null : m.id)} />
+                  <div id={`msg-${m.id}`} className={`flex w-full flex-col rounded-[12px] transition-colors duration-700 ${item.grupo.tipo === "cliente" ? "items-start" : "items-end"} ${destacada === m.id ? "bg-marca/15" : ""}`}>
+                    <Burbuja
+                      m={m}
+                      tipo={item.grupo.tipo}
+                      ultima={j === item.grupo.mensajes.length - 1}
+                      abrirMenu={() => setMenu(menu === m.id ? null : m.id)}
+                      citada={m.respondeA ? porId.get(m.respondeA) : undefined}
+                      irPara={irPara}
+                    />
+                  </div>
                   {menu === m.id && (
                     <MenuMensagem
                       m={m}
                       lead={lead}
+                      fixada={fixadaId === m.id}
                       deCliente={item.grupo.tipo === "cliente"}
                       fechar={() => setMenu(null)}
                       reencaminhar={() => setReencaminhar(textoVisivel(m).trim())}

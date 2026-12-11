@@ -154,3 +154,11 @@ describe("pagamento à Meta sem dólares", () => {
     expect(s.saidaCaixa).toBe(33390);
   });
 });
+
+describe("pagamento com dólares mas sem gasto registado", () => {
+  it("os Kz contam na mesma como anúncios", async () => {
+    const { custoDosAnuncios, anunciosNoPeriodo } = await import("./financas");
+    const c = custoDosAnuncios([], { pagamentosMeta: [{ id: "a", dia: "2026-12-01", usd: 790, kz: 11070 }], cambio: [] }, "2026-12-10");
+    expect(anunciosNoPeriodo(c, "2026-12-01", "2026-12-31").kz).toBe(11070);
+  });
+});

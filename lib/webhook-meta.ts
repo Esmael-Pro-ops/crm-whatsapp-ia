@@ -1,4 +1,4 @@
-import { actualizarEntregas, definirReacao, esContactoTelemovel, leerCoexistencia, leerLead } from "./bd";
+import { actualizarEntregas, definirReacao, editarTextoMensagem, esContactoTelemovel, leerCoexistencia, leerLead } from "./bd";
 import { baixarMidia, tipoDeMidia } from "./midias";
 import { descreverImagem, podeVer } from "./visao";
 import { type ContactoSync, type EcoMeta, procesarContactos, procesarEco, recordarNumeroNegocio } from "./coexistencia";
@@ -40,6 +40,8 @@ interface MensajeMeta {
   document?: { id?: string; caption?: string; filename?: string };
   sticker?: { id?: string };
   reaction?: { message_id?: string; emoji?: string };
+  context?: { id?: string };
+  edit?: { original_message_id?: string; message?: { type?: string; text?: { body?: string }; image?: { caption?: string }; video?: { caption?: string }; document?: { caption?: string } } };
   /** Solo en el primer mensaje que llega desde un anuncio de clic a WhatsApp. */
   referral?: ReferidoMeta;
 }
@@ -156,6 +158,14 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
 
   for (const valor of valores) {
     for (const mensaje of valor?.messages ?? []) {
+      if (mensaje.type === "edit") {
+        // O cliente editou uma mensagem no WhatsApp: no CRM fica o texto novo, marcado «editada».
+        const original = mensaje.edit?.original_message_id;
+        const m = mensaje.edit?.message;
+        const novo = m?.text?.body ?? m?.image?.caption ?? m?.video?.caption ?? m?.document?.caption;
+        if (original && typeof novo === "string" && !prueba) await editarTextoMensagem(original, novo).catch((e) => logError("ao guardar uma edição", e));
+        continue;
+      }
       if (mensaje.type === "reaction") {
         // El cliente reacciona con un emoji a un mensaje: se pinta debajo; un emoji vacío la quita.
         const id = mensaje.reaction?.message_id;
@@ -191,6 +201,7 @@ export async function procesarWebhookMeta(cuerpo: string, opciones: OpcionesWebh
         recibidoEn,
         ...(esAudio ? { mediaId: mensaje.audio?.id } : {}),
         ...(midia ? { midia } : {}),
+        ...(mensaje.context?.id ? { respondeA: mensaje.context.id } : {}),
         ...(referido ? { referido } : {}),
         ...(contactoTelemovel ? { contactoTelemovel: true } : {}),
       };

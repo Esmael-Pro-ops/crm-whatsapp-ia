@@ -11,8 +11,8 @@ export interface Ubicacion {
   bloque: IdSeccionConfiguracion | null;
 }
 
-// Sin «Hoy» en el menú (E.I Store): el panel abre en Clientes.
-const INICIO: Ubicacion = Object.freeze({ vista: "clientes", cliente: null, bloque: null });
+// Sin «Hoy» en el menú (E.I Store): el panel abre en el Dashboard.
+const INICIO: Ubicacion = Object.freeze({ vista: "financas", cliente: null, bloque: null });
 
 export function leerUbicacion(url?: string): Ubicacion {
   if (url === undefined) {
@@ -40,7 +40,8 @@ export function leerUbicacion(url?: string): Ubicacion {
     const seccion = SECCIONES_CONFIGURACION.find((s) => s.ancla === ancla.slice("ajustes-".length));
     if (seccion) return { vista: "configuracion", cliente: conCliente, bloque: seccion.id };
   }
-  return { vista: "clientes", cliente: conCliente, bloque: null };
+  // Sin sección: con un cliente (un aviso del móvil), su conversación; si no, el Dashboard.
+  return { vista: conCliente ? "clientes" : "financas", cliente: conCliente, bloque: null };
 }
 
 /** La URL de una ubicación. Lo que falta sale de la actual; el bloque se olvida al cambiar de vista. */

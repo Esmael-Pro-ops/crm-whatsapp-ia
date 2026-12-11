@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, ChevronDown, Contact, LoaderCircle, PowerOff, SendHorizontal, Smile, X } from "lucide-react";
+import { BellOff, ChevronDown, Contact, LoaderCircle, Pin, PinOff, PowerOff, Reply, SendHorizontal, Smile, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { esperaDecisaoContacto } from "@/lib/contacto-telemovel";
 import { vinoDeLaWeb } from "@/lib/fuente";
@@ -8,7 +8,8 @@ import { textoVentana, ventana24h, volvioAEscribir } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
 import { confirmar } from "./confirmaciones";
-import { cerrarVisita, decidirContacto, desfaseServidor, permitirMensajes, responderAMano } from "./datos";
+import { cerrarVisita, decidirContacto, desfaseServidor, fixarConversa, permitirMensajes, responderAMano } from "./datos";
+import { recarregarFixados, responderA, useFixados, useRespondendo } from "./fixados";
 import { Ficha } from "./ficha";
 import { Hilo } from "./hilo";
 import { useNegocio } from "./negocio";
@@ -85,6 +86,7 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
           : `Exemplo · ${fecha}`;
   const ejemplo = esEjemplo(lead);
   const otroNegocio = lead.perfilId !== cfg.perfil.id && !ejemplo;
+  const fixadaConversa = !!useFixados(lead.id).conversas[lead.id];
 
   return (
     <header className="flex items-start justify-between gap-4 border-b border-linea px-5 py-4 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-2 max-sm:gap-y-2.5 max-sm:px-4 max-sm:py-3">
@@ -111,15 +113,32 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
         <div className="max-sm:col-span-2 max-sm:row-start-2">
           <PastillaEtapa lead={lead} refrescar={refrescar} />
         </div>
-        <button
-          type="button"
-          onClick={cerrar}
-          aria-label="Fechar"
-          title="Fechar"
-          className="flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-secundario transition-colors duration-150 ease-out hover:bg-lienzo hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta max-sm:col-start-2 max-sm:row-start-1 max-sm:-mt-1 max-sm:-mr-2 max-sm:size-11"
-        >
-          <X className="size-[18px]" strokeWidth={1.75} />
-        </button>
+        <div className="flex items-center gap-1 max-sm:col-start-2 max-sm:row-start-1 max-sm:-mt-1 max-sm:-mr-2">
+          {!ejemplo && (
+            <button
+              type="button"
+              onClick={async () => {
+                await fixarConversa(lead.id, !fixadaConversa);
+                await recarregarFixados();
+              }}
+              aria-label={fixadaConversa ? "Desafixar conversa" : "Fixar conversa"}
+              title={fixadaConversa ? "Desafixar conversa" : "Fixar conversa"}
+              aria-pressed={fixadaConversa}
+              className={`flex size-8 cursor-pointer items-center justify-center rounded-[8px] transition-colors duration-150 ease-out hover:bg-lienzo hover:text-tinta max-sm:size-11 ${fixadaConversa ? "text-tinta" : "text-secundario"}`}
+            >
+              {fixadaConversa ? <PinOff className="size-[18px]" strokeWidth={1.75} /> : <Pin className="size-[18px]" strokeWidth={1.75} />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={cerrar}
+            aria-label="Fechar"
+            title="Fechar"
+            className="flex size-8 cursor-pointer items-center justify-center rounded-[8px] text-secundario transition-colors duration-150 ease-out hover:bg-lienzo hover:text-tinta focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta max-sm:size-11"
+          >
+            <X className="size-[18px]" strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -253,6 +272,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
   const campo = useRef<HTMLTextAreaElement>(null);
   const ejemplo = esEjemplo(lead);
   const [emojis, setEmojis] = useState(false);
+  const citada = useRespondendo(lead.id);
 
   // El emoji entra donde está el cursor, como en el WhatsApp.
   const porEmoji = (e: string) => {
@@ -283,13 +303,14 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
     if (!limpio || enviando || ejemplo) return;
     setEnviando(true);
     setError(null);
-    const fallo = await responderAMano(lead.id, limpio);
+    const fallo = await responderAMano(lead.id, limpio, citada?.id);
     setEnviando(false);
     if (fallo) {
       setError(fallo);
     } else {
       setTexto("");
       setEmojis(false);
+      responderA(lead.id, null);
       void refrescar();
     }
     campo.current?.focus();
@@ -306,6 +327,18 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
       aria-busy={enviando}
       className="border-t border-linea bg-white px-5 pt-3 pb-3.5 max-sm:sticky max-sm:bottom-0 max-sm:z-[1] max-sm:px-4"
     >
+      {citada && (
+        <div className="mb-2 flex items-center gap-2 rounded-[10px] border-l-[3px] border-marca bg-lienzo px-3 py-2">
+          <Reply aria-hidden className="size-4 shrink-0 text-secundario" strokeWidth={1.75} />
+          <p className="min-w-0 flex-1 truncate text-[13px]">
+            <span className="font-medium">{citada.de === "cliente" ? "Cliente" : "Tu"}: </span>
+            {citada.texto}
+          </p>
+          <button type="button" aria-label="Não responder a esta mensagem" onClick={() => responderA(lead.id, null)} className="flex size-7 cursor-pointer items-center justify-center rounded-full text-secundario hover:bg-white">
+            <X className="size-4" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
       {emojis && !ejemplo && (
         <div role="listbox" aria-label="Emojis" className="mb-2 grid max-h-40 grid-cols-10 gap-0.5 overflow-y-auto rounded-[10px] border border-linea bg-white p-1.5 max-sm:grid-cols-8">
           {EMOJIS.map((e) => (

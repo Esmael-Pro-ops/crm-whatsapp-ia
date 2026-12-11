@@ -362,13 +362,23 @@ async function accion(url: string, cuerpo: unknown): Promise<string | null> {
 }
 
 /** Envía por WhatsApp lo que escribe el comercial (firmado «Tú»). */
-export function responderAMano(leadId: string, texto: string): Promise<string | null> {
-  return accion("/api/responder", { leadId, texto });
+export function responderAMano(leadId: string, texto: string, respondeA?: string): Promise<string | null> {
+  return accion("/api/responder", { leadId, texto, ...(respondeA ? { respondeA } : {}) });
 }
 
 /** Reacciona con un emoji a un mensaje (vacío lo quita). También le llega al cliente por WhatsApp. */
 export function reagirMensagem(leadId: string, mensagemId: string, emoji: string): Promise<string | null> {
   return accion("/api/mensagens", { leadId, mensagemId, acao: "reagir", emoji });
+}
+
+/** Fija o suelta un mensaje arriba de la conversación (solo en el CRM). */
+export function fixarMensagem(leadId: string, mensagemId: string | null): Promise<string | null> {
+  return accion("/api/mensagens", { leadId, mensagemId: mensagemId ?? "", acao: mensagemId ? "fixar" : "desafixar" });
+}
+
+/** Fija o suelta la conversación arriba de la lista de clientes. */
+export function fixarConversa(leadId: string, fixar: boolean): Promise<string | null> {
+  return accion("/api/mensagens", { leadId, acao: fixar ? "fixarConversa" : "desafixarConversa" });
 }
 
 /** Quita un mensaje de la conversación en el CRM. */

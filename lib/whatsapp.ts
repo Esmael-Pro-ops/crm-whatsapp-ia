@@ -102,8 +102,9 @@ export function enviarReacao(telefono: string, mensajeId: string, emoji: string)
   return enviarA(telefono, { type: "reaction", reaction: { message_id: mensajeId, emoji } });
 }
 
-export function enviarTexto(telefono: string, texto: string): Promise<string> {
-  return enviarA(telefono, { type: "text", text: { preview_url: false, body: texto } });
+/** `respondeA`: el id del mensaje que se cita (la respuesta sale enganchada a él, como en el WhatsApp). */
+export function enviarTexto(telefono: string, texto: string, respondeA?: string): Promise<string> {
+  return enviarA(telefono, { type: "text", text: { preview_url: false, body: texto }, ...(respondeA ? { context: { message_id: respondeA } } : {}) });
 }
 
 /**

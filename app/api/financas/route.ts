@@ -21,6 +21,7 @@ import {
   cambioDoPagamento,
   custoDosAnuncios,
   despesasFixasEmFalta,
+  faturamentoPorDia,
   faturamentoPorProduto,
   ganhosDosEntregadores,
   lancamentoDeCorpo,
@@ -40,14 +41,22 @@ function ultimoDia(mes: string): string {
   return new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10);
 }
 
-/** ?mes=AAAA-MM (por defecto, el de hoy): el dashboard del mes, la caja, los entregadores, el stock. */
+const DIA = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * ?mes=AAAA-MM (por defecto, el de hoy) o ?dia=AAAA-MM-DD (solo ese día): el dashboard, la caja,
+ * los entregadores, el stock y los gráficos.
+ */
 export async function GET(request: Request) {
   const { config: cfg } = await configuracionActiva();
   const hoy = fechaEn(new Date(), cfg.calendario.zona).fecha;
-  const pedido = new URL(request.url).searchParams.get("mes") ?? "";
-  const mes = MES.test(pedido) ? pedido : hoy.slice(0, 7);
-  const desde = `${mes}-01`;
-  const hasta = ultimoDia(mes);
+  const params = new URL(request.url).searchParams;
+  const pedido = params.get("mes") ?? "";
+  const diaPedido = params.get("dia") ?? "";
+  const dia = DIA.test(diaPedido) ? diaPedido : null;
+  const mes = dia ? dia.slice(0, 7) : MES.test(pedido) ? pedido : hoy.slice(0, 7);
+  const desde = dia ?? `${mes}-01`;
+  const hasta = dia ?? ultimoDia(mes);
 
   const config = await leerConfigFinancas();
   // Los gastos fijos que ya tocan se apuntan solos; el gasto en anuncios se copia de Meta cada media hora.
@@ -70,6 +79,7 @@ export async function GET(request: Request) {
     {
       ok: true,
       mes,
+      dia,
       hoy,
       moeda: cfg.regional.moneda,
       dashboard: calcularDashboard(base, desde, hasta, hoy),
@@ -86,7 +96,9 @@ export async function GET(request: Request) {
       config,
       cambioHoje: custo.cambioAtual,
       graficos: {
-        metaHoje: metaDoDia(entregas, config.metasDiarias, hoy),
+        metaHoje: metaDoDia(entregas, config.metasDiarias, dia ?? hoy),
+        // O faturamento de cada dia do mês (para o gráfico; com um dia escolhido, o mês dele).
+        porDia: faturamentoPorDia(entregas, `${mes}-01`, ultimoDia(mes)),
         comEntregador: stockComEntregador(entregas, config.cargasEntregador, config.reporQuando),
         porProduto: faturamentoPorProduto(entregas, desde, hasta),
         cargas: [...config.cargasEntregador].sort((a, b) => b.dia.localeCompare(a.dia) || b.id.localeCompare(a.id)).slice(0, 30),

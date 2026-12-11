@@ -255,11 +255,12 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   // Con entregas a domicilio la agenda de citas no se usa: no sale en el menú.
   const entregasActivas = useEntregasActivas();
   const secciones: (SeccionPaleta & { Icono: typeof Users })[] = [
-    { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
-    ...(entregasActivas ? [] : [{ id: "agenda" as const, nombre: "Agenda", Icono: CalendarDays }]),
-    { id: "entregas", nombre: "Entregas", Icono: Truck },
-    { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
+    // Do resumo ao detalhe: o Dashboard, as conversas, o funil de vendas, as entregas e os anúncios.
     { id: "financas", nombre: "Dashboard", Icono: Wallet },
+    { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
+    { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
+    { id: "entregas", nombre: "Entregas", Icono: Truck },
+    ...(entregasActivas ? [] : [{ id: "agenda" as const, nombre: "Agenda", Icono: CalendarDays }]),
     { id: "anuncios", nombre: "Anúncios", Icono: Megaphone },
     { id: "configuracion", nombre: "Definições", Icono: SlidersHorizontal },
   ];

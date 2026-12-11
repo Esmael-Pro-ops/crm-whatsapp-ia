@@ -156,6 +156,9 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
       d.resta -= usa;
       falta -= usa;
     }
+    // Pagó más de lo que el CRM tiene apuntado (gasto de antes de conectar la cuenta): ese resto
+    // también es dinero de anuncios, ese día.
+    if (falta > 0) soltos.set(p.dia, (soltos.get(p.dia) ?? 0) + (falta / 100) * taxa);
   }
   const ultimaTaxa = [...pagamentos].reverse().find((p) => taxas.has(p.id));
   const cambioAtual = ultimaTaxa ? taxas.get(ultimaTaxa.id)! : cambioDoDia(config.cambio, hoy);
@@ -180,7 +183,7 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
   }
   for (const [dia, kz] of soltos) {
     const x = porDia.get(dia) ?? { kz: 0, estimado: 0 };
-    porDia.set(dia, { kz: x.kz + kz, estimado: x.estimado });
+    porDia.set(dia, { kz: Math.round(x.kz + kz), estimado: x.estimado });
   }
   const pagos = pagamentos.reduce((s, p) => s + p.kz, 0);
   const emKwanzas = dias.filter((d) => d.moeda === "AOA").reduce((s, d) => s + d.real, 0);
@@ -546,4 +549,22 @@ export function faturamentoPorProduto(entregas: Entrega[], desde: string, hasta:
     m.set(k, x);
   }
   return [...m.values()].sort((a, b) => b.valor - a.valor);
+}
+
+/** Lo cobrado cada día (entregas entregadas), con todos los días del intervalo aunque estén a cero. */
+export function faturamentoPorDia(entregas: Entrega[], desde: string, hasta: string): { dia: string; valor: number; entregas: number }[] {
+  const m = new Map<string, { valor: number; entregas: number }>();
+  for (const e of entregas) {
+    if (e.estado !== "entregue" || e.dia < desde || e.dia > hasta) continue;
+    const x = m.get(e.dia) ?? { valor: 0, entregas: 0 };
+    x.valor += e.total;
+    x.entregas += 1;
+    m.set(e.dia, x);
+  }
+  const dias: { dia: string; valor: number; entregas: number }[] = [];
+  for (let t = Date.parse(`${desde}T00:00:00Z`); t <= Date.parse(`${hasta}T00:00:00Z`); t += 86_400_000) {
+    const dia = new Date(t).toISOString().slice(0, 10);
+    dias.push({ dia, ...(m.get(dia) ?? { valor: 0, entregas: 0 }) });
+  }
+  return dias;
 }

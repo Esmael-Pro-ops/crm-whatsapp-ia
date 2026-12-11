@@ -251,10 +251,14 @@ const ESQUEMA = [
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao_cliente text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS descricao text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS responde_a text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS editada boolean NOT NULL DEFAULT false",
+  // Conversas e mensagens fixadas no CRM (como no WhatsApp): uma linha por cliente.
+  "CREATE TABLE IF NOT EXISTS fixados (lead_id text PRIMARY KEY, conversa_em bigint, mensagem_id text)",
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -309,6 +313,8 @@ interface FilaMensaje {
   reacao?: string | null;
   reacao_cliente?: string | null;
   descricao?: string | null;
+  responde_a?: string | null;
+  editada?: boolean | null;
 }
 
 interface FilaVisita {
@@ -471,6 +477,8 @@ function aMensaje(f: FilaMensaje): Mensaje {
     ...(f.reacao ? { reacao: f.reacao } : {}),
     ...(f.reacao_cliente ? { reacaoCliente: f.reacao_cliente } : {}),
     ...(f.descricao ? { descricao: f.descricao } : {}),
+    ...(f.responde_a ? { respondeA: f.responde_a } : {}),
+    ...(f.editada ? { editada: true } : {}),
   };
 }
 
@@ -773,10 +781,10 @@ export async function contarLeads(): Promise<number> {
 
 async function insertarMensaje(c: Consultas, leadId: string, m: Mensaje): Promise<boolean> {
   const nuevas = await c.ejecutar(
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao, responde_a)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
      ON CONFLICT DO NOTHING`,
-    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null, m.midia ?? null, m.descricao ?? null],
+    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null, m.midia ?? null, m.descricao ?? null, m.respondeA ?? null],
   );
   return nuevas > 0;
 }
@@ -915,10 +923,10 @@ async function insertarSemilla(c: Consultas, s: SemillaGenerada): Promise<number
   let n = 0;
   await insertarFilas(
     c,
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao)
-     SELECT lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao, responde_a)
+     SELECT lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, midia, descricao, responde_a
      FROM jsonb_to_recordset($1::text::jsonb) AS x(lead_id text, id text, de text, texto text, ts bigint, plantilla boolean,
-       audio boolean, manual boolean, entrega text, fallo text, plantilla_nombre text, midia text, descricao text, n integer)
+       audio boolean, manual boolean, entrega text, fallo text, plantilla_nombre text, midia text, descricao text, responde_a text, n integer)
      ORDER BY n
      ON CONFLICT DO NOTHING`,
     entran.flatMap((l) =>
@@ -936,6 +944,7 @@ async function insertarSemilla(c: Consultas, s: SemillaGenerada): Promise<number
         plantilla_nombre: m.nombrePlantilla ?? null,
         midia: m.midia ?? null,
         descricao: m.descricao ?? null,
+        responde_a: m.respondeA ?? null,
         n: n++,
       })),
     ),
@@ -1667,7 +1676,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes", "fixados"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
@@ -2014,6 +2023,36 @@ export async function definirReacao(mensajeId: string, emoji: string | null, de:
     : await filas<{ id: string }>(`UPDATE mensajes SET ${columna} = $1 WHERE id = $2 RETURNING id`, [emoji, mensajeId]);
   if (r.length) avisarCambio("leads");
   return r.length > 0;
+}
+
+/** El texto nuevo de un mensaje que su autor editó en el WhatsApp. Devuelve si existía. */
+export async function editarTextoMensagem(mensajeId: string, texto: string): Promise<boolean> {
+  const r = await filas<{ id: string }>("UPDATE mensajes SET texto = $1, editada = true WHERE id = $2 RETURNING id", [texto.slice(0, 4096), mensajeId]);
+  if (r.length) avisarCambio("leads");
+  return r.length > 0;
+}
+
+/** Las conversaciones fijadas (cuándo) y el mensaje fijado de cada conversación. */
+export async function leerFixados(): Promise<{ conversas: Record<string, number>; mensagens: Record<string, string> }> {
+  const r = await filas<{ lead_id: string; conversa_em: string | number | null; mensagem_id: string | null }>("SELECT lead_id, conversa_em, mensagem_id FROM fixados");
+  const conversas: Record<string, number> = {};
+  const mensagens: Record<string, string> = {};
+  for (const f of r) {
+    if (f.conversa_em != null) conversas[f.lead_id] = Number(f.conversa_em);
+    if (f.mensagem_id) mensagens[f.lead_id] = f.mensagem_id;
+  }
+  return { conversas, mensagens };
+}
+
+/** Fija o suelta una conversación (sale arriba en la lista) o un mensaje (sale arriba en la conversación). */
+export async function fixar(leadId: string, o: { conversa?: boolean; mensagemId?: string | null }): Promise<void> {
+  await transaccion(async (c) => {
+    await c.ejecutar("INSERT INTO fixados (lead_id) VALUES ($1) ON CONFLICT (lead_id) DO NOTHING", [leadId]);
+    if (o.conversa !== undefined) await c.ejecutar("UPDATE fixados SET conversa_em = $1 WHERE lead_id = $2", [o.conversa ? Date.now() : null, leadId]);
+    if (o.mensagemId !== undefined) await c.ejecutar("UPDATE fixados SET mensagem_id = $1 WHERE lead_id = $2", [o.mensagemId, leadId]);
+    await c.ejecutar("DELETE FROM fixados WHERE lead_id = $1 AND conversa_em IS NULL AND mensagem_id IS NULL", [leadId]);
+  });
+  avisarCambio("leads");
 }
 
 /** Quita un mensaje de la conversación en el CRM (en el WhatsApp del cliente no se puede borrar). */

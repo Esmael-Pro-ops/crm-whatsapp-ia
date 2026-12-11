@@ -1,6 +1,6 @@
 "use client";
 
-import { BellOff, CalendarDays, X } from "lucide-react";
+import { BellOff, CalendarDays, Pin, X } from "lucide-react";
 import { traducirServidor, fechaPt } from "@/lib/pt";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
@@ -23,6 +23,7 @@ import { useNegocio, type ValorNegocio } from "./negocio";
 import { Avatar, canalDe, ChipEjemplo, Ticks, etapaDe, sinCorte } from "./piezas";
 import { usePuesta } from "./puesta-en-marcha";
 import { etapaPipeline } from "@/lib/vendas";
+import { useFixados } from "./fixados";
 import type { Entrega } from "@/lib/entregas";
 
 /** Las entregas, para saber en qué punto está cada cliente con entrega. `bd` cambia con cada novedad. */
@@ -361,6 +362,7 @@ function Tarjeta(p: {
   pausadoEn: number | null;
   abrir: (id: string) => void;
   negocio: ValorNegocio;
+  fixada?: boolean;
 }) {
   const { id, lead, entrada, ahora, resalte, escribiendo, pausadoEn, abrir, negocio } = p;
   const { cfg, formato } = negocio;
@@ -399,7 +401,10 @@ function Tarjeta(p: {
                   onClick={() => abrir(lead.id)}
                   className="cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-[10px] after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-tinta/50"
                 >
-                  <span className="line-clamp-2 break-words">{nombre}</span>
+                  <span className="line-clamp-2 break-words">
+                    {p.fixada && <Pin aria-label="Fixada" className="mr-1 inline size-3.5 -rotate-45 text-secundario" strokeWidth={2} />}
+                    {nombre}
+                  </span>
                 </button>
               ) : (
                 <span className="line-clamp-2 break-words">{nombre}</span>
@@ -499,7 +504,9 @@ export function VistaLeads(
     const columna = columnaDe(lead.estado);
     if (columna) porColumna[columna].push(lead);
   }
-  for (const lista of Object.values(porColumna)) lista.sort((a, b) => b.actualizadoEn - a.actualizadoEn);
+  // As conversas fixadas vão primeiro, como no WhatsApp.
+  const fixadas = useFixados(bd).conversas;
+  for (const lista of Object.values(porColumna)) lista.sort((a, b) => (fixadas[b.id] ?? 0) - (fixadas[a.id] ?? 0) || b.actualizadoEn - a.actualizadoEn);
   const vacio = enTablero.length === 0 && provisionales.length === 0;
 
   const tarjeta = (id: string, lead: Lead | undefined, entrada: EstadoLlegada | undefined) => {
@@ -508,6 +515,7 @@ export function VistaLeads(
       <Tarjeta
         key={id}
         id={id}
+        fixada={!!fixadas[id]}
         lead={lead}
         entrada={entrada}
         ahora={ahora}

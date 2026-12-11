@@ -8,7 +8,7 @@
 //  - El historial (history) no se trata como mensajes nuevos: nunca provoca una respuesta.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { aplicarContactosTelemovel, guardarMutaciones, guardarNumeroNegocio, leerLead, renovarSecretoWebhook, secretoWebhook } from "./bd";
+import { aplicarContactosTelemovel, editarTextoMensagem, guardarMutaciones, guardarNumeroNegocio, leerLead, renovarSecretoWebhook, secretoWebhook } from "./bd";
 import { programarAnalise } from "./analise-entregas";
 import { buzon } from "./buzon";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -36,6 +36,8 @@ export interface EcoMeta {
   timestamp?: string | number;
   type?: string;
   text?: { body?: string };
+  edit?: { original_message_id?: string; message?: { text?: { body?: string } } };
+  context?: { id?: string };
   image?: { caption?: string };
   video?: { caption?: string };
   document?: { caption?: string; filename?: string };
@@ -63,6 +65,13 @@ export function textoDeEco(e: EcoMeta): string | null {
  * el CRM: los demás chats del móvil (familia, amigos) no se guardan.
  */
 export async function procesarEco(e: EcoMeta): Promise<"guardado" | "ignorado"> {
+  // Editaste uma mensagem no telemóvel: no CRM fica o texto novo.
+  if (e.type === "edit") {
+    const original = e.edit?.original_message_id;
+    const novo = e.edit?.message?.text?.body;
+    if (original && typeof novo === "string" && (await editarTextoMensagem(original, novo))) return "guardado";
+    return "ignorado";
+  }
   const telefono = unificarTelefono(digitos(e.to));
   const texto = textoDeEco(e);
   if (!telefono || !e.id || texto === null) return "ignorado";
@@ -71,7 +80,7 @@ export async function procesarEco(e: EcoMeta): Promise<"guardado" | "ignorado"> 
   if (!lead) return "ignorado";
   if (lead.mensajes.some((m) => m.id === e.id)) return "ignorado"; // ya lo había mandado el propio CRM
   const ts = Number(e.timestamp) * 1000 || Date.now();
-  const mensaje: Mensaje = { id: e.id, de: "agente", texto, ts, manual: true };
+  const mensaje: Mensaje = { id: e.id, de: "agente", texto, ts, manual: true, ...(e.context?.id ? { respondeA: e.context.id } : {}) };
   const mutaciones: Mutacion[] = [{ t: "mensaje", leadId: lead.id, mensaje }];
   const tomar = lead.estado !== "persona" && lead.estado !== "spam";
   if (tomar) mutaciones.push({ t: "estado", leadId: lead.id, estado: "persona", ts, motivo: MOTIVO_TELEMOVEL });

@@ -1,7 +1,24 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import {
+  Bike,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Coins,
+  type LucideIcon,
+  Megaphone,
+  Package,
+  Pencil,
+  Receipt,
+  ShoppingCart,
+  Trash2,
+  TrendingUp,
+  Wallet,
+  X,
+} from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
 import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
@@ -12,6 +29,7 @@ import { useNegocio } from "./negocio";
 
 interface Dados {
   mes: string;
+  dia: string | null;
   hoy: string;
   dashboard: Dashboard;
   saldoCaixa: number;
@@ -28,6 +46,7 @@ interface Dados {
     metaHoje: LinhaMeta[];
     comEntregador: LinhaEntregador[];
     porProduto: { produto: string; valor: number; unidades: number }[];
+    porDia: { dia: string; valor: number; entregas: number }[];
     cargas: CargaEntregador[];
   };
   meta?: {
@@ -61,17 +80,20 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const { moneda } = useNegocio();
   const kz = (n: number) => formatoImporte(n, moneda);
   const [mes, setMes] = useState(ahora.toISOString().slice(0, 7));
+  // Um dia em concreto (opcional): o básico é o mês.
+  const [dia, setDia] = useState<string | null>(null);
+  const [escolherDia, setEscolherDia] = useState(false);
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
 
   const carregar = useCallback(async () => {
     try {
-      setD(await pedir<Dados>(`/api/financas?mes=${mes}`));
+      setD(await pedir<Dados>(dia ? `/api/financas?dia=${dia}` : `/api/financas?mes=${mes}`));
       setErro("");
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     }
-  }, [mes]);
+  }, [mes, dia]);
 
   useEffect(() => {
     void carregar();
@@ -97,19 +119,47 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
   const [a, m] = mes.split("-").map(Number);
   const r = d?.dashboard;
-  const aPagar = (d?.entregadores ?? []).reduce((s, g) => s + Math.max(0, g.aReceber), 0);
+  const titulo = dia ? `${Number(dia.slice(8, 10))} de ${MESES[Number(dia.slice(5, 7)) - 1]}` : `${MESES[m - 1]} ${a}`;
+  const irMes = (n: number) => {
+    setDia(null);
+    setMes(mudarMes(mes, n));
+  };
   return (
     <section className="flex flex-col gap-4" aria-label="Dashboard">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => setMes(mudarMes(mes, -1))} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo" aria-label="Mês anterior">
-          <ChevronLeft className="size-4" aria-hidden />
-        </button>
-        <p className="min-w-40 text-center text-[15px] font-medium capitalize">
-          {MESES[m - 1]} de {a}
-        </p>
-        <button type="button" onClick={() => setMes(mudarMes(mes, 1))} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo" aria-label="Mês seguinte">
-          <ChevronRight className="size-4" aria-hidden />
-        </button>
+        <div className="flex items-center rounded-full border border-linea bg-white p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+          <button type="button" onClick={() => irMes(-1)} className="cursor-pointer rounded-full p-2 hover:bg-lienzo" aria-label="Mês anterior">
+            <ChevronLeft className="size-4" aria-hidden />
+          </button>
+          <p className="min-w-36 text-center text-[15px] font-semibold capitalize">{titulo}</p>
+          <button type="button" onClick={() => irMes(1)} className="cursor-pointer rounded-full p-2 hover:bg-lienzo" aria-label="Mês seguinte">
+            <ChevronRight className="size-4" aria-hidden />
+          </button>
+        </div>
+        {dia ? (
+          <button type="button" onClick={() => setDia(null)} className="flex cursor-pointer items-center gap-1.5 rounded-full bg-tinta px-3 py-2 text-[13px] font-medium text-white">
+            Ver o mês <X className="size-3.5" aria-hidden />
+          </button>
+        ) : escolherDia ? (
+          <input
+            type="date"
+            autoFocus
+            defaultValue={d?.hoy}
+            onChange={(e) => {
+              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
+                setDia(e.target.value);
+                setMes(e.target.value.slice(0, 7));
+                setEscolherDia(false);
+              }
+            }}
+            onBlur={() => setEscolherDia(false)}
+            className="rounded-full border border-linea bg-white px-3 py-1.5 text-[14px]"
+          />
+        ) : (
+          <button type="button" onClick={() => setEscolherDia(true)} className="flex cursor-pointer items-center gap-1.5 rounded-full border border-linea bg-white px-3 py-2 text-[13px] hover:bg-lienzo">
+            <CalendarDays className="size-4" aria-hidden /> Dia
+          </button>
+        )}
       </div>
 
       {erro && (
@@ -120,86 +170,69 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
       {d && r && (
         <>
-          {/* Em cima: os números. */}
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-            <div className="col-span-2 rounded-[12px] bg-tinta px-4 py-4 text-white lg:col-span-1">
-              <p className="text-[13px] opacity-75">Saldo de caixa</p>
-              <p className="text-[28px] leading-9 font-medium tabular-nums">{kz(d.saldoCaixa)}</p>
-              <p className="text-[12px] opacity-75">
-                {d.config.acertoCaixa
-                  ? `Acertado a ${new Date(d.config.acertoCaixa.em).toLocaleDateString("pt-PT")} com ${kz(d.config.acertoCaixa.valor)}; desde aí, cada entrada e saída.`
-                  : "Tudo o que entrou menos tudo o que saiu, desde o início."}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="dash-entra relative col-span-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#14213d] to-[#0b1324] px-5 py-5 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.25)] lg:col-span-1">
+              <div aria-hidden className="absolute -top-10 -right-10 size-32 rounded-full bg-[#f97316]/25 blur-2xl" />
+              <p className="flex items-center gap-2 text-[13px] opacity-80">
+                <Wallet className="size-4" aria-hidden /> Saldo de caixa
+              </p>
+              <p className="mt-1 text-[30px] leading-9 font-semibold tabular-nums">
+                <Contador valor={d.saldoCaixa} formato={kz} />
               </p>
               <AcertarCaixa feito={carregar} />
             </div>
-            <Cartao titulo="Com os entregadores" valor={kz(d.comEntregadores)} detalhe="Dinheiro em mão" />
-            <Cartao titulo="A pagar aos entregadores" valor={kz(aPagar)} detalhe="No domingo" />
-            {d.meta?.porPagar ? (
-              <Cartao titulo="Por pagar à Meta" valor={kz(d.meta.porPagar.kz)} detalhe={`${d.meta.porPagar.usd.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD · estimado`} destaque="mal" />
+            <Kpi icone={TrendingUp} titulo="Faturamento" valor={r.faturamento} kz={kz} cor="#f97316" atraso={60} />
+            <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
+            <Kpi icone={Package} titulo="Entregas" valor={r.entregasEntregues} cor="#3b82c4" atraso={180} />
+            <Kpi icone={Bike} titulo="Com os entregadores" valor={d.comEntregadores} kz={kz} cor="#8b6fd6" atraso={240} />
+            <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
+            <Kpi icone={Receipt} titulo="Despesas" valor={r.despesas} kz={kz} cor="#a3a9b5" atraso={360} />
+            {d.meta?.porPagar && d.meta.porPagar.kz > 0 ? (
+              <Kpi icone={CircleAlert} titulo="Por pagar à Meta" valor={d.meta.porPagar.kz} kz={kz} cor="#e0584b" atraso={420} destaque="mal" />
             ) : (
-              <Cartao titulo="Compras do mês" valor={kz(r.compras)} detalhe="Vão para o stock" />
+              <Kpi icone={ShoppingCart} titulo="Compras" valor={r.compras} kz={kz} cor="#d9932f" atraso={420} />
             )}
-          </div>
-
-          <div className="flex flex-col items-center gap-1 rounded-[12px] border border-linea bg-white px-4 py-6 text-center">
-            <p className="text-[14px] text-secundario">
-              {r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} da empresa · {MESES[m - 1]} de {a}
-            </p>
-            <p className={`text-[40px] leading-[48px] font-semibold tabular-nums ${r.lucro < 0 ? "text-error-texto" : "text-ok-texto"}`}>{kz(r.lucro)}</p>
           </div>
 
           {d.graficos && (
+            <Painel titulo="Faturamento" atraso={120}>
+              <GraficoDiario
+                dias={d.graficos.porDia}
+                kz={kz}
+                selecionado={dia}
+                escolher={(x) => {
+                  setDia(x === dia ? null : x);
+                  setMes(x.slice(0, 7));
+                }}
+              />
+            </Painel>
+          )}
+
+          {d.graficos && (
             <div className="grid gap-3 lg:grid-cols-3">
-              <Bloco titulo="Meta diária de hoje">
+              <Painel titulo={dia ? "Meta do dia" : "Meta de hoje"} atraso={160}>
                 <MetaGrafico linhas={d.graficos.metaHoje} />
-              </Bloco>
-              <Bloco titulo="Produtos com o entregador">
-                <EntregadorGrafico linhas={d.graficos.comEntregador} repor={d.config.reporQuando} />
-              </Bloco>
-              <Bloco titulo={`Faturamento por produto · ${MESES[m - 1]}`}>
+              </Painel>
+              <Painel titulo="Com o entregador" atraso={200}>
+                <EntregadorGrafico linhas={d.graficos.comEntregador} />
+              </Painel>
+              <Painel titulo="Por produto" atraso={240}>
                 <FaturamentoGrafico linhas={d.graficos.porProduto} kz={kz} />
-              </Bloco>
+              </Painel>
             </div>
           )}
 
-          <Bloco titulo="Pagamentos aos entregadores">
-            {d.entregadores.length === 0 ? (
-              <p className="text-[13px] text-secundario">Ainda não tens entregadores.</p>
-            ) : (
-              <ul className="flex flex-col">
-                {d.entregadores.map((g) => (
-                  <li key={g.entregador} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-linea py-2 first:border-t-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-medium">{g.entregador}</p>
-                      <p className="text-[12px] text-secundario tabular-nums">
-                        Esta semana: {g.entregasSemana} {g.entregasSemana === 1 ? "entrega" : "entregas"} · {kz(g.semana)}
-                        {g.ultimoPagamento ? ` · último pagamento ${kz(g.ultimoPagamento.valor)} em ${new Date(g.ultimoPagamento.ts).toLocaleDateString("pt-PT")}` : ""}
-                      </p>
-                    </div>
-                    <p className="text-[16px] font-medium tabular-nums">{kz(g.aReceber)}</p>
-                    <BotaoConfirmar disabled={g.aReceber <= 0} texto="Paguei" confirmar={`Sim, paguei ${kz(g.aReceber)}`} acao={() => pagar(g.entregador)} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-[12px] leading-4 text-secundario">
-              Cada entrega entregue vale {kz(d.config.pagamentoBaseEntregador)} + a taxa da zona + a taxa adicional. As que falham não contam. O valor conta no lucro logo no dia da entrega e sai da caixa quando carregas em «Paguei».
-            </p>
-          </Bloco>
-
           <div className="grid gap-3 lg:grid-cols-2">
-            <Bloco titulo="Stock disponível">
+            <Painel titulo="Stock" atraso={280}>
               <StockGrafico stock={d.stock} kz={kz} />
-              <p className="text-[12px] leading-4 text-secundario">Cada compra soma ao stock e cada entrega entregue tira.</p>
-            </Bloco>
-
-            <Bloco titulo="Despesas por categoria">
+            </Painel>
+            <Painel titulo="Despesas" atraso={320}>
               {r.porCategoria.length === 0 ? (
-                <p className="text-[13px] text-secundario">Sem despesas neste mês.</p>
+                <p className="text-[13px] text-secundario">—</p>
               ) : (
                 r.porCategoria.map((c) => <Barra key={c.categoria} nome={c.categoria} valor={c.valor} maximo={r.porCategoria[0].valor} kz={kz} />)
               )}
-            </Bloco>
+            </Painel>
           </div>
 
           <Recolhivel id="lancamentos" titulo={`Lançamentos de ${MESES[m - 1]} (${d.lancamentos.length})`}>
@@ -237,11 +270,35 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           </Bloco>
           </Recolhivel>
 
+          <Painel titulo="Pagamento dos entregadores">
+            {d.entregadores.length === 0 ? (
+              <p className="text-[13px] text-secundario">—</p>
+            ) : (
+              <ul className="flex flex-col">
+                {d.entregadores.map((g) => (
+                  <li key={g.entregador} className="flex items-center gap-3 border-t border-linea py-2.5 first:border-t-0">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lienzo">
+                      <Bike className="size-4" aria-hidden />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-medium">{g.entregador}</p>
+                      <p className="text-[12px] text-secundario tabular-nums">
+                        {g.entregasSemana} {g.entregasSemana === 1 ? "entrega" : "entregas"}
+                      </p>
+                    </div>
+                    <p className="text-[16px] font-semibold tabular-nums">{kz(g.aReceber)}</p>
+                    <BotaoConfirmar disabled={g.aReceber <= 0} texto="Paguei" confirmar={`Sim, paguei ${kz(g.aReceber)}`} acao={() => pagar(g.entregador)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Painel>
+
           {/* Em baixo: o que se regista. Abre e fecha como nas Entregas. */}
           <Recolhivel id="lancar" titulo="Registar compra, despesa ou entrada">
             <NovoLancamento produtos={d.produtos} fornecedores={d.fornecedores} hoje={d.hoy} feito={carregar} />
           </Recolhivel>
-          <Recolhivel id="meta" titulo="Pagamentos à Meta (anúncios)" detalhe={d.meta?.porPagar ? `Por pagar: ${kz(d.meta.porPagar.kz)}` : undefined}>
+          <Recolhivel id="meta" titulo="Pagamentos à Meta (anúncios)" detalhe={d.meta?.porPagar && d.meta.porPagar.kz > 0 ? `Por pagar: ${kz(d.meta.porPagar.kz)}` : undefined}>
             <PagamentosMeta meta={d.meta} hoje={d.hoy} kz={kz} feito={carregar} />
           </Recolhivel>
           <Recolhivel id="cargas" titulo="Produtos dados ao entregador">
@@ -706,7 +763,7 @@ function Barra({ nome, valor, maximo, kz }: { nome: string; valor: number; maxim
         <span className="font-medium">{kz(valor)}</span>
       </p>
       <div className="h-2 overflow-hidden rounded-full bg-lienzo">
-        <div className="h-full rounded-full bg-atencion" style={{ width: `${maximo > 0 ? Math.max(2, (valor / maximo) * 100) : 0}%` }} />
+        <div className="dash-barra-h h-full rounded-full bg-atencion" style={{ width: `${maximo > 0 ? Math.max(2, (valor / maximo) * 100) : 0}%` }} />
       </div>
     </div>
   );
@@ -724,81 +781,57 @@ const VERMELHO = "var(--color-error)";
 function BarraPct({ pct, cor, etiqueta }: { pct: number; cor: string; etiqueta: string }) {
   return (
     <div className="relative h-6 overflow-hidden rounded-[6px] bg-lienzo">
-      <div className="h-full rounded-[6px] transition-[width]" style={{ width: `${Math.max(0, Math.min(1, pct)) * 100}%`, background: cor }} />
+      <div className="dash-barra-h h-full rounded-[6px] transition-[width] duration-500" style={{ width: `${Math.max(0, Math.min(1, pct)) * 100}%`, background: cor }} />
       <span className="absolute inset-y-0 right-2 flex items-center text-[12px] font-medium tabular-nums">{etiqueta}</span>
     </div>
   );
 }
 
-function Legenda({ itens }: { itens: [string, string][] }) {
-  return (
-    <p className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-secundario">
-      {itens.map(([cor, t]) => (
-        <span key={t} className="inline-flex items-center gap-1">
-          <span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: cor }} />
-          {t}
-        </span>
-      ))}
-    </p>
-  );
-}
 
-/** Lo vendido hoy de cada producto frente a su meta, con los colores de la hoja. */
+/** Lo vendido de cada producto frente a su meta, con los colores de la hoja. */
 function MetaGrafico({ linhas }: { linhas: LinhaMeta[] }) {
-  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Escreve a meta de cada produto em «Metas diárias», em baixo.</p>;
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">—</p>;
   const cor = (p: number) => (p >= 1 ? VERDE_ESCURO : p >= 0.9 ? VERDE_CLARO : p >= 0.7 ? AMARELO : VERMELHO);
-  const meta = linhas.reduce((s, l) => s + l.meta, 0);
-  const vendidas = linhas.reduce((s, l) => s + l.vendidas, 0);
   return (
-    <div className="flex flex-col gap-2.5">
-      <p className="text-[13px] tabular-nums">
-        <strong className="text-[20px]">{vendidas}</strong> de {meta} vendidas hoje · faltam {Math.max(0, meta - vendidas)}
-      </p>
+    <div className="flex flex-col gap-3">
       {linhas.map((l) => (
         <div key={l.produto} className="flex flex-col gap-1">
           <p className="flex justify-between text-[13px] tabular-nums">
             <span>{l.produto}</span>
-            <span className="text-secundario">
+            <span className="font-medium">
               {l.vendidas}/{l.meta}
             </span>
           </p>
           <BarraPct pct={l.pct} cor={cor(l.pct)} etiqueta={`${Math.round(l.pct * 100)}%`} />
         </div>
       ))}
-      <Legenda itens={[[VERMELHO, "< 70%"], [AMARELO, "70–89%"], [VERDE_CLARO, "90–99%"], [VERDE_ESCURO, "100%+"]]} />
     </div>
   );
 }
 
-/** Lo que tiene el entregador de cada producto, frente a lo que se le dio. */
-function EntregadorGrafico({ linhas, repor }: { linhas: LinhaEntregador[]; repor: number }) {
-  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Regista em baixo os produtos que deste ao entregador.</p>;
-  const cor = (l: LinhaEntregador) => (l.repor ? VERMELHO : l.pct >= 0.8 ? VERDE_ESCURO : l.pct >= 0.6 ? VERDE_CLARO : AMARELO);
-  const total = linhas.reduce((s, l) => s + l.comEle, 0);
+/** As unidades que o entregador tem: 10 é o ideal (barra cheia, verde). */
+export const IDEAL_COM_ENTREGADOR = 10;
+
+function EntregadorGrafico({ linhas }: { linhas: LinhaEntregador[] }) {
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">—</p>;
+  const cor = (l: LinhaEntregador) => (l.repor ? VERMELHO : l.comEle >= IDEAL_COM_ENTREGADOR ? VERDE_ESCURO : l.comEle >= 6 ? VERDE_CLARO : AMARELO);
   return (
-    <div className="flex flex-col gap-2.5">
-      <p className="text-[13px] tabular-nums">
-        <strong className="text-[20px]">{total}</strong> {total === 1 ? "unidade" : "unidades"} com o entregador
-      </p>
+    <div className="flex flex-col gap-3">
       {linhas.map((l) => (
         <div key={l.produto} className="flex flex-col gap-1">
           <p className="flex justify-between text-[13px] tabular-nums">
             <span>{l.produto}</span>
-            <span className={l.repor ? "font-medium text-error-texto" : "text-secundario"}>
-              {l.comEle}/{l.carregado}
-              {l.repor ? " · repor" : ""}
-            </span>
+            <span className={`font-medium ${l.repor ? "text-error-texto" : ""}`}>{l.comEle} un</span>
           </p>
-          <BarraPct pct={l.pct} cor={cor(l)} etiqueta={`${l.comEle} un`} />
+          <BarraPct pct={l.comEle / IDEAL_COM_ENTREGADOR} cor={cor(l)} etiqueta="" />
         </div>
       ))}
-      <Legenda itens={[[VERDE_ESCURO, "80%+"], [VERDE_CLARO, "60–79%"], [AMARELO, "< 60%"], [VERMELHO, `${repor} ou menos: repor`]]} />
     </div>
   );
 }
 
 function FaturamentoGrafico({ linhas, kz }: { linhas: { produto: string; valor: number; unidades: number }[]; kz: (n: number) => string }) {
-  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Ainda sem vendas entregues neste mês.</p>;
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">—</p>;
   const maximo = linhas[0].valor || 1;
   const total = linhas.reduce((s, l) => s + l.valor, 0);
   return (
@@ -808,7 +841,7 @@ function FaturamentoGrafico({ linhas, kz }: { linhas: { produto: string; valor: 
           <p className="flex justify-between gap-2 text-[13px] tabular-nums">
             <span className="truncate">{l.produto}</span>
             <span className="shrink-0">
-              <strong>{kz(l.valor)}</strong> <span className="text-secundario">· {l.unidades} un · {total > 0 ? Math.round((l.valor / total) * 100) : 0}%</span>
+              <strong>{kz(l.valor)}</strong> <span className="text-secundario">· {total > 0 ? Math.round((l.valor / total) * 100) : 0}%</span>
             </span>
           </p>
           <BarraPct pct={l.valor / maximo} cor="var(--color-marca)" etiqueta="" />
@@ -821,7 +854,7 @@ function FaturamentoGrafico({ linhas, kz }: { linhas: { produto: string; valor: 
 /** El stock de cada producto en barras: lo que queda frente a lo que se ha comprado. */
 function StockGrafico({ stock, kz }: { stock: LinhaStock[]; kz: (n: number) => string }) {
   const linhas = stock.filter((s) => s.comprado > 0 || s.vendido > 0);
-  if (linhas.length === 0) return <p className="text-[13px] text-secundario">Regista as compras para ver o stock.</p>;
+  if (linhas.length === 0) return <p className="text-[13px] text-secundario">—</p>;
   const maximo = Math.max(1, ...linhas.map((s) => Math.max(0, s.stock)));
   return (
     <div className="flex flex-col gap-2.5">
@@ -830,7 +863,6 @@ function StockGrafico({ stock, kz }: { stock: LinhaStock[]; kz: (n: number) => s
           <p className="flex justify-between gap-2 text-[13px] tabular-nums">
             <span className="truncate">
               {s.produto}
-              {s.custoMedio > 0 && <span className="text-[11px] text-secundario"> · custo {kz(s.custoMedio)}</span>}
             </span>
             <span className={`shrink-0 font-medium ${s.stock < 0 ? "text-error-texto" : s.stock <= 5 ? "text-atencion-texto" : ""}`}>{s.stock} un</span>
           </p>
@@ -1119,8 +1151,8 @@ function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
   const [erro, setErro] = useState("");
   if (!aberto) {
     return (
-      <button type="button" onClick={() => setAberto(true)} className="mt-2 cursor-pointer rounded-[8px] border border-white/30 px-2.5 py-1 text-[12px] hover:bg-white/10">
-        Acertar com o dinheiro real
+      <button type="button" onClick={() => setAberto(true)} aria-label="Acertar com o dinheiro real" title="Acertar com o dinheiro real" className="absolute top-3 right-3 cursor-pointer rounded-full p-2 text-[#ffffff]/70 hover:bg-[#ffffff]/10 hover:text-[#ffffff]">
+        <Pencil className="size-4" aria-hidden />
       </button>
     );
   }
@@ -1138,7 +1170,7 @@ function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
   };
   return (
     <div className="mt-2 flex flex-col gap-1.5">
-      <p className="text-[12px] opacity-75">Quanto dinheiro tens hoje, de verdade? (faz isto depois de importar a planilha)</p>
+      <p className="text-[12px] opacity-75">Dinheiro real hoje</p>
       <div className="flex gap-2">
         <input
           autoFocus
@@ -1146,9 +1178,9 @@ function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
           value={valor}
           onChange={(e) => setValor(e.target.value)}
           placeholder="39 720,08"
-          className="w-36 rounded-[8px] border border-white/30 bg-transparent px-2.5 py-1.5 text-[14px] text-white placeholder:text-white/40"
+          className="w-36 rounded-[8px] border border-[#ffffff]/30 bg-transparent px-2.5 py-1.5 text-[14px] text-[#ffffff] placeholder:text-[#ffffff]/40"
         />
-        <button type="button" disabled={!Number.isFinite(n) || valor.trim() === ""} onClick={() => void guardar()} className="cursor-pointer rounded-[8px] bg-white px-3 py-1.5 text-[13px] font-medium text-tinta disabled:opacity-50">
+        <button type="button" disabled={!Number.isFinite(n) || valor.trim() === ""} onClick={() => void guardar()} className="cursor-pointer rounded-[8px] bg-[#ffffff] px-3 py-1.5 text-[13px] font-medium text-[#141414] disabled:opacity-50">
           Guardar
         </button>
         <button type="button" onClick={() => setAberto(false)} className="cursor-pointer px-2 text-[13px] opacity-75">
@@ -1156,6 +1188,151 @@ function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
         </button>
       </div>
       {erro && <p className="text-[12px] text-error">{erro}</p>}
+    </div>
+  );
+}
+
+// ---- Peças do dashboard ----
+
+/** O número sobe até ao valor quando aparece ou muda. */
+function Contador({ valor, formato }: { valor: number; formato?: (n: number) => string }) {
+  const [mostrado, setMostrado] = useState(valor);
+  const anterior = useRef(0);
+  useEffect(() => {
+    const de = anterior.current;
+    anterior.current = valor;
+    if (typeof window === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || de === valor) {
+      setMostrado(valor);
+      return;
+    }
+    let raf = 0;
+    const inicio = performance.now();
+    const passo = (t: number) => {
+      const p = Math.min(1, (t - inicio) / 700);
+      const suave = 1 - Math.pow(1 - p, 3);
+      setMostrado(de + (valor - de) * suave);
+      if (p < 1) raf = requestAnimationFrame(passo);
+    };
+    raf = requestAnimationFrame(passo);
+    return () => cancelAnimationFrame(raf);
+  }, [valor]);
+  const n = Number.isInteger(valor) ? Math.round(mostrado) : Math.round(mostrado * 100) / 100;
+  return <>{formato ? formato(n) : n.toLocaleString("pt-PT")}</>;
+}
+
+function Kpi({
+  icone: Icone,
+  titulo,
+  valor,
+  kz,
+  cor,
+  atraso = 0,
+  destaque,
+}: {
+  icone: LucideIcon;
+  titulo: string;
+  valor: number;
+  kz?: (n: number) => string;
+  cor: string;
+  atraso?: number;
+  destaque?: "ok" | "mal";
+}) {
+  return (
+    <div
+      className="dash-entra group rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
+      style={{ animationDelay: `${atraso}ms` }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: `color-mix(in oklab, ${cor} 16%, transparent)`, color: cor }}>
+          <Icone className="size-4" aria-hidden />
+        </span>
+        <p className="text-[13px] text-secundario">{titulo}</p>
+      </div>
+      <p className={`mt-2 text-[22px] leading-7 font-semibold tabular-nums ${destaque === "mal" ? "text-error-texto" : destaque === "ok" ? "text-ok-texto" : ""}`}>
+        <Contador valor={valor} formato={kz} />
+      </p>
+    </div>
+  );
+}
+
+/** Um cartão com título para um gráfico. */
+function Painel({ titulo, atraso = 0, children }: { titulo: string; atraso?: number; children: React.ReactNode }) {
+  return (
+    <div className="dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]" style={{ animationDelay: `${atraso}ms` }}>
+      <p className="text-[15px] font-semibold">{titulo}</p>
+      {children}
+    </div>
+  );
+}
+
+/** O faturamento de cada dia do mês em barras. Passar o rato mostra o valor; tocar escolhe o dia. */
+function GraficoDiario({
+  dias,
+  kz,
+  selecionado,
+  escolher,
+}: {
+  dias: { dia: string; valor: number; entregas: number }[];
+  kz: (n: number) => string;
+  selecionado: string | null;
+  escolher: (dia: string) => void;
+}) {
+  const [foco, setFoco] = useState<string | null>(null);
+  const maximo = Math.max(1, ...dias.map((d) => d.valor));
+  const ativo = dias.find((d) => d.dia === (foco ?? selecionado)) ?? null;
+  const total = dias.reduce((s, d) => s + d.valor, 0);
+  const media = dias.filter((d) => d.valor > 0).length ? total / dias.filter((d) => d.valor > 0).length : 0;
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="h-6 text-[14px] tabular-nums">
+        {ativo ? (
+          <>
+            <span className="text-secundario">
+              {ativo.dia.slice(8, 10)}/{ativo.dia.slice(5, 7)} ·{" "}
+            </span>
+            <strong>{kz(ativo.valor)}</strong>
+            <span className="text-secundario"> · {ativo.entregas} {ativo.entregas === 1 ? "entrega" : "entregas"}</span>
+          </>
+        ) : (
+          <>
+            <span className="text-secundario">Média por dia com vendas · </span>
+            <strong>{kz(Math.round(media))}</strong>
+          </>
+        )}
+      </p>
+      <div className="relative flex h-40 items-end gap-[3px]" onMouseLeave={() => setFoco(null)}>
+        {media > 0 && <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-dashed border-linea" style={{ bottom: `${(media / maximo) * 100}%` }} />}
+        {dias.map((d, i) => {
+          const sel = d.dia === selecionado;
+          const altura = d.valor > 0 ? Math.max(3, (d.valor / maximo) * 100) : 1.5;
+          return (
+            <button
+              key={d.dia}
+              type="button"
+              aria-label={`${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}: ${kz(d.valor)}`}
+              onMouseEnter={() => setFoco(d.dia)}
+              onFocus={() => setFoco(d.dia)}
+              onClick={() => escolher(d.dia)}
+              className="group relative flex h-full min-w-0 flex-1 cursor-pointer items-end"
+            >
+              <span
+                className="dash-barra block w-full rounded-t-[4px] transition-[filter,opacity] group-hover:brightness-110"
+                style={{
+                  height: `${altura}%`,
+                  animationDelay: `${i * 12}ms`,
+                  background: sel ? "var(--color-tinta)" : d.valor > 0 ? "linear-gradient(180deg, #fb923c, #f97316)" : "var(--color-linea)",
+                  opacity: selecionado && !sel ? 0.45 : 1,
+                }}
+              />
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex justify-between text-[11px] text-secundario tabular-nums">
+        <span>{dias[0]?.dia.slice(8, 10)}</span>
+        <span>{dias[Math.floor(dias.length / 2)]?.dia.slice(8, 10)}</span>
+        <span>{dias.at(-1)?.dia.slice(8, 10)}</span>
+      </div>
     </div>
   );
 }
