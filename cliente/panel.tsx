@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Truck, Megaphone, Users, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { BarChart3, Bike, CalendarDays, ExternalLink, MapPin, Menu, Package, Search, SlidersHorizontal, Truck, Megaphone, Users, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -28,6 +28,8 @@ import { BotaoInstalarPainel } from "./instalar-app";
 import { BotaoTema } from "./tema";
 import { useEntregasActivas } from "./entregas-activas";
 import { VistaEntregas } from "./vista-entregas";
+import { VistaEntregadores } from "./vista-entregadores";
+import { VistaCatalogo, VistaZonas } from "./vista-catalogo";
 import { VistaAnuncios } from "./vista-anuncios";
 import { VistaFinancas } from "./vista-financas";
 import { VistaVendas } from "./vista-vendas";
@@ -261,6 +263,9 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     { id: "vendas", nombre: "Vendas", Icono: BarChart3 },
     { id: "entregas", nombre: "Entregas", Icono: Truck },
     ...(entregasActivas ? [] : [{ id: "agenda" as const, nombre: "Agenda", Icono: CalendarDays }]),
+    { id: "entregadores", nombre: "Entregadores", Icono: Bike },
+    { id: "catalogo", nombre: "Catálogo", Icono: Package },
+    { id: "zonas", nombre: "Zonas", Icono: MapPin },
     { id: "anuncios", nombre: "Anúncios", Icono: Megaphone },
     { id: "configuracion", nombre: "Definições", Icono: SlidersHorizontal },
   ];
@@ -590,6 +595,9 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             {vistaDeLeads}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
             {lista && vista === "entregas" && <VistaEntregas bd={bd} ahora={momento} />}
+            {lista && vista === "entregadores" && <VistaEntregadores />}
+            {lista && vista === "catalogo" && <VistaCatalogo />}
+            {lista && vista === "zonas" && <VistaZonas />}
             {lista && vista === "vendas" && <VistaVendas bd={bd} ahora={momento} />}
             {lista && vista === "financas" && <VistaFinancas bd={bd} ahora={momento} />}
             {lista && vista === "anuncios" && <VistaAnuncios bd={bd} />}
@@ -609,7 +617,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       )}
 
       <Avisos aviso={aviso} abrir={abrirCliente} cerrar={() => setAviso(null)} />
-      {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "entregas" || vista === "vendas" || vista === "financas" || vista === "configuracion"} abrir={abrirCliente} />}
+      {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "entregas" || vista === "entregadores" || vista === "catalogo" || vista === "zonas" || vista === "vendas" || vista === "financas" || vista === "configuracion"} abrir={abrirCliente} />}
       <Conversacion
         lead={lead}
         escribiendo={!!lead && !!bd.escribiendo?.includes(lead.id)}
