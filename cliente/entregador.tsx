@@ -131,7 +131,8 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
 
   const kz = (n: number) => formatoImporte(n, dados.moneda);
   const porFazer = dados.entregas.filter((e) => e.estado === "agendada" || e.estado === "em_rota");
-  const feitas = dados.entregas.filter((e) => !(e.estado === "agendada" || e.estado === "em_rota"));
+  // Canceladas e remarcadas não aparecem ao entregador: ficam só no painel da equipa.
+  const feitas = dados.entregas.filter((e) => e.estado === "entregue" || e.estado === "imprevisto");
   const cobrado = dados.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
 
   return (
@@ -175,7 +176,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
       {erro && <p className="mx-4 mt-3 rounded-[10px] bg-error/10 px-3 py-2 text-[14px] text-error">{erro}</p>}
 
       <ul className="flex flex-col gap-3 px-4 pt-4">
-        {dados.entregas.length === 0 && <li className="rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Sem entregas neste dia.</li>}
+        {porFazer.length + feitas.length === 0 && <li className="rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Sem entregas neste dia.</li>}
         {[...porFazer, ...feitas].map((e) => (
           <Cartao
             key={e.id}
@@ -420,7 +421,7 @@ function Cartao({
     <li className={`dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-3.5 shadow-[0_1px_2px_rgba(0,0,0,0.06)] ${aberta ? "" : "opacity-75"}`}>
       {/* Fechado: só a hora, o produto e o cliente. Toca para abrir. */}
       <button type="button" aria-expanded={expandida} onClick={() => setExpandida(!expandida)} className="flex w-full cursor-pointer items-center gap-3 text-left">
-        <span className="flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-[12px] text-[#ffffff]" style={{ background: aberta ? GRADIENTE : "var(--color-secundario)" }}>
+        <span className="flex h-12 w-16 shrink-0 flex-col items-center justify-center rounded-[12px] text-[#ffffff]" style={{ background: aberta ? GRADIENTE : e.estado === "entregue" ? "var(--color-ok)" : "var(--color-error)" }}>
           <span className="text-[17px] leading-5 font-semibold tabular-nums">{e.hora || "--:--"}</span>
         </span>
         <span className="min-w-0 flex-1">

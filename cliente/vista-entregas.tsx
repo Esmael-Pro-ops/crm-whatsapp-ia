@@ -87,6 +87,9 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   };
 
   const lista = entregas ?? [];
+  // Ordem do dia: agendadas em cima, entregues a seguir, remarcadas depois e canceladas no fundo.
+  const ORDEM: Record<EstadoEntregaDomicilio, number> = { agendada: 0, em_rota: 0, entregue: 1, remarcada: 2, cancelada: 3, imprevisto: 3 };
+  const listaOrdenada = [...lista].sort((a, b) => ORDEM[a.estado] - ORDEM[b.estado] || (a.hora || "99:99").localeCompare(b.hora || "99:99"));
   const activas = lista.filter((e) => e.estado === "agendada" || e.estado === "em_rota");
   const entregues = lista.filter((e) => e.estado === "entregue");
   const falhadas = lista.filter((e) => e.estado === "cancelada" || e.estado === "imprevisto");
@@ -160,7 +163,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <span className="rounded-full bg-lienzo px-2 py-0.5 text-[12px] font-medium text-secundario tabular-nums">{lista.length}</span>
           </summary>
           <ul className="flex flex-col gap-2 border-t border-linea p-3">
-            {lista.map((e) => (
+            {listaOrdenada.map((e) => (
               <FilaEntrega
                 key={e.id}
                 e={e}
@@ -321,7 +324,12 @@ function FilaEntrega({
   return (
     <li className="dash-entra flex flex-col gap-3 rounded-[14px] border border-linea bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)]">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-[15px] font-medium tabular-nums">{e.hora || "Sem hora"}</span>
+        <span
+          className="rounded-[8px] px-2 py-0.5 text-[15px] font-semibold text-white tabular-nums"
+          style={{ background: e.estado === "entregue" ? "var(--color-ok)" : e.estado === "cancelada" || e.estado === "imprevisto" ? "var(--color-error)" : e.estado === "remarcada" ? "var(--color-secundario)" : "linear-gradient(135deg, #3b82f6, #2f9e6e)" }}
+        >
+          {e.hora || "Sem hora"}
+        </span>
         <button type="button" onClick={() => abrirCliente(e.leadId)} className="cursor-pointer text-[15px] font-medium underline-offset-2 hover:underline">
           {e.nombre}
         </button>
