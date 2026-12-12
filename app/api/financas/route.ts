@@ -3,6 +3,7 @@ import { sincronizarSeFaltar } from "@/lib/anuncios";
 import {
   apagarLancamento,
   guardarConfigFinancas,
+  dinheiroDaEmpresa,
   dinheiroDosEntregadores,
   guardarLancamento,
   leerCatalogoEntregas,
@@ -26,6 +27,7 @@ import {
   ganhosDosEntregadores,
   lancamentoDeCorpo,
   metaDoDia,
+  repartirSaldo,
   stockComEntregador,
 } from "@/lib/financas";
 import { normalizarTexto } from "@/lib/entregas";
@@ -64,16 +66,19 @@ export async function GET(request: Request) {
   for (const l of despesasFixasEmFalta(config.despesasFixas, new Set([...ja.map((x) => x.id), ...config.fixasApagadas]), hoy, Date.now())) await guardarLancamento(l);
   await sincronizarSeFaltar(hoy);
 
-  const [lancamentos, entregas, catalogo, dinheiro, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
+  const [lancamentos, entregas, catalogo, dinheiro, empresa, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
     leerLancamentos(),
     leerEntregasDomicilio(),
     leerCatalogoEntregas(),
     dinheiroDosEntregadores(),
+    dinheiroDaEmpresa(),
     leerGastoAnuncios(),
     leerPagamentosEntregador(),
     leerEntregadores(),
   ]);
   const base = { lancamentos, entregas, gastoAnuncios, config };
+  const saldoCaixa = caixa({ ...base, pagamentos });
+  const comEntregadores = dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0);
   const custo = custoDosAnuncios(gastoAnuncios, config, hoy);
   return Response.json(
     {
@@ -83,8 +88,17 @@ export async function GET(request: Request) {
       hoy,
       moeda: cfg.regional.moneda,
       dashboard: calcularDashboard(base, desde, hasta, hoy),
-      saldoCaixa: caixa({ ...base, pagamentos }),
-      comEntregadores: dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0),
+      saldoCaixa,
+      comEntregadores,
+      // Onde está o saldo: com os entregadores, em mão com a empresa e na conta bancária.
+      reparticao: repartirSaldo({
+        saldoCaixa,
+        comEntregadores,
+        recebidoDosEntregadores: empresa.recebidoDosEntregadores,
+        dinheiroSemEntregador: empresa.dinheiroSemEntregador,
+        depositos: empresa.depositos,
+      }),
+      ultimosDepositos: empresa.ultimosDepositos,
       entregadores: ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy)),
       lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
       // Um produto que já não se vende (fora do catálogo) e sem stock não aparece.

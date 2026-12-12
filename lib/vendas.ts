@@ -8,7 +8,6 @@ import type { Lead } from "./tipos";
 /** Las columnas del pipeline, en orden. Los códigos son internos; los textos, en portugués. */
 export const ETAPAS_PIPELINE = [
   "precisa",
-  "novo",
   "conversa",
   "agendado",
   "local",
@@ -22,7 +21,6 @@ export type EtapaPipeline = (typeof ETAPAS_PIPELINE)[number];
 
 export const NOMBRES_ETAPA: Record<EtapaPipeline, string> = {
   precisa: "Precisa de ti",
-  novo: "Novo",
   conversa: "Em conversa",
   agendado: "Agendado",
   local: "Local por confirmar",
@@ -62,7 +60,8 @@ export function etapaPipeline(lead: LeadPipeline, entregasDelCliente: Entrega[])
     if (entregasDelCliente.some((otra) => otra.estado === "remarcada" && otra.creadoEn < e.creadoEn)) return "remarcado";
     return "agendado";
   }
-  if (lead.estado === "nuevo") return "novo";
+  // Sem etapa «Novo»: quem acabou de chegar (estado interno «nuevo») entra direto em conversa,
+  // com selo «Novo» no cartão enquanto não tiver entrega agendada.
   if (lead.estado === "visita") return "agendado";
   return "conversa";
 }

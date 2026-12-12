@@ -133,7 +133,7 @@ export const avisarDeMutaciones: GanchoPush = async (mutaciones, previos) => {
     if (m.t === "lead" && !previos.leads.has(m.lead.id) && !omitir.has(m.lead.id) && !esContacto(m.lead.id)) {
       const primero = mutaciones.find((x) => x.t === "mensaje" && x.leadId === m.lead.id && texto(x));
       avisarPush({ a: "equipo" }, {
-        titulo: `Novo cliente: ${nombres.get(m.lead.id)}`,
+        titulo: `Novo em conversa: ${nombres.get(m.lead.id)}`,
         cuerpo: primero ? texto(primero).slice(0, 140) : "Começou a falar contigo no WhatsApp.",
         url: linkCliente(m.lead.id),
         tag: `cliente-${m.lead.id}`,

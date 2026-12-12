@@ -60,7 +60,6 @@ function columnaDe(lead: Lead, entregas: Entrega[]): Columna | null {
 /** El borde de una tarjeta que acaba de cambiar de columna, del color de la columna a la que llega. */
 const COLOR_COLUMNA: Record<Columna, string> = {
   precisa: "var(--color-atencion)",
-  novo: "var(--color-conversacion)",
   conversa: "var(--color-conversacion)",
   agendado: "var(--color-ok)",
   local: "var(--color-atencion)",
@@ -372,6 +371,8 @@ function Tarjeta(p: {
   abrir: (id: string) => void;
   negocio: ValorNegocio;
   fixada?: boolean;
+  /** Cliente que acabou de chegar e ainda não tem entrega agendada: selo «Novo». */
+  novo?: boolean;
 }) {
   const { id, lead, entrada, ahora, resalte, escribiendo, pausadoEn, abrir, negocio } = p;
   const { cfg, formato } = negocio;
@@ -426,6 +427,7 @@ function Tarjeta(p: {
             <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
               <span className="text-[12px] leading-4 text-secundario tabular-nums">{lead ? formato.corta(lead.actualizadoEn) : "agora"}</span>
               <span className="flex items-center gap-1.5 text-secundario">
+                {p.novo && <span className="rounded-full bg-marca/12 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-marca-texto">Novo</span>}
                 {ejemplo && <ChipEjemplo />}
                 {lead?.silenciadoEn && (
                   <span title="Não quer mensagens" className="flex">
@@ -475,7 +477,7 @@ function Tarjeta(p: {
  * DOM (y el del tabulador en el ordenador) sigue siendo el de las tres columnas.
  */
 const PUNTO: Record<Columna, string> = {
-  precisa: "bg-persona", novo: "bg-conversacion", conversa: "bg-conversacion", agendado: "bg-visita",
+  precisa: "bg-persona", conversa: "bg-conversacion", agendado: "bg-visita",
   local: "bg-persona", remarcado: "bg-secundario", rota: "bg-persona", entregue: "bg-ok",
   cancelado: "bg-error", imprevisto: "bg-error",
 };
@@ -533,6 +535,7 @@ export function VistaLeads(
       <Tarjeta
         key={id}
         id={id}
+        novo={lead ? columna === "conversa" && lead.estado === "nuevo" : !!entrada}
         fixada={!!fixadas[id]}
         lead={lead}
         entrada={entrada}
@@ -618,7 +621,8 @@ export function VistaLeads(
         <section ref={seccion} className={so ? "" : "flex h-[calc(100dvh-240px)] min-h-[360px] gap-3 overflow-x-auto overflow-y-hidden pb-2"} aria-label={frases.seccionClientes}>
           {COLUMNAS.filter((c) => !so || c.id === so).map(({ id, punto }) => {
             const leads = porColumna[id];
-            const provisionalesAqui = id === "novo" ? provisionales : [];
+            // As chegadas provisórias são clientes novos: entram na coluna «Em conversa».
+            const provisionalesAqui = id === "conversa" ? provisionales : [];
             return (
               <div key={id} className={`flex min-w-0 flex-col gap-2 ${so ? "" : "w-[300px] shrink-0 overflow-y-auto pr-1"}`}>
                 <h2 className="flex h-7 items-center gap-2 px-1.5 text-[14px] leading-[18px] font-semibold">

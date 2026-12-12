@@ -71,7 +71,7 @@ describe("al guardar", () => {
     arrancarAvisosPush();
     await guardarMutaciones([{ t: "lead", lead }]);
     await esperar();
-    expect(enviados.map((e) => e.cuerpo.titulo)).toEqual(["Novo cliente: Ana"]);
+    expect(enviados.map((e) => e.cuerpo.titulo)).toEqual(["Novo em conversa: Ana"]);
     enviados.length = 0;
     await guardarMutaciones([{ t: "lead", lead }]); // ya existe: nada
     await guardarMutaciones([{ t: "pedido", entrega }]);
