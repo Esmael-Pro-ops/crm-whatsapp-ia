@@ -1,7 +1,7 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
-import { Award, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Coins, LogOut, MapPin, Moon, Package, Phone, Plus, Sun, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Award, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Coins, LogOut, MapPin, MessageCircle, Moon, Package, Phone, Plus, Sun, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Contador, GRADIENTE, GRADIENTE_H, GRADIENTE_V } from "./pecas-dashboard";
 import { useCallback, useEffect, useState } from "react";
 import type { Entrega, Pagamento } from "@/lib/entregas";
@@ -489,20 +489,16 @@ function Cartao({
         >
           <Phone className="size-5" aria-hidden /> Ligar
         </a>
-        {e.localPorConfirmar ? (
-          <span className={`${botao} flex items-center justify-center gap-2 border border-linea text-secundario`}>
-            <MapPin className="size-5" aria-hidden /> Sem local
-          </span>
-        ) : (
-          <a
-            href={`https://www.google.com/maps/search/${encodeURIComponent(`${e.local} ${e.zona ?? ""} Angola`)}`}
-            target="_blank"
-            rel="noreferrer"
-            className={`${botao} flex items-center justify-center gap-2 border border-linea`}
-          >
-            <MapPin className="size-5" aria-hidden /> Mapa
-          </a>
-        )}
+        {/* wa.me abre o WhatsApp já na conversa do cliente, onde o entregador toca no ícone de chamada. */}
+        <a
+          href={`https://wa.me/${e.telefono}`}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Ligar pelo WhatsApp para ${e.nombre}, +${e.telefono}`}
+          className={`${botao} flex items-center justify-center gap-2 border border-linea`}
+        >
+          <MessageCircle className="size-5" aria-hidden /> Ligar WhatsApp
+        </a>
       </div>
 
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
