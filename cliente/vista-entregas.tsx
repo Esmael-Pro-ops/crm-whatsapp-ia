@@ -1,7 +1,7 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, ImagePlus, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
+import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Clock, ImagePlus, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
 import { type CatalogoEntregas, type Entrega, type EstadoEntregaDomicilio, normalizarTexto, type Pagamento } from "@/lib/entregas";
@@ -320,6 +320,8 @@ function FilaEntrega({
   const [novoDia, setNovoDia] = useState("");
   const estado = ESTADOS[e.estado];
   const aberta = e.estado === "agendada" || e.estado === "em_rota";
+  // Cada cartão minimiza/expande como no aplicativo do entregador: agendadas abrem, fechadas vêm minimizadas.
+  const [expandida, setExpandida] = useState(aberta);
 
   return (
     <li className="dash-entra flex flex-col gap-3 rounded-[14px] border border-linea bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)]">
@@ -334,8 +336,14 @@ function FilaEntrega({
           {e.nombre}
         </button>
         <span className={`rounded-full px-2 py-0.5 text-[12px] leading-4 font-medium ${estado.clase}`}>{estado.texto}</span>
+        <span className="text-[13px] text-secundario">{e.cantidad}× {e.producto}</span>
         <span className="ml-auto text-[15px] font-medium tabular-nums">{kz(e.total)}</span>
+        <button type="button" aria-expanded={expandida} aria-label={expandida ? "Minimizar entrega" : "Expandir entrega"} onClick={() => setExpandida(!expandida)} className="cursor-pointer rounded-full p-1 hover:bg-lienzo">
+          <ChevronDown aria-hidden className={`size-5 text-secundario transition-transform ${expandida ? "rotate-180" : ""}`} />
+        </button>
       </div>
+      {expandida && (
+        <>
 
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] leading-[18px] text-secundario">
         <span className="inline-flex flex-wrap items-center gap-1">
@@ -437,6 +445,8 @@ function FilaEntrega({
             </Boton>
           </div>
         </div>
+      )}
+        </>
       )}
     </li>
   );
