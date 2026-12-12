@@ -15,7 +15,7 @@ import type { Bd, EstadoLead, Lead, Mensaje } from "@/lib/tipos";
 import { cap, nombreDePila, resumenDatos } from "@/lib/vocabulario";
 import { abrirAltaCliente } from "./alta-cliente";
 import { abrirCierre } from "./cierre";
-import { desfaseServidor } from "./datos";
+import { cambiarEtapa, desfaseServidor } from "./datos";
 import { ListaAparte } from "./lista-aparte";
 import { Cronometro, descartarLlegada, fraseDeLlegada, useLlegadas } from "./llegada";
 import { irA } from "./navegacion";
@@ -49,12 +49,16 @@ const RESALTE_MS = 5_000;
 const DESLIZAR_MS = 250;
 const ENTRAR_MS = 320;
 
-type Columna = "asistente" | "cita" | "toca";
+type Columna = "asistente" | "cita" | "toca" | "aguarda";
 
-function columnaDe(estado: EstadoLead): Columna | null {
-  if (estado === "nuevo" || estado === "conversacion") return "asistente";
-  if (estado === "visita") return "cita";
-  if (estado === "persona") return "toca";
+function columnaDe(lead: Pick<Lead, "estado" | "mensajes">): Columna | null {
+  if (lead.estado === "nuevo" || lead.estado === "conversacion") return "asistente";
+  if (lead.estado === "visita") return "cita";
+  if (lead.estado === "persona") {
+    // Respondido pela equipa sai da fila: fica a aguardar o cliente, sem contar como por responder.
+    const ultimo = lead.mensajes[lead.mensajes.length - 1];
+    return ultimo?.manual ? "aguarda" : "toca";
+  }
   return null;
 }
 
@@ -63,6 +67,7 @@ const COLOR_COLUMNA: Record<Columna, string> = {
   asistente: "var(--color-conversacion)",
   cita: "var(--color-ok)",
   toca: "var(--color-atencion)",
+  aguarda: "var(--color-ok)",
 };
 
 function poco(): boolean {
@@ -125,11 +130,11 @@ function useResaltados(leads: Lead[]): Map<string, Columna> {
   // o el borde no se quitaría nunca.
   useEffect(() => {
     const previos = anteriores.current;
-    anteriores.current = new Map(leads.map((l) => [l.id, columnaDe(l.estado)]));
+    anteriores.current = new Map(leads.map((l) => [l.id, columnaDe(l)]));
     if (!previos) return;
 
     const cambiados = leads.flatMap((l) => {
-      const ahora = columnaDe(l.estado);
+      const ahora = columnaDe(l);
       return !esEjemplo(l) && previos.has(l.id) && ahora !== null && previos.get(l.id) !== ahora ? [[l.id, ahora] as const] : [];
     });
     if (cambiados.length === 0) return;
@@ -247,7 +252,10 @@ function LineaViva(p: {
   }
   if (callado === "pausa") return <p className={`${linea} text-atencion-texto`}>Assistente desligado · à espera de resposta</p>;
 
-  // 3. Te toca: el motivo.
+  // 3. Te toca: el motivo. Ya respondido por la equipa: a aguardar el cliente, sin motivo de urgencia.
+  if (lead.estado === "persona" && lead.mensajes[lead.mensajes.length - 1]?.manual) {
+    return <p className={`${linea} text-ok-texto`}>Respondido · a aguardar o cliente</p>;
+  }
   if (lead.estado === "persona") {
     const espera = sinResponder(lead) > 0 ? esperaDesde(lead) : null;
     return (
@@ -434,6 +442,15 @@ function Tarjeta(p: {
               </span>
             </div>
           </div>
+          {lead?.estado === "persona" && !lead.mensajes[lead.mensajes.length - 1]?.manual && (
+            <button
+              type="button"
+              onClick={() => void cambiarEtapa(lead.id, "asistente")}
+              className="relative z-10 mt-1.5 cursor-pointer rounded-[8px] border border-linea px-2.5 py-1 text-[12px] font-medium hover:bg-lienzo"
+            >
+              Marcar tratado
+            </button>
+          )}
           <div className="mt-1.5 min-h-[18px]">
             {lead ? (
               <LineaViva lead={lead} entrada={entrada} ahora={ahora} escribiendo={escribiendo} pausadoEn={pausadoEn} negocio={negocio} />
@@ -457,9 +474,10 @@ function Tarjeta(p: {
  * DOM (y el del tabulador en el ordenador) sigue siendo el de las tres columnas.
  */
 const COLUMNAS: { id: Columna; punto: string; orden: string }[] = [
+  { id: "toca", punto: "bg-persona", orden: "max-lg:order-1" },
   { id: "asistente", punto: "bg-conversacion", orden: "max-lg:order-2" },
   { id: "cita", punto: "bg-visita", orden: "max-lg:order-3" },
-  { id: "toca", punto: "bg-persona", orden: "max-lg:order-1" },
+  { id: "aguarda", punto: "bg-ok", orden: "max-lg:order-4" },
 ];
 
 export function VistaLeads(
@@ -504,19 +522,25 @@ export function VistaLeads(
   const seccion = useRef<HTMLElement>(null);
   useDeslizar(seccion, vivas);
 
-  const nombres: Record<Columna, string> = { asistente: frases.conTuAsistente, cita: frases.conCita, toca: frases.teToca };
-  const porColumna: Record<Columna, Lead[]> = { asistente: [], cita: [], toca: [] };
+  const nombres: Record<Columna, string> = { asistente: frases.conTuAsistente, cita: frases.conCita, toca: "Por responder", aguarda: "A aguardar cliente" };
+  const porColumna: Record<Columna, Lead[]> = { asistente: [], cita: [], toca: [], aguarda: [] };
   for (const lead of enTablero) {
-    const columna = columnaDe(lead.estado);
+    const columna = columnaDe(lead);
     if (columna) porColumna[columna].push(lead);
   }
   // As conversas fixadas vão primeiro, como no WhatsApp.
   const fixadas = useFixados(bd).conversas;
-  for (const lista of Object.values(porColumna)) lista.sort((a, b) => (fixadas[b.id] ?? 0) - (fixadas[a.id] ?? 0) || b.actualizadoEn - a.actualizadoEn);
+  for (const [id, lista] of Object.entries(porColumna)) {
+    // Por responder: quem espera há mais tempo primeiro. As outras: o mais recente primeiro.
+    lista.sort((a, b) =>
+      (fixadas[b.id] ?? 0) - (fixadas[a.id] ?? 0) ||
+      (id === "toca" ? (esperaDesde(a) ?? a.actualizadoEn) - (esperaDesde(b) ?? b.actualizadoEn) : b.actualizadoEn - a.actualizadoEn),
+    );
+  }
   const vacio = enTablero.length === 0 && provisionales.length === 0;
 
   const tarjeta = (id: string, lead: Lead | undefined, entrada: EstadoLlegada | undefined) => {
-    const columna = lead ? columnaDe(lead.estado) : null;
+    const columna = lead ? columnaDe(lead) : null;
     return (
       <Tarjeta
         key={id}
@@ -603,7 +627,7 @@ export function VistaLeads(
             ))}
           </div>
         </div>
-        <section ref={seccion} className={`grid items-start gap-4 ${so ? "grid-cols-1" : "grid-cols-3 max-lg:grid-cols-1"}`} aria-label={frases.seccionClientes}>
+        <section ref={seccion} className={`grid items-start gap-4 ${so ? "grid-cols-1" : "xl:grid-cols-4 md:grid-cols-2 max-lg:grid-cols-1"}`} aria-label={frases.seccionClientes}>
           {COLUMNAS.filter((c) => !so || c.id === so).map(({ id, punto, orden }) => {
             const leads = porColumna[id];
             const provisionalesAqui = id === "asistente" ? provisionales : [];

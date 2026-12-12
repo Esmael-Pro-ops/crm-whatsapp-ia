@@ -33,7 +33,7 @@ export const NOMBRES_ETAPA: Record<EtapaPipeline, string> = {
   imprevisto: "Imprevisto",
 };
 
-type LeadPipeline = Pick<Lead, "id" | "estado">;
+type LeadPipeline = Pick<Lead, "id" | "estado"> & { mensajes?: Lead["mensajes"] };
 
 /** La entrega que manda: la última que se creó para ese cliente. */
 function ultima(entregas: Entrega[]): Entrega | undefined {
@@ -49,7 +49,9 @@ export function etapaPipeline(lead: LeadPipeline, entregasDelCliente: Entrega[])
   if (lead.estado === "spam") return null;
   const e = ultima(entregasDelCliente);
   if (e?.estado === "entregue") return "entregue";
-  if (lead.estado === "persona") return "precisa";
+  // Persona já respondida pela equipa (última mensagem manual) não precisa de ti: segue o fluxo normal.
+  const ultimo = lead.mensajes?.[lead.mensajes.length - 1];
+  if (lead.estado === "persona" && !ultimo?.manual) return "precisa";
   if (e) {
     if (e.estado === "em_rota") return "rota";
     if (e.estado === "cancelada") return "cancelado";

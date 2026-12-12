@@ -34,6 +34,12 @@ describe("etapaPipeline", () => {
     expect(etapaPipeline(lead("visita"), [entrega({ estado: "cancelada" }), entrega()])).toBe("agendado");
   });
 
+  it("persona ya respondida por la equipa sale de «Precisa de ti»", () => {
+    const respondido = { id: "l1", estado: "persona", mensajes: [{ id: "m1", de: "agente", texto: "Olá", ts: 1, manual: true }] } as unknown as Lead;
+    expect(etapaPipeline(respondido, [])).toBe("conversa");
+    expect(etapaPipeline(respondido, [entrega()])).toBe("agendado");
+  });
+
   it("«Precisa de ti» gana a todo menos a una entrega ya hecha", () => {
     expect(etapaPipeline(lead("persona"), [entrega()])).toBe("precisa");
     expect(etapaPipeline(lead("persona"), [entrega({ estado: "entregue" })])).toBe("entregue");
