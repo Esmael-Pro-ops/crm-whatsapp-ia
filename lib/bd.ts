@@ -22,6 +22,7 @@ import {
   type Pagamento,
   revisarCatalogo,
 } from "./entregas";
+import { enviarCompraMeta } from "./meta-capi";
 import { formatoImporte } from "./regional";
 import { crearSemilla, OPCIONES_POR_DEFECTO } from "./semilla";
 import type { OpcionesSemilla, SemillaGenerada } from "./semillas/tipos";
@@ -261,10 +262,24 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS fixados (lead_id text PRIMARY KEY, conversa_em bigint, mensagem_id text)",
   // A foto de cada produto do catálogo (a chave é o nome normalizado): o assistente manda-a a quem pede.
   "CREATE TABLE IF NOT EXISTS fotos_produtos (chave text PRIMARY KEY, mime text NOT NULL, datos bytea NOT NULL, atualizado_em bigint NOT NULL)",
+  // La compra enviada a Meta por cada entrega «entregue» (Conversions API): una fila por entrega,
+  // para no enviarla dos veces aunque se marque, se desmarque y se vuelva a marcar. Guarda el
+  // resultado y los intentos; nunca el token ni el teléfono.
+  `CREATE TABLE IF NOT EXISTS meta_eventos_compra (
+    entrega_id text PRIMARY KEY REFERENCES entregas_domicilio(id) ON DELETE CASCADE,
+    event_id text NOT NULL UNIQUE,
+    estado text NOT NULL CHECK (estado IN ('pendiente', 'enviado', 'fallido', 'omitido')),
+    intentos integer NOT NULL DEFAULT 0,
+    respuesta text,
+    evento_en bigint NOT NULL,
+    creado_en bigint NOT NULL,
+    actualizado_en bigint NOT NULL,
+    enviado_en bigint
+  )`,
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1283,6 +1298,13 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
     lote.bloqueados.delete(leadId);
   } else if (m.t === "actividad") {
     await registrarActividad(c, leadId, m.id, m.texto, m.ts);
+  } else if (m.t === "fuente") {
+    // Un clic de anuncio nuevo manda sobre la fuente anterior (es la conversación que vale ahora),
+    // pero se mezcla con lo que hubiera: no se pierde, por ejemplo, la campaña de la web.
+    await c.ejecutar(
+      "UPDATE leads SET fuente = COALESCE(fuente, '{}'::jsonb) || $1::text::jsonb, actualizado_en = $2 WHERE id = $3",
+      [json(m.fuente), m.ts, leadId],
+    );
   } else if (m.t === "respuesta") {
     await c.ejecutar("UPDATE leads SET ms_primera_respuesta = $1 WHERE id = $2 AND ms_primera_respuesta IS NULL", [m.ms, leadId]);
   }
@@ -1429,7 +1451,14 @@ export async function editarEntregaDomicilio(
     sets.push(`${columnas[clave]} = $${valores.length}`);
   }
   let resultado: EntregaDomicilio | null = null;
+  let estadoAnterior: EstadoEntregaDomicilio | null = null;
   await transaccion(async (c) => {
+    const [antes] = await c.filas<{ estado: EstadoEntregaDomicilio }>(
+      "SELECT estado FROM entregas_domicilio WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    if (!antes) return;
+    estadoAnterior = antes.estado;
     valores.push(ts);
     const actualizado = `actualizado_en = $${valores.length}`;
     valores.push(id);
@@ -1445,7 +1474,56 @@ export async function editarEntregaDomicilio(
     }
   });
   if (resultado) avisarCambio("leads");
+  // La compra se avisa a Meta solo al pasar a «entregue» (no al corregir una ya entregada) y
+  // fuera de la transacción: si Meta falla, la entrega queda marcada igual y el fallo se guarda.
+  if (resultado && cambios.estado === "entregue" && estadoAnterior !== "entregue") {
+    await avisarCompraMeta(resultado, ts).catch((error) => log("ERROR al avisar la compra a Meta: " + String(error)));
+  }
   return resultado;
+}
+
+/**
+ * Envía a Meta la compra de una entrega recién entregada, una sola vez por entrega.
+ * La fila en meta_eventos_compra es la llave: si ya se envió, no se repite aunque la entrega
+ * se desmarque y se vuelva a marcar; si falló o se omitió (faltaba configuración), un nuevo
+ * marcado a «entregue» o reintentarComprasMeta() lo vuelve a intentar con la misma hora del
+ * evento. Nunca lanza.
+ */
+export async function avisarCompraMeta(entrega: EntregaDomicilio, eventoEn: number): Promise<void> {
+  try {
+    const ahora = Date.now();
+    const [reclamada] = await filas<{ evento_en: string | number }>(
+      `INSERT INTO meta_eventos_compra (entrega_id, event_id, estado, intentos, evento_en, creado_en, actualizado_en)
+       VALUES ($1, $2, 'pendiente', 1, $3, $4, $4)
+       ON CONFLICT (entrega_id) DO UPDATE SET estado = 'pendiente', intentos = meta_eventos_compra.intentos + 1, actualizado_en = $4
+       WHERE meta_eventos_compra.estado IN ('fallido', 'omitido')
+          OR (meta_eventos_compra.estado = 'pendiente' AND meta_eventos_compra.actualizado_en < $4 - 900000)
+       RETURNING evento_en`,
+      [entrega.id, `compra-${entrega.id}`, eventoEn, ahora],
+    );
+    if (!reclamada) return; // ya enviada, o otro envío en curso
+    const [lead] = await filas<{ fuente: FuenteLead | null }>("SELECT fuente FROM leads WHERE id = $1", [entrega.leadId]);
+    const resultado = await enviarCompraMeta(entrega, lead?.fuente, Number(reclamada.evento_en));
+    await ejecutar(
+      "UPDATE meta_eventos_compra SET estado = $1, respuesta = $2, actualizado_en = $3, enviado_en = $4 WHERE entrega_id = $5",
+      [resultado.estado, resultado.detalle.slice(0, 500), Date.now(), resultado.estado === "enviado" ? Date.now() : null, entrega.id],
+    );
+  } catch (error) {
+    log("ERROR al guardar el aviso de compra a Meta: " + String(error));
+  }
+}
+
+/** Reintenta las compras que fallaron o se omitieron (por ejemplo, tras poner el token). */
+export async function reintentarComprasMeta(limite = 50): Promise<number> {
+  const pendientes = await filas<FilaEntregaDomicilio & { evento_en: string | number }>(
+    `SELECT e.*, m.evento_en FROM meta_eventos_compra m
+     JOIN entregas_domicilio e ON e.id = m.entrega_id
+     WHERE m.estado IN ('fallido', 'omitido') AND e.estado = 'entregue'
+     ORDER BY m.creado_en LIMIT $1`,
+    [limite],
+  );
+  for (const f of pendientes) await avisarCompraMeta(aEntregaDomicilio(f), Number(f.evento_en));
+  return pendientes.length;
 }
 
 /** El catálogo si las entregas a domicilio están activas (hay uno guardado); si no, null y el asistente ofrece huecos. */
@@ -1682,7 +1760,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes", "fixados", "fotos_produtos"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {

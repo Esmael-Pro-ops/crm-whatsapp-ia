@@ -105,6 +105,14 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const nuevo = !previo;
 
     const entrada: Mutacion[] = [];
+    if (previo) {
+      // Un cliente que ya existía y vuelve por un anuncio: su clic nuevo (ctwa_clid) es el que
+      // vale para atribuir la próxima compra, así que la fuente se actualiza.
+      const fuenteNueva = fuenteDeReferido(primero.referido);
+      if (fuenteNueva?.ctwaClid || fuenteNueva?.anuncioId) {
+        entrada.push({ t: "fuente", leadId, fuente: fuenteNueva, ts: primero.ts });
+      }
+    }
     if (!previo) {
       // Sin nombre de perfil se guarda la máscara: el nombre sale en la terminal; el teléfono entero está en `telefono`.
       // El anuncio de Meta manda; si no, el mensaje que escribe solo el botón de la web dice que viene de ella.

@@ -82,14 +82,22 @@ describe("fuenteDeUtm: los ejemplos", () => {
 
 describe("fuenteDeReferido", () => {
   it("un anuncio, una publicación o un clic de anuncio sin tipo", () => {
-    expect(fuenteDeReferido({ source_type: "ad", headline: "Reforma tu baño en 10 días", ctwa_clid: "c" })).toEqual({
+    expect(fuenteDeReferido({ source_type: "ad", headline: "Reforma tu baño en 10 días", source_id: "120247292590010068", ctwa_clid: "ARclic-123_ABC.xyz" })).toEqual({
       tipo: "anuncio",
       plataforma: "Meta",
       anuncio: "Reforma tu baño en 10 días",
+      anuncioId: "120247292590010068",
+      ctwaClid: "ARclic-123_ABC.xyz",
     });
     expect(fuenteDeReferido({ source_type: "post", headline: "Nuestro último proyecto" })).toEqual({ tipo: "redes", plataforma: "Meta", anuncio: "Nuestro último proyecto" });
-    expect(fuenteDeReferido({ ctwa_clid: "c" })).toEqual({ tipo: "anuncio", plataforma: "Meta" });
-    expect(fuenteDeReferido({ source_type: "otro", ctwa_clid: "c", headline: "Titular" })).toEqual({ tipo: "anuncio", plataforma: "Meta", anuncio: "Titular" });
+    expect(fuenteDeReferido({ ctwa_clid: "c" })).toEqual({ tipo: "anuncio", plataforma: "Meta", ctwaClid: "c" });
+    expect(fuenteDeReferido({ source_type: "otro", ctwa_clid: "c", headline: "Titular" })).toEqual({ tipo: "anuncio", plataforma: "Meta", anuncio: "Titular", ctwaClid: "c" });
+  });
+
+  it("un ctwa_clid con espacios o demasiado largo no se guarda", () => {
+    expect(fuenteDeReferido({ source_type: "ad", ctwa_clid: "con espacios" })?.ctwaClid).toBeUndefined();
+    expect(fuenteDeReferido({ source_type: "ad", ctwa_clid: "a".repeat(2000) })?.ctwaClid).toBeUndefined();
+    expect(fuenteDeReferido({ ctwa_clid: "con espacios" })).toBeUndefined();
   });
 
   it("sin anuncio no hay fuente, y el titular se recorta a 100", () => {

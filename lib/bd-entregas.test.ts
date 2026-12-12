@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   dinheiroDoEntregador,
   dinheiroDosEntregadores,
@@ -239,5 +239,58 @@ describe("fotos dos produtos", () => {
     expect(Object.keys(await fotosDosProdutos())).toEqual(["sabao preto"]);
     await apagarFotoProduto("sabao preto");
     expect(await leerFotoProduto("sabao preto")).toBeNull();
+  });
+});
+
+describe("compra a Meta al entregar", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("sin configuración no envía nada, pero la entrega queda marcada y el aviso registrado", async () => {
+    vi.stubEnv("META_DATASET_ID", undefined);
+    vi.stubEnv("META_CAPI_ACCESS_TOKEN", undefined);
+    const pedir = vi.fn();
+    vi.stubGlobal("fetch", pedir);
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const e = await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 50);
+    expect(e?.estado).toBe("entregue");
+    expect(pedir).not.toHaveBeenCalled();
+  });
+
+  it("envía una sola vez aunque se desmarque y se vuelva a marcar", async () => {
+    vi.stubEnv("META_DATASET_ID", "1730681771949453");
+    vi.stubEnv("META_CAPI_ACCESS_TOKEN", "token-de-prueba");
+    const pedir = vi.fn(async () => new Response(JSON.stringify({ events_received: 1 }), { status: 200 }));
+    vi.stubGlobal("fetch", pedir);
+    const conClic = { ...lead, fuente: { tipo: "anuncio" as const, plataforma: "Meta", anuncioId: "120", ctwaClid: "ARclic123" } };
+    await guardarMutaciones([{ t: "lead", lead: conClic }, { t: "pedido", entrega: entrega() }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "tpa" }, 60);
+    await editarEntregaDomicilio("e1", { estado: "agendada" }, 61);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "tpa" }, 62);
+    expect(pedir).toHaveBeenCalledTimes(1);
+    const cuerpo = JSON.parse(String((pedir.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(cuerpo.data[0].user_data.ctwa_clid).toBe("ARclic123");
+    expect(cuerpo.data[0].custom_data).toMatchObject({ currency: "AOA", value: 9000 });
+  });
+
+  it("un fallo de Meta no tumba el marcado y se puede reintentar al volver a marcar", async () => {
+    vi.stubEnv("META_DATASET_ID", "1730681771949453");
+    vi.stubEnv("META_CAPI_ACCESS_TOKEN", "token-de-prueba");
+    let veces = 0;
+    const pedir = vi.fn(async () => {
+      veces += 1;
+      return veces === 1
+        ? new Response(JSON.stringify({ error: { message: "boom", code: 2 } }), { status: 500 })
+        : new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", pedir);
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const e = await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 70);
+    expect(e?.estado).toBe("entregue");
+    await editarEntregaDomicilio("e1", { estado: "agendada" }, 71);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 72);
+    expect(pedir).toHaveBeenCalledTimes(2);
   });
 });

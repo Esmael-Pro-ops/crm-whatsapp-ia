@@ -6,6 +6,7 @@ import type { FuenteLead, Lead, ReferidoMeta } from "./tipos";
 
 const MAX_VALOR = 100;
 const MAX_PLATAFORMA = 40;
+const MAX_CTWA_CLID = 1024;
 
 const PAGADO = new Set(["cpc", "ppc", "paid", "paid_social", "paidsocial", "ads", "ad", "cpm", "display"]);
 const DE_META = new Set(["facebook", "fb", "instagram", "ig", "meta"]);
@@ -80,9 +81,14 @@ export function fuenteDeReferido(r?: ReferidoMeta): FuenteLead | undefined {
   const conTitular = (f: FuenteLead): FuenteLead => (titular ? { ...f, anuncio: titular } : f);
   const tipo = typeof r.source_type === "string" ? r.source_type.trim().toLowerCase() : "";
   const id = typeof r.source_id === "string" && /^\d{1,40}$/.test(r.source_id.trim()) ? r.source_id.trim() : "";
-  if (tipo === "ad") return conTitular({ tipo: "anuncio", plataforma: "Meta", ...(id ? { anuncioId: id } : {}) });
+  // El ctwa_clid es un identificador opaco de Meta: se guarda tal cual (sin hashear), solo
+  // recortado y sin caracteres de control ni espacios, para enviarlo luego en la Conversions API.
+  const ctwa = typeof r.ctwa_clid === "string" ? r.ctwa_clid.trim() : "";
+  const ctwaClid = ctwa && ctwa.length <= MAX_CTWA_CLID && /^[A-Za-z0-9._~+/=-]+$/.test(ctwa) ? ctwa : "";
+  const conClic = (f: FuenteLead): FuenteLead => (ctwaClid ? { ...f, ctwaClid } : f);
+  if (tipo === "ad") return conClic(conTitular({ tipo: "anuncio", plataforma: "Meta", ...(id ? { anuncioId: id } : {}) }));
   if (tipo === "post") return conTitular({ tipo: "redes", plataforma: "Meta" });
-  if (typeof r.ctwa_clid === "string" && r.ctwa_clid) return conTitular({ tipo: "anuncio", plataforma: "Meta" });
+  if (ctwaClid) return conClic(conTitular({ tipo: "anuncio", plataforma: "Meta" }));
   return undefined;
 }
 
