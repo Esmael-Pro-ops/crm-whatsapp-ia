@@ -60,9 +60,9 @@ function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string):
     "",
     "Ações:",
     "- agendar: o cliente e a loja combinaram claramente uma entrega (pelo menos o produto e o dia) e ainda não há entrega marcada.",
-    "- remarcar: já há entrega marcada e combinaram outro dia, outra hora, outro local ou outra quantidade.",
+    "- remarcar: já há entrega marcada e combinaram outro dia, outra hora, outro local ou outra quantidade. Também é remarcar quando a loja (pessoa ou assistente) e o cliente CONFIRMAM o local e/ou a hora de uma entrega que estava com o local por confirmar ou sem hora, mesmo que dia, produto e quantidade não mudem: uma confirmação clara do local/hora atualiza a entrega existente, não é «nada». Devolve o local e a hora confirmados nos campos local/hora.",
     "- cancelar: já há entrega marcada e o cliente desistiu ou cancelou de forma clara.",
-    "- nada: tudo o resto (só perguntas, ainda a negociar, a entrega marcada já está certa, conversa que não é sobre comprar).",
+    "- nada: tudo o resto (só perguntas, ainda a negociar, a entrega marcada já está certa e completa, conversa que não é sobre comprar). Se a entrega marcada está com o local por confirmar ou sem hora e a conversa confirma esse local/hora, não é «nada»: é remarcar.",
     "certeza «alta» só quando não há dúvida nenhuma. Se a loja ainda não confirmou, ou o cliente disse «talvez», «vou ver», é «media» ou «baixa».",
     "Converte «amanhã», «sábado», etc. para AAAA-MM-DD com esta lista: " + dias.join("; ") + ".",
     "A hora em HH:MM (24 h). Se não combinaram hora, hora = null. Se não disseram o local, local = null.",
@@ -70,7 +70,7 @@ function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string):
     `Produtos: ${cat.productos.map((p) => `${p.nombre} (${p.precio})`).join(", ")}.`,
     `Zonas de entrega: ${cat.zonas.map((z) => z.nombre).join(", ")}.`,
     pedido
-      ? `Entrega já marcada: ${pedido.cantidad}× ${pedido.producto}, dia ${pedido.dia}${pedido.hora ? ` às ${pedido.hora}` : ""}, ${pedido.local || "local por confirmar"}.`
+      ? `Entrega já marcada: ${pedido.cantidad}× ${pedido.producto}, dia ${pedido.dia}${pedido.hora ? ` às ${pedido.hora}` : " (hora por confirmar)"}, ${pedido.localPorConfirmar ? `local por confirmar${pedido.local ? ` (disseram: ${pedido.local})` : ""}` : pedido.local}.`
       : "Este cliente não tem nenhuma entrega marcada.",
   ].join("\n");
 }
@@ -126,7 +126,20 @@ export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | 
     creadoEn: pedido?.creadoEn ?? ts,
     actualizadoEn: ts,
   };
-  if (pedido && pedido.producto === nova.producto && pedido.cantidad === nova.cantidad && pedido.dia === nova.dia && pedido.hora === nova.hora && pedido.local === nova.local) {
+  // Sem mudanças só se está tudo igual, incluindo o local confirmado e a taxa/total recalculados:
+  // confirmar o local de uma entrega «por confirmar» muda localPorConfirmar/zona/taxa/total e guarda-se.
+  if (
+    pedido &&
+    pedido.producto === nova.producto &&
+    pedido.cantidad === nova.cantidad &&
+    pedido.dia === nova.dia &&
+    pedido.hora === nova.hora &&
+    pedido.local === nova.local &&
+    pedido.localPorConfirmar === nova.localPorConfirmar &&
+    (pedido.zona ?? null) === (nova.zona ?? null) &&
+    pedido.taxa === nova.taxa &&
+    pedido.total === nova.total
+  ) {
     return { mutaciones: [], resultado: { leadId: lead.id, feito: "sem-mudancas" } };
   }
   const feito = pedido ? "remarcada" : "agendada";

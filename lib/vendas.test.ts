@@ -41,6 +41,16 @@ describe("etapaPipeline", () => {
     expect(etapaPipeline(respondido, [entrega()])).toBe("agendado");
   });
 
+  it("com mensagens ainda por responder fica em «Por responder», mesmo já tendo respondido uma", () => {
+    const msg = (id: string, de: "cliente" | "agente", ts: number, manual = false) => ({ id, de, texto: "x", ts, ...(manual ? { manual: true } : {}) });
+    const duas = { id: "l1", estado: "persona", mensajes: [msg("m1", "cliente", 1), msg("m2", "cliente", 2), msg("m3", "agente", 3, true)] } as unknown as Lead;
+    expect(etapaPipeline(duas, [])).toBe("precisa");
+    const respondidas = { ...duas, mensajes: [...duas.mensajes, msg("m4", "agente", 4, true)] } as unknown as Lead;
+    expect(etapaPipeline(respondidas, [])).toBe("conversa");
+    const guardado = { ...respondidas, mensagensPorResponder: 2 } as unknown as Lead;
+    expect(etapaPipeline(guardado, [])).toBe("precisa");
+  });
+
   it("«Precisa de ti» gana a todo menos a una entrega ya hecha", () => {
     expect(etapaPipeline(lead("persona"), [entrega()])).toBe("precisa");
     expect(etapaPipeline(lead("persona"), [entrega({ estado: "entregue" })])).toBe("entregue");

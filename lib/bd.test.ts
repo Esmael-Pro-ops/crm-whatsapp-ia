@@ -1116,3 +1116,50 @@ describe("inserción de los ejemplos por tablas", () => {
     expect((await leerBd()).leads[lead.id].mensajes).toEqual(charla);
   });
 });
+
+describe("contador de mensagens por responder", () => {
+  const msg = (id: string, de: Mensaje["de"], ts: number, manual = false): Mensaje => ({
+    id, de, texto: id, ts, ...(manual ? { manual: true } : {}),
+  });
+  const contador = async () => (await leerLead(base.id))?.mensagensPorResponder;
+
+  it("sobe com o cliente, desce um a cada resposta manual, duplicado não conta", async () => {
+    await guardarMutaciones([{ t: "lead", lead: { ...base, estado: "persona" } }]);
+    await guardarMutaciones([
+      { t: "mensaje", leadId: base.id, mensaje: msg("c1", "cliente", 10) },
+      { t: "mensaje", leadId: base.id, mensaje: msg("c2", "cliente", 11) },
+    ]);
+    expect(await contador()).toBe(2);
+    // Webhook repetido: a mesma mensagem outra vez não inflaciona.
+    await guardarMutaciones([{ t: "mensaje", leadId: base.id, mensaje: msg("c2", "cliente", 11) }]);
+    expect(await contador()).toBe(2);
+    await guardarMutaciones([{ t: "mensaje", leadId: base.id, mensaje: msg("r1", "agente", 12, true) }]);
+    expect(await contador()).toBe(1);
+    await guardarMutaciones([{ t: "mensaje", leadId: base.id, mensaje: msg("r2", "agente", 13, true) }]);
+    expect(await contador()).toBe(0);
+  });
+
+  it("resposta do assistente não baixa o contador de quem espera a equipa; marcar tratado zera", async () => {
+    await guardarMutaciones([
+      { t: "lead", lead: { ...base, estado: "persona" } },
+      { t: "mensaje", leadId: base.id, mensaje: msg("c1", "cliente", 10) },
+      { t: "mensaje", leadId: base.id, mensaje: msg("c2", "cliente", 11) },
+      { t: "mensaje", leadId: base.id, mensaje: msg("ia1", "agente", 12) },
+    ]);
+    expect(await contador()).toBe(2);
+    await guardarMutaciones([{ t: "etapa", leadId: base.id, ts: 20, a: "asistente" }]);
+    expect(await contador()).toBe(0);
+    expect((await leerLead(base.id))?.estado).not.toBe("persona");
+  });
+
+  it("fora de «persona», a resposta do assistente zera e o histórico antigo não conta", async () => {
+    await guardarMutaciones([
+      { t: "lead", lead: base },
+      { t: "mensaje", leadId: base.id, mensaje: msg("c1", "cliente", 10) },
+      { t: "mensaje", leadId: base.id, mensaje: msg("c2", "cliente", 11) },
+      { t: "mensaje", leadId: base.id, mensaje: msg("ia1", "agente", 12) },
+      { t: "mensaje", leadId: base.id, mensaje: msg("c3", "cliente", 13) },
+    ]);
+    expect(await contador()).toBe(1);
+  });
+});

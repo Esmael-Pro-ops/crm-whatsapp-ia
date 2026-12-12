@@ -12,6 +12,7 @@ import {
 } from "./configuracion";
 import { type Conexion, type Consultas, conectar } from "./conexion";
 import { avisarCambio } from "./eventos";
+import { contadorDerivado } from "./hilo";
 import { log, recortar } from "./log";
 import { esEjemplo, NOMBRE_ETAPA } from "./negocio";
 import {
@@ -146,6 +147,8 @@ const ESQUEMA = [
   "ALTER TABLE leads ADD COLUMN IF NOT EXISTS cierre_en bigint",
   "ALTER TABLE leads ADD COLUMN IF NOT EXISTS motivo_cierre text",
   "ALTER TABLE leads ADD COLUMN IF NOT EXISTS vuelta_vista_en bigint",
+  // Contador de mensagens por responder (círculo em «Por responder»/«Local por confirmar»). Nulo nos leads antigos: deriva-se das mensagens.
+  "ALTER TABLE leads ADD COLUMN IF NOT EXISTS mensagens_por_responder integer",
   // Una base de antes no admite 'manual' en origen: la regla se quita y se vuelve a poner, siempre en este orden.
   "ALTER TABLE leads DROP CONSTRAINT IF EXISTS leads_origen_check",
   "ALTER TABLE leads ADD CONSTRAINT leads_origen_check CHECK (origen IN ('formulario', 'whatsapp', 'prueba', 'manual'))",
@@ -319,6 +322,7 @@ interface FilaLead {
   cierre_en: number | null;
   motivo_cierre: MotivoNoSigue | null;
   vuelta_vista_en: number | null;
+  mensagens_por_responder: number | null;
 }
 
 interface FilaMensaje {
@@ -572,6 +576,7 @@ function aLead(
     ...(f.cierre_en != null ? { cierreEn: Number(f.cierre_en) } : {}),
     ...(f.motivo_cierre ? { motivoCierre: f.motivo_cierre } : {}),
     ...(f.vuelta_vista_en != null ? { vueltaVistaEn: Number(f.vuelta_vista_en) } : {}),
+    ...(f.mensagens_por_responder != null ? { mensagensPorResponder: Number(f.mensagens_por_responder) } : {}),
   };
 }
 
@@ -829,9 +834,9 @@ async function insertarLead(c: Consultas, lead: Lead): Promise<void> {
     `INSERT INTO leads (id, telefono, perfil_id, perfil_nombre, nombre, email, zona, origen, estado, datos,
        huecos_ofrecidos, motivo_persona, motivo_spam, ms_primer_whatsapp, creado_en, actualizado_en, cambio_estado_en,
        presupuesto, cobrado, etiquetas, ejemplo, silenciado_en, fuente, ms_primera_respuesta, cierre, cierre_en,
-       motivo_cierre, vuelta_vista_en)
+       motivo_cierre, vuelta_vista_en, mensagens_por_responder)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::jsonb, $11::text::jsonb, $12, $13, $14, $15, $16, $17, $18, $19,
-       $20::text::jsonb, $21, $22, $23::text::jsonb, $24, $25, $26, $27, $28)
+       $20::text::jsonb, $21, $22, $23::text::jsonb, $24, $25, $26, $27, $28, $29)
      ON CONFLICT DO NOTHING`,
     [
       lead.id,
@@ -862,6 +867,7 @@ async function insertarLead(c: Consultas, lead: Lead): Promise<void> {
       lead.cierreEn ?? null,
       lead.motivoCierre ?? null,
       lead.vueltaVistaEn ?? null,
+      lead.mensagensPorResponder ?? null,
     ],
   );
   if (!nuevo) return;
@@ -1147,7 +1153,7 @@ async function aplicarEtapa(c: Consultas, m: MutacionEtapa): Promise<void> {
   } else if (m.a === "asistente") {
     // El único camino para salir de «persona»: la mutación `estado` del asistente no puede.
     const cambio = await c.ejecutar(
-      `UPDATE leads SET estado = ${ETAPA_DE_VUELTA}, motivo_persona = NULL, actualizado_en = $1, cambio_estado_en = $1
+      `UPDATE leads SET estado = ${ETAPA_DE_VUELTA}, motivo_persona = NULL, mensagens_por_responder = 0, actualizado_en = $1, cambio_estado_en = $1
        WHERE id = $2 AND estado = 'persona'`,
       [ts, leadId],
     );
@@ -1155,7 +1161,7 @@ async function aplicarEtapa(c: Consultas, m: MutacionEtapa): Promise<void> {
   } else if (m.a === "spam") {
     const motivo = m.motivo || null;
     const cambio = await c.ejecutar(
-      `UPDATE leads SET estado = 'spam', motivo_spam = COALESCE($1, '${MOTIVO_SPAM_PANEL}'), actualizado_en = $2, cambio_estado_en = $2
+      `UPDATE leads SET estado = 'spam', motivo_spam = COALESCE($1, '${MOTIVO_SPAM_PANEL}'), mensagens_por_responder = 0, actualizado_en = $2, cambio_estado_en = $2
        WHERE id = $3 AND estado IN ('nuevo', 'conversacion', 'visita', 'persona')`,
       [motivo, ts, leadId],
     );
@@ -1223,8 +1229,29 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
     return;
   }
   if (m.t === "mensaje") {
+    // O contador por responder mexe-se aqui, uma vez por mensagem nova real (duplicado do webhook
+    // não entra: insertarMensaje devolve false). Cliente soma um; resposta manual abate um;
+    // resposta do assistente zera, salvo se o cliente já está à espera da equipa («persona»):
+    // aí quem tem de responder é a equipa e o contador não baixa com o assistente.
+    const [antes] = await c.filas<{ estado: string; mensagens_por_responder: number | null }>(
+      "SELECT estado, mensagens_por_responder FROM leads WHERE id = $1",
+      [leadId],
+    );
     if (await insertarMensaje(c, leadId, m.mensaje)) {
-      await c.ejecutar("UPDATE leads SET actualizado_en = $1 WHERE id = $2", [m.mensaje.ts, leadId]);
+      let base = antes?.mensagens_por_responder ?? null;
+      if (base === null) {
+        // Lead antigo sem contador guardado: parte do derivado das mensagens que já lá estavam
+        // (todas menos a que acabou de entrar).
+        const previas = await c.filas<{ de: Mensaje["de"]; manual: boolean }>(
+          "SELECT de, manual FROM mensajes WHERE lead_id = $1 AND id <> $2 ORDER BY orden",
+          [leadId, m.mensaje.id],
+        );
+        base = contadorDerivado(previas as Mensaje[]);
+      }
+      const msg = m.mensaje;
+      const contador =
+        msg.de === "cliente" ? base + 1 : msg.manual ? Math.max(0, base - 1) : antes?.estado === "persona" ? base : 0;
+      await c.ejecutar("UPDATE leads SET actualizado_en = $1, mensagens_por_responder = $2 WHERE id = $3", [msg.ts, contador, leadId]);
     }
   } else if (m.t === "dato") {
     await c.ejecutar(

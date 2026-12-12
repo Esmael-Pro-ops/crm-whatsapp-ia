@@ -82,6 +82,12 @@ export interface Lead {
   huecosOfrecidos: Hueco[];
   visita?: Hueco;
   motivoPersona?: string;
+  /**
+   * Mensagens do cliente ainda sem resposta da equipa (o círculo em «Por responder» e «Local por
+   * confirmar»): sobe a cada mensagem dele, desce um a cada resposta manual, zera ao marcar tratado.
+   * Ausente em leads antigos: deriva-se das mensagens (contadorPorResponder em lib/hilo.ts).
+   */
+  mensagensPorResponder?: number;
   motivoSpam?: string;
   /** Lo que el equipo calcula para el trabajo, en euros, sin decimales. */
   presupuesto?: number;

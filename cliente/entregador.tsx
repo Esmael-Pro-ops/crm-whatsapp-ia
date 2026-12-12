@@ -212,11 +212,22 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
   );
 }
 
-/** Os produtos da loja, só para ler: descrição, benefícios e modo de uso para explicar ao cliente. */
+/** Os produtos da loja, só para ler: cada cartão minimiza e maximiza como as entregas. */
 function Produtos({ produtos, kz }: { produtos: ProdutoEntregador[]; kz: (n: number) => string }) {
   if (produtos.length === 0) {
     return <p className="mx-4 mt-4 rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Ainda não há produtos no catálogo.</p>;
   }
+  return (
+    <ul className="flex flex-col gap-3 px-4 pt-4">
+      {produtos.map((produto) => (
+        <ProdutoCartao key={produto.nome} produto={produto} kz={kz} />
+      ))}
+    </ul>
+  );
+}
+
+function ProdutoCartao({ produto: p, kz }: { produto: ProdutoEntregador; kz: (n: number) => string }) {
+  const [expandido, setExpandido] = useState(false);
   const seccao = (titulo: string, texto?: string) =>
     texto?.trim() ? (
       <div>
@@ -225,21 +236,23 @@ function Produtos({ produtos, kz }: { produtos: ProdutoEntregador[]; kz: (n: num
       </div>
     ) : null;
   return (
-    <ul className="flex flex-col gap-3 px-4 pt-4">
-      {produtos.map((p) => (
-        <li key={p.nome} className="dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <p className="flex items-center gap-2 text-[17px] font-semibold">
-              <Package className="size-5 shrink-0 text-secundario" aria-hidden /> {p.nome}
-            </p>
-            <p className="shrink-0 text-[17px] font-semibold tabular-nums">{kz(p.preco)}</p>
-          </div>
+    <li className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4">
+      <button type="button" aria-expanded={expandido} onClick={() => setExpandido(!expandido)} className="flex w-full cursor-pointer items-center gap-3 text-left">
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-[17px] font-semibold">
+          <Package className="size-5 shrink-0 text-secundario" aria-hidden />
+          <span className="truncate">{p.nome}</span>
+        </span>
+        <span className="shrink-0 text-[17px] font-semibold tabular-nums">{kz(p.preco)}</span>
+        <ChevronDown aria-hidden className={`size-5 shrink-0 text-secundario transition-transform ${expandido ? "rotate-180" : ""}`} />
+      </button>
+      {expandido && (
+        <div className="mt-3 flex flex-col gap-3">
           {seccao("Descrição", p.descricao)}
           {seccao("Benefícios", p.beneficios)}
           {seccao("Modo de uso", p.modoUso)}
-        </li>
-      ))}
-    </ul>
+        </div>
+      )}
+    </li>
   );
 }
 

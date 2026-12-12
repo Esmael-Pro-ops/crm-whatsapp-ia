@@ -41,6 +41,7 @@ export function Kpi({
   cor,
   atraso = 0,
   destaque,
+  parcelaCaixa = false,
 }: {
   icone: LucideIcon;
   titulo: string;
@@ -49,17 +50,19 @@ export function Kpi({
   cor: string;
   atraso?: number;
   destaque?: "ok" | "mal";
+  /** Parcela do saldo de caixa: o mesmo azul-escuro do cartão do saldo, para se lerem como um conjunto. */
+  parcelaCaixa?: boolean;
 }) {
   return (
     <div
-      className="dash-entra group rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
+      className={`dash-entra group rounded-[16px] border px-4 py-4 transition hover:-translate-y-0.5 ${parcelaCaixa ? "border-[#14213d] bg-gradient-to-br from-[#1d2f52] to-[#14213d] text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.22)] hover:shadow-[0_12px_28px_rgba(11,19,36,0.3)]" : "border-linea bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]"}`}
       style={{ animationDelay: `${atraso}ms` }}
     >
       <div className="flex items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: `color-mix(in oklab, ${cor} 16%, transparent)`, color: cor }}>
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={parcelaCaixa ? { background: "rgba(255,255,255,0.14)", color: "#ffffff" } : { background: `color-mix(in oklab, ${cor} 16%, transparent)`, color: cor }}>
           <Icone className="size-4" aria-hidden />
         </span>
-        <p className="text-[13px] text-secundario">{titulo}</p>
+        <p className={`text-[13px] ${parcelaCaixa ? "text-white/75" : "text-secundario"}`}>{titulo}</p>
       </div>
       <p className={`mt-2 text-[22px] leading-7 font-semibold tabular-nums ${destaque === "mal" ? "text-error-texto" : destaque === "ok" ? "text-ok-texto" : ""}`}>
         {typeof valor === "number" ? <Contador valor={valor} formato={kz} /> : valor}

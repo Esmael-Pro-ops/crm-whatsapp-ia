@@ -198,15 +198,15 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <Kpi icone={TrendingUp} titulo="Faturamento" valor={r.faturamento} kz={kz} cor="#f97316" atraso={60} />
             <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
             <Kpi icone={Package} titulo="Entregas" valor={r.entregasEntregues} cor="#3b82c4" atraso={180} />
-            <Kpi icone={Bike} titulo="Com os entregadores" valor={d.comEntregadores} kz={kz} cor="#8b6fd6" atraso={240} />
+            <Kpi icone={Bike} titulo="Com os entregadores" valor={d.comEntregadores} kz={kz} cor="#14213d" atraso={240} parcelaCaixa />
             {d.reparticao && (
               <>
-                <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]" style={{ animationDelay: "270ms" }}>
+                <div className="dash-entra rounded-[16px] border border-[#14213d] bg-gradient-to-br from-[#1d2f52] to-[#14213d] px-4 py-4 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.22)]" style={{ animationDelay: "270ms" }}>
                   <div className="flex items-center gap-2">
-                    <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d9932f 16%, transparent)", color: "#d9932f" }}>
+                    <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "rgba(255,255,255,0.14)", color: "#ffffff" }}>
                       <HandCoins className="size-4" aria-hidden />
                     </span>
-                    <p className="text-[13px] text-secundario">Em mão comigo</p>
+                    <p className="text-[13px] text-white/75">Com a empresa</p>
                   </div>
                   <p className="mt-2 text-[22px] leading-7 font-semibold tabular-nums">
                     <Contador valor={d.reparticao.emMaoComigo} formato={kz} />
@@ -217,16 +217,17 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       texto="Depositei"
                       confirmar={`Sim, depositei ${kz(d.reparticao.emMaoComigo)}`}
                       acao={depositar}
+                      claro
                     />
                     {d.ultimosDepositos?.[0] && (
-                      <span className="text-[12px] text-secundario tabular-nums">
+                      <span className="text-[12px] text-white/70 tabular-nums">
                         Último depósito: {kz(d.ultimosDepositos[0].valor)} ·{" "}
                         {new Date(d.ultimosDepositos[0].ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })}
                       </span>
                     )}
                   </div>
                 </div>
-                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#2f9e6e" atraso={285} />
+                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#14213d" atraso={285} parcelaCaixa />
               </>
             )}
             <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
@@ -237,8 +238,6 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               <Kpi icone={ShoppingCart} titulo="Compras" valor={r.compras} kz={kz} cor="#d9932f" atraso={420} />
             )}
           </div>
-
-          {d.reparticao && <ReparticaoSaldo reparticao={d.reparticao} depositos={d.ultimosDepositos ?? []} kz={kz} />}
 
           {d.graficos && (
             <Painel titulo="Faturamento por dia" atraso={120}>
@@ -365,51 +364,6 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   );
 }
 
-/** Onde está o saldo de caixa: a barra reparte o total pelas três parcelas (valores reais na legenda). */
-function ReparticaoSaldo({
-  reparticao,
-  depositos,
-  kz,
-}: {
-  reparticao: { comEntregadores: number; emMaoComigo: number; naConta: number };
-  depositos: { valor: number; ts: number }[];
-  kz: (n: number) => string;
-}) {
-  const parcelas = [
-    { nome: "Com os entregadores", valor: reparticao.comEntregadores, cor: "#8b6fd6" },
-    { nome: "Em mão comigo", valor: reparticao.emMaoComigo, cor: "#d9932f" },
-    { nome: "Na conta bancária", valor: reparticao.naConta, cor: "#2f9e6e" },
-  ];
-  // Na barra só entram valores positivos: uma parcela a zero ou negativa não parte o gráfico.
-  const totalPositivo = parcelas.reduce((s, p) => s + Math.max(0, p.valor), 0);
-  return (
-    <Painel titulo="Onde está o saldo de caixa" atraso={100}>
-      <div className="flex h-4 overflow-hidden rounded-full bg-lienzo" role="img" aria-label={parcelas.map((p) => `${p.nome}: ${kz(p.valor)}`).join(" · ")}>
-        {totalPositivo > 0 &&
-          parcelas
-            .filter((p) => p.valor > 0)
-            .map((p) => <span key={p.nome} className="dash-barra-h h-full" style={{ width: `${(p.valor / totalPositivo) * 100}%`, background: p.cor }} />)}
-      </div>
-      <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
-        {parcelas.map((p) => (
-          <li key={p.nome} className="flex items-center gap-1.5 text-[13px]">
-            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: p.cor }} />
-            <span className="text-secundario">{p.nome}</span>
-            <span className="font-medium tabular-nums">{kz(p.valor)}</span>
-            {totalPositivo > 0 && p.valor > 0 && <span className="text-secundario tabular-nums">({Math.round((p.valor / totalPositivo) * 100)}%)</span>}
-          </li>
-        ))}
-      </ul>
-      {depositos.length > 0 && (
-        <p className="text-[12px] text-secundario tabular-nums">
-          Últimos depósitos:{" "}
-          {depositos.map((x) => `${new Date(x.ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })} · ${kz(x.valor)}`).join("  |  ")}
-        </p>
-      )}
-    </Painel>
-  );
-}
-
 /**
  * Los pagos a Meta: cada vez que la cuenta se bloquea al límite, compras dólares al cambio del día y
  * pagas. Aquí se apunta cuánto (USD) y cuánto costó (Kz); el coste de los anuncios sale de eso.
@@ -507,12 +461,12 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
   );
 }
 
-function BotaoConfirmar({ texto, confirmar, acao, disabled }: { texto: string; confirmar: string; acao: () => Promise<void>; disabled?: boolean }) {
+function BotaoConfirmar({ texto, confirmar, acao, disabled, claro = false }: { texto: string; confirmar: string; acao: () => Promise<void>; disabled?: boolean; claro?: boolean }) {
   const [aberto, setAberto] = useState(false);
   const [aGuardar, setAGuardar] = useState(false);
   if (!aberto) {
     return (
-      <button type="button" disabled={disabled} onClick={() => setAberto(true)} className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px] hover:bg-fondo disabled:cursor-default disabled:opacity-40">
+      <button type="button" disabled={disabled} onClick={() => setAberto(true)} className={`cursor-pointer rounded-[8px] border px-3 py-1.5 text-[13px] disabled:cursor-default disabled:opacity-40 ${claro ? "border-white/35 text-white hover:bg-white/10" : "border-linea hover:bg-fondo"}`}>
         {texto}
       </button>
     );
@@ -528,11 +482,11 @@ function BotaoConfirmar({ texto, confirmar, acao, disabled }: { texto: string; c
           setAGuardar(false);
           setAberto(false);
         }}
-        className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50"
+        className={`cursor-pointer rounded-[8px] px-3 py-1.5 text-[13px] disabled:opacity-50 ${claro ? "bg-white font-medium text-[#14213d]" : "bg-tinta text-white"}`}
       >
         {aGuardar ? "A guardar…" : confirmar}
       </button>
-      <button type="button" onClick={() => setAberto(false)} className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px]">
+      <button type="button" onClick={() => setAberto(false)} className={`cursor-pointer rounded-[8px] border px-3 py-1.5 text-[13px] ${claro ? "border-white/35 text-white hover:bg-white/10" : "border-linea"}`}>
         Cancelar
       </button>
     </span>

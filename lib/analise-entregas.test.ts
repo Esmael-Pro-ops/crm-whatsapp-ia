@@ -26,6 +26,52 @@ describe("aplicarDecisao", () => {
     expect(aplicarDecisao(decisao({ produto: "Perfume" }), lead, null, dois, HOY, 1).mutaciones).toEqual([]);
   });
 
+  it("confirmar o local de uma entrega por confirmar atualiza e recalcula taxa/total", () => {
+    const pedido = {
+      id: "e1", leadId: lead.id, nombre: "Ana", telefono: lead.telefono, producto: "Sabão preto", cantidad: 1,
+      precio: 6000, subtotal: 6000, zona: null, taxa: 0, total: 6000, dia: "2026-12-09", hora: "",
+      local: "", localPorConfirmar: true, estado: "agendada", motivo: null, pagamento: null, audio: null,
+      creadoEn: 1, actualizadoEn: 1,
+    } as Parameters<typeof aplicarDecisao>[2];
+    const { mutaciones, resultado } = aplicarDecisao(
+      decisao({ acao: "remarcar", produto: null, quantidade: null, dia: null, hora: "15:00", local: "Lobito" }),
+      lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10,
+    );
+    expect(resultado.feito).toBe("remarcada");
+    expect(mutaciones[0]).toMatchObject({ entrega: { local: "Lobito", localPorConfirmar: false, zona: "Lobito", taxa: 3000, total: 9000, hora: "15:00", dia: "2026-12-09" } });
+  });
+
+  it("confirmar só a hora preenche a hora e continua local por confirmar", () => {
+    const pedido = {
+      id: "e1", leadId: lead.id, nombre: "Ana", telefono: lead.telefono, producto: "Sabão preto", cantidad: 1,
+      precio: 6000, subtotal: 6000, zona: null, taxa: 0, total: 6000, dia: "2026-12-09", hora: "",
+      local: "", localPorConfirmar: true, estado: "agendada", motivo: null, pagamento: null, audio: null,
+      creadoEn: 1, actualizadoEn: 1,
+    } as Parameters<typeof aplicarDecisao>[2];
+    const { mutaciones } = aplicarDecisao(
+      decisao({ acao: "remarcar", produto: null, quantidade: null, dia: null, hora: "10:00", local: null }),
+      lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10,
+    );
+    expect(mutaciones[0]).toMatchObject({ entrega: { hora: "10:00", localPorConfirmar: true, taxa: 0, total: 6000 } });
+  });
+
+  it("local confirmado fora da tabela continua por confirmar, guardando o local dito", () => {
+    const pedido = {
+      id: "e1", leadId: lead.id, nombre: "Ana", telefono: lead.telefono, producto: "Sabão preto", cantidad: 1,
+      precio: 6000, subtotal: 6000, zona: null, taxa: 0, total: 6000, dia: "2026-12-09", hora: "15:00",
+      local: "", localPorConfirmar: true, estado: "agendada", motivo: null, pagamento: null, audio: null,
+      creadoEn: 1, actualizadoEn: 1,
+    } as Parameters<typeof aplicarDecisao>[2];
+    const { mutaciones } = aplicarDecisao(
+      decisao({ acao: "remarcar", produto: null, quantidade: null, dia: null, hora: null, local: "Huambo" }),
+      lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10,
+    );
+    expect(mutaciones[0]).toMatchObject({ entrega: { local: "Huambo", localPorConfirmar: true, taxa: 0 } });
+    // Sem certeza alta, a confirmação não mexe em nada.
+    expect(aplicarDecisao(decisao({ acao: "remarcar", certeza: "media", local: "Lobito" }), lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10).mutaciones).toEqual([]);
+    expect(aplicarDecisao(decisao({ acao: "remarcar", certeza: "baixa", local: "Lobito" }), lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10).mutaciones).toEqual([]);
+  });
+
   it("un local que no está en la tabla queda por confirmar, guardando lo que dijo", () => {
     const { mutaciones } = aplicarDecisao(decisao({ local: "Huambo" }), lead, null, CATALOGO_POR_DEFECTO, HOY, 1);
     expect(mutaciones[0]).toMatchObject({ entrega: { local: "Huambo", localPorConfirmar: true, taxa: 0 } });

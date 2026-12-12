@@ -25,6 +25,26 @@ export function esperaDesde(lead: Pick<Lead, "mensajes">): number | null {
   return lead.mensajes[lead.mensajes.length - n].ts;
 }
 
+/**
+ * O contador de mensagens por responder, derivado das mensagens (leads antigos, sem contador
+ * guardado): cliente soma um, resposta manual da equipa abate um, resposta do assistente zera
+ * (ele já respondeu; o que vier depois é que fica à espera). C, C, resposta manual = 1.
+ */
+export function contadorDerivado(mensajes: Mensaje[]): number {
+  let n = 0;
+  for (const m of mensajes) {
+    if (m.de === "cliente") n += 1;
+    else if (m.manual) n = Math.max(0, n - 1);
+    else n = 0;
+  }
+  return n;
+}
+
+/** Mensagens do cliente ainda sem resposta da equipa: o contador guardado, ou o derivado. */
+export function contadorPorResponder(lead: Pick<Lead, "mensajes" | "mensagensPorResponder">): number {
+  return lead.mensagensPorResponder ?? contadorDerivado(lead.mensajes ?? []);
+}
+
 export const MS_SIN_CONTESTAR = 120_000;
 
 /** Si el asistente debería haber contestado y no lo ha hecho: por un fallo o porque está en pausa. */
