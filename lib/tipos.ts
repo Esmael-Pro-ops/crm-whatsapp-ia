@@ -49,6 +49,7 @@ export interface FuenteLead {
   campana?: string;    // utm_campaign, ≤ 100
   anuncio?: string;    // titular del anuncio de clic a WhatsApp, ≤ 100
   anuncioId?: string;  // id del anuncio en Meta (source_id del clic a WhatsApp), ≤ 40
+  ctwaClid?: string;   // id del clic a WhatsApp (referral.ctwa_clid), sin hashear; lo usa la Conversions API
 }
 
 export interface Hueco {
@@ -222,6 +223,7 @@ export type Mutacion =
   | { t: "borrar"; leadId: string; ts: number }
   | { t: "actividad"; leadId: string; id: string; texto: string; ts: number }   // línea de historial; id idempotente
   | { t: "respuesta"; leadId: string; ms: number }                              // msPrimeraRespuesta, solo si aún no tiene
+  | { t: "fuente"; leadId: string; fuente: FuenteLead; ts: number }              // un clic de anuncio nuevo de un cliente que ya existía
   | { t: "pedido"; entrega: Entrega }                                            // entrega a domicilio nueva o corregida
   | { t: "pedidoCancelar"; leadId: string; ts: number; motivo?: string };                             // msPrimeraRespuesta, solo si aún no tiene
 
