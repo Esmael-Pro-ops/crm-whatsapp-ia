@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarZona, calcularEntrega, CATALOGO_POR_DEFECTO, horaValida, importesDeCalculo, revisarCatalogo, revisarDia } from "./entregas";
+import { buscarZona, calcularEntrega, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, type CatalogoEntregas } from "./entregas";
 import { importesCitados } from "./guion";
 
 describe("zonas", () => {
@@ -68,6 +68,25 @@ describe("días, horas y catálogo", () => {
   it("el catálogo por defecto es válido y uno roto no", () => {
     expect(revisarCatalogo(CATALOGO_POR_DEFECTO)).toBeNull();
     expect(revisarCatalogo({ productos: [{ nombre: "", alias: [], precio: 1 }], zonas: [] })).not.toBeNull();
+  });
+
+  it("guardar produtos não apaga as zonas, e guardar zonas não apaga os produtos", () => {
+    const actual: CatalogoEntregas = {
+      productos: [{ nombre: "Sabão preto", alias: [], precio: 6000, descricao: "O de sempre" }],
+      zonas: [{ nombre: "Lobito", alias: ["lobito"], taxa: 3000 }],
+      zonaGratisPorDefecto: "Lobito",
+    };
+    const soProdutos = fundirCatalogo(actual, { productos: [{ nombre: "Sabão branco", alias: [], precio: 7000 }] });
+    expect(soProdutos.productos).toEqual([{ nombre: "Sabão branco", alias: [], precio: 7000 }]);
+    expect(soProdutos.zonas).toEqual(actual.zonas);
+    expect(soProdutos.zonaGratisPorDefecto).toBe("Lobito");
+    expect(revisarCatalogo(soProdutos)).toBeNull();
+
+    const soZonas = fundirCatalogo(actual, { zonas: [{ nombre: "Catumbela", alias: [], taxa: 1000 }] });
+    expect(soZonas.zonas).toEqual([{ nombre: "Catumbela", alias: [], taxa: 1000 }]);
+    expect(soZonas.productos).toEqual(actual.productos);
+    expect(soZonas.zonaGratisPorDefecto).toBe("Lobito");
+    expect(revisarCatalogo(soZonas)).toBeNull();
   });
 });
 

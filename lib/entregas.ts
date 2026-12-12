@@ -226,6 +226,19 @@ export function revisarCatalogo(c: unknown): string | null {
   return null;
 }
 
+/**
+ * Funde uma parte editada (produtos OU zonas) no catálogo atual, sem tocar na outra parte nem na
+ * zona grátis por defeito: guardar na aba Catálogo nunca apaga as zonas, e guardar na aba Zonas
+ * nunca apaga os produtos. Quem guarda relê o catálogo fresco e funde sobre ele.
+ */
+export function fundirCatalogo(actual: CatalogoEntregas, parte: Partial<Pick<CatalogoEntregas, "productos" | "zonas">>): CatalogoEntregas {
+  return {
+    productos: parte.productos ?? actual.productos,
+    zonas: parte.zonas ?? actual.zonas,
+    zonaGratisPorDefecto: actual.zonaGratisPorDefecto,
+  };
+}
+
 /** Los importes que salen de un cálculo: el validador los acepta en la respuesta. */
 export function importesDeCalculo(r: ResultadoCalculo): number[] {
   if (!r.ok) return [];
