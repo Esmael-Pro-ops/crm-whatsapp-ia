@@ -22,7 +22,7 @@ import { irA } from "./navegacion";
 import { useNegocio, type ValorNegocio } from "./negocio";
 import { Avatar, canalDe, ChipEjemplo, Ticks, etapaDe, sinCorte } from "./piezas";
 import { usePuesta } from "./puesta-en-marcha";
-import { etapaPipeline } from "@/lib/vendas";
+import { agruparPipeline, ETAPAS_PIPELINE, etapaPipeline, NOMBRES_ETAPA, type EtapaPipeline } from "@/lib/vendas";
 import { useFixados } from "./fixados";
 import type { Entrega } from "@/lib/entregas";
 
@@ -49,25 +49,26 @@ const RESALTE_MS = 5_000;
 const DESLIZAR_MS = 250;
 const ENTRAR_MS = 320;
 
-type Columna = "asistente" | "cita" | "toca" | "aguarda";
+// Clientes é o pipeline: as mesmas etapas que estavam em Vendas, com os cartões completos.
+// «Por responder» (precisa) só tem quem espera a equipa; respondido segue para conversa/agendado.
+type Columna = EtapaPipeline;
 
-function columnaDe(lead: Pick<Lead, "estado" | "mensajes">): Columna | null {
-  if (lead.estado === "nuevo" || lead.estado === "conversacion") return "asistente";
-  if (lead.estado === "visita") return "cita";
-  if (lead.estado === "persona") {
-    // Respondido pela equipa sai da fila: fica a aguardar o cliente, sem contar como por responder.
-    const ultimo = lead.mensajes[lead.mensajes.length - 1];
-    return ultimo?.manual ? "aguarda" : "toca";
-  }
-  return null;
+function columnaDe(lead: Lead, entregas: Entrega[]): Columna | null {
+  return etapaPipeline(lead, entregas);
 }
 
 /** El borde de una tarjeta que acaba de cambiar de columna, del color de la columna a la que llega. */
 const COLOR_COLUMNA: Record<Columna, string> = {
-  asistente: "var(--color-conversacion)",
-  cita: "var(--color-ok)",
-  toca: "var(--color-atencion)",
-  aguarda: "var(--color-ok)",
+  precisa: "var(--color-atencion)",
+  novo: "var(--color-conversacion)",
+  conversa: "var(--color-conversacion)",
+  agendado: "var(--color-ok)",
+  local: "var(--color-atencion)",
+  remarcado: "var(--color-secundario)",
+  rota: "var(--color-atencion)",
+  entregue: "var(--color-ok)",
+  cancelado: "var(--color-error)",
+  imprevisto: "var(--color-error)",
 };
 
 function poco(): boolean {
@@ -121,7 +122,7 @@ function useDeslizar(contenedor: RefObject<HTMLElement | null>, enDirecto: RefOb
 }
 
 /** Tarjetas reales que acaban de cambiar de columna: su borde, 5 s. Los ejemplos no cuentan. */
-function useResaltados(leads: Lead[]): Map<string, Columna> {
+function useResaltados(leads: Lead[], entregasPorLead: Map<string, Entrega[]>): Map<string, Columna> {
   const anteriores = useRef<Map<string, Columna | null> | null>(null);
   const temporizadores = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [resaltados, setResaltados] = useState<Map<string, Columna>>(new Map());
@@ -130,11 +131,11 @@ function useResaltados(leads: Lead[]): Map<string, Columna> {
   // o el borde no se quitaría nunca.
   useEffect(() => {
     const previos = anteriores.current;
-    anteriores.current = new Map(leads.map((l) => [l.id, columnaDe(l)]));
+    anteriores.current = new Map(leads.map((l) => [l.id, columnaDe(l, entregasPorLead.get(l.id) ?? [])]));
     if (!previos) return;
 
     const cambiados = leads.flatMap((l) => {
-      const ahora = columnaDe(l);
+      const ahora = columnaDe(l, entregasPorLead.get(l.id) ?? []);
       return !esEjemplo(l) && previos.has(l.id) && ahora !== null && previos.get(l.id) !== ahora ? [[l.id, ahora] as const] : [];
     });
     if (cambiados.length === 0) return;
@@ -473,12 +474,12 @@ function Tarjeta(p: {
  * En una pantalla estrecha se apilan con «Te toca» arriba. Solo cambia el orden en pantalla: el del
  * DOM (y el del tabulador en el ordenador) sigue siendo el de las tres columnas.
  */
-const COLUMNAS: { id: Columna; punto: string; orden: string }[] = [
-  { id: "toca", punto: "bg-persona", orden: "max-lg:order-1" },
-  { id: "asistente", punto: "bg-conversacion", orden: "max-lg:order-2" },
-  { id: "cita", punto: "bg-visita", orden: "max-lg:order-3" },
-  { id: "aguarda", punto: "bg-ok", orden: "max-lg:order-4" },
-];
+const PUNTO: Record<Columna, string> = {
+  precisa: "bg-persona", novo: "bg-conversacion", conversa: "bg-conversacion", agendado: "bg-visita",
+  local: "bg-persona", remarcado: "bg-secundario", rota: "bg-persona", entregue: "bg-ok",
+  cancelado: "bg-error", imprevisto: "bg-error",
+};
+const COLUMNAS: { id: Columna; punto: string }[] = ETAPAS_PIPELINE.map((id) => ({ id, punto: PUNTO[id] }));
 
 export function VistaLeads(
   props: {
@@ -496,24 +497,18 @@ export function VistaLeads(
   const [aparte, setAparte] = useState<"publicidad" | "cerrados" | null>(null);
 
   const todos = Object.values(bd.leads);
-  // «Com entrega» solo con la entrega aún por hacer: los entregados, cancelados, remarcados e
-  // imprevistos salen del tablero y quedan en su etapa del pipeline (Vendas).
   const entregas = useEntregasDoPainel(bd);
-  const fora = new Set(
-    entregas
-      ? todos.filter((l) => l.estado === "visita" && ["entregue", "cancelado", "remarcado", "imprevisto"].includes(etapaPipeline(l, entregas.filter((e) => e.leadId === l.id)) ?? "")).map((l) => l.id)
-      : [],
-  );
-  // Procurar por nome ou número, e ver só uma coluna (no telemóvel poupa deslizar).
+  const entregasPorLead = new Map<string, Entrega[]>();
+  for (const e of entregas ?? []) entregasPorLead.set(e.leadId, [...(entregasPorLead.get(e.leadId) ?? []), e]);
   const [busca, setBusca] = useState("");
   const [so, setSo] = useState<Columna | null>(null);
   const termo = busca.trim().toLowerCase();
   const digitosBusca = termo.replace(/\D/g, "");
   const combina = (l: Lead) => !termo || l.nombre.toLowerCase().includes(termo) || (digitosBusca.length >= 3 && l.telefono.includes(digitosBusca));
-  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre && !fora.has(l.id) && combina(l));
+  const enTablero = todos.filter((l) => l.estado !== "spam" && !l.cierre && combina(l));
   const publicidad = todos.filter((l) => l.estado === "spam").length;
   const cerrados = todos.filter((l) => !!l.cierre && l.estado !== "spam").length;
-  const resaltados = useResaltados(enTablero);
+  const resaltados = useResaltados(enTablero, entregasPorLead);
   const pausadoEn = cfg.sistema.asistente.pausadoEn;
 
   // Las llegadas en directo que pueden entrar animadas en este pintado.
@@ -522,25 +517,18 @@ export function VistaLeads(
   const seccion = useRef<HTMLElement>(null);
   useDeslizar(seccion, vivas);
 
-  const nombres: Record<Columna, string> = { asistente: frases.conTuAsistente, cita: frases.conCita, toca: "Por responder", aguarda: "A aguardar cliente" };
-  const porColumna: Record<Columna, Lead[]> = { asistente: [], cita: [], toca: [], aguarda: [] };
-  for (const lead of enTablero) {
-    const columna = columnaDe(lead);
-    if (columna) porColumna[columna].push(lead);
-  }
+  const nombres: Record<Columna, string> = { ...NOMBRES_ETAPA, precisa: "Por responder" };
+  const agrupadas = agruparPipeline(enTablero, entregas ?? []);
+  const porColumna = Object.fromEntries(
+    ETAPAS_PIPELINE.map((et) => [et, agrupadas[et].map((t) => bd.leads[t.leadId]).filter((l): l is Lead => !!l)]),
+  ) as Record<Columna, Lead[]>;
   // As conversas fixadas vão primeiro, como no WhatsApp.
   const fixadas = useFixados(bd).conversas;
-  for (const [id, lista] of Object.entries(porColumna)) {
-    // Por responder: quem espera há mais tempo primeiro. As outras: o mais recente primeiro.
-    lista.sort((a, b) =>
-      (fixadas[b.id] ?? 0) - (fixadas[a.id] ?? 0) ||
-      (id === "toca" ? (esperaDesde(a) ?? a.actualizadoEn) - (esperaDesde(b) ?? b.actualizadoEn) : b.actualizadoEn - a.actualizadoEn),
-    );
-  }
+  for (const lista of Object.values(porColumna)) lista.sort((a, b) => (fixadas[b.id] ?? 0) - (fixadas[a.id] ?? 0));
   const vacio = enTablero.length === 0 && provisionales.length === 0;
 
   const tarjeta = (id: string, lead: Lead | undefined, entrada: EstadoLlegada | undefined) => {
-    const columna = lead ? columnaDe(lead) : null;
+    const columna = lead ? columnaDe(lead, entregasPorLead.get(lead.id) ?? []) : null;
     return (
       <Tarjeta
         key={id}
@@ -627,12 +615,12 @@ export function VistaLeads(
             ))}
           </div>
         </div>
-        <section ref={seccion} className={`grid items-start gap-4 ${so ? "grid-cols-1" : "xl:grid-cols-4 md:grid-cols-2 max-lg:grid-cols-1"}`} aria-label={frases.seccionClientes}>
-          {COLUMNAS.filter((c) => !so || c.id === so).map(({ id, punto, orden }) => {
+        <section ref={seccion} className={so ? "" : "flex h-[calc(100dvh-240px)] min-h-[360px] gap-3 overflow-x-auto overflow-y-hidden pb-2"} aria-label={frases.seccionClientes}>
+          {COLUMNAS.filter((c) => !so || c.id === so).map(({ id, punto }) => {
             const leads = porColumna[id];
-            const provisionalesAqui = id === "asistente" ? provisionales : [];
+            const provisionalesAqui = id === "novo" ? provisionales : [];
             return (
-              <div key={id} className={`flex min-w-0 flex-col gap-2 ${orden}`}>
+              <div key={id} className={`flex min-w-0 flex-col gap-2 ${so ? "" : "w-[300px] shrink-0 overflow-y-auto pr-1"}`}>
                 <h2 className="flex h-7 items-center gap-2 px-1.5 text-[14px] leading-[18px] font-semibold">
                   <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${punto}`} />
                   {nombres[id]}

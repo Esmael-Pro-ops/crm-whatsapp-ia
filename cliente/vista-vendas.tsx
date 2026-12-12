@@ -1,14 +1,13 @@
 "use client";
 
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, PackageCheck, PackageX, Target, TrendingUp, Truck, Wallet } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { CalendarClock, Clock, PackageCheck, PackageX, Target, TrendingUp, Truck, Wallet } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
 import type { DinheiroEntregador } from "@/lib/bd";
 import type { Entrega } from "@/lib/entregas";
 import { formatoImporte } from "@/lib/regional";
 import type { Bd } from "@/lib/tipos";
-import { agruparPipeline, ETAPAS_PIPELINE, NOMBRES_ETAPA, resumirEntregas, type EtapaPipeline } from "@/lib/vendas";
-import { abrirCliente } from "./navegacion";
+import { resumirEntregas } from "@/lib/vendas";
 import { useNegocio } from "./negocio";
 import { GRADIENTE_H, Kpi, Painel } from "./pecas-dashboard";
 
@@ -34,14 +33,6 @@ function rango(p: Periodo, hoy: string): [string, string] {
   return [`${finAnterior.slice(0, 7)}-01`, finAnterior];
 }
 
-const COLOR_ETAPA: Partial<Record<EtapaPipeline, string>> = {
-  precisa: "border-t-atencion",
-  local: "border-t-atencion",
-  rota: "border-t-atencion",
-  entregue: "border-t-ok",
-  cancelado: "border-t-error",
-  imprevisto: "border-t-error",
-};
 
 export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const { zona, moneda } = useNegocio();
@@ -72,9 +63,6 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
   const [desde, hasta] = rango(periodo, hoy);
   const resumo = useMemo(() => resumirEntregas(entregas ?? [], desde, hasta), [entregas, desde, hasta]);
-  const leads = useMemo(() => Object.values(bd.leads).filter((l) => !l.ejemplo), [bd.leads]);
-  const columnas = useMemo(() => agruparPipeline(leads, entregas ?? []), [leads, entregas]);
-  const tabuleiro = useRef<HTMLDivElement>(null);
 
   return (
     <section className="flex flex-col gap-6" aria-label="Vendas">
@@ -164,51 +152,6 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         )}
       </div>
 
-      <div className="flex flex-col gap-2">
-        <div className="sticky top-0 z-10 -mx-1 flex items-center gap-2 bg-fondo px-1 py-1.5">
-          <h2 className="flex-1 text-[16px] font-medium">Pipeline</h2>
-          <button type="button" aria-label="Ver as etapas à esquerda" onClick={() => tabuleiro.current?.scrollBy({ left: -460, behavior: "smooth" })} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo">
-            <ChevronLeft className="size-4" aria-hidden />
-          </button>
-          <button type="button" aria-label="Ver as etapas à direita" onClick={() => tabuleiro.current?.scrollBy({ left: 460, behavior: "smooth" })} className="cursor-pointer rounded-[8px] border border-linea bg-white p-2 hover:bg-fondo">
-            <ChevronRight className="size-4" aria-hidden />
-          </button>
-        </div>
-        {/* Altura do ecrã: a barra de deslizar para os lados fica sempre à vista, mesmo com muitos clientes. */}
-        <div ref={tabuleiro} className="flex h-[calc(100dvh-170px)] min-h-[360px] gap-2 overflow-x-auto overflow-y-hidden pb-2">
-          {ETAPAS_PIPELINE.map((et) => (
-            <div key={et} className={`flex w-[230px] shrink-0 flex-col gap-1.5 overflow-y-auto rounded-[16px] border border-t-4 border-linea bg-lienzo p-2 ${COLOR_ETAPA[et] ?? ""}`}>
-              <p className="sticky -top-2 z-[1] -mx-2 -mt-2 flex items-center justify-between bg-lienzo px-3 pt-2 pb-1 text-[13px] font-semibold">
-                {NOMBRES_ETAPA[et]}
-                <span className="rounded-full bg-white px-2 py-0.5 text-[12px] font-medium text-secundario tabular-nums">{columnas[et].length}</span>
-              </p>
-              {columnas[et].slice(0, 200).map((t) => {
-                const lead = bd.leads[t.leadId];
-                if (!lead) return null;
-                return (
-                  <button
-                    key={t.leadId}
-                    type="button"
-                    onClick={() => abrirCliente(t.leadId)}
-                    className="cursor-pointer rounded-[12px] border border-linea bg-white px-3 py-2 text-left shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:border-tinta/30 hover:shadow-[0_6px_16px_rgba(0,0,0,0.08)]"
-                  >
-                    <p className="truncate text-[13px] font-medium">{lead.nombre || `+${lead.telefono}`}</p>
-                    {t.entrega ? (
-                      <p className="truncate text-[12px] text-secundario tabular-nums">
-                        {t.entrega.dia.slice(8, 10)}/{t.entrega.dia.slice(5, 7)}
-                        {t.entrega.hora ? ` ${t.entrega.hora}` : ""} · {kz(t.entrega.total)}
-                      </p>
-                    ) : (
-                      <p className="truncate text-[12px] text-secundario">+{lead.telefono}</p>
-                    )}
-                  </button>
-                );
-              })}
-              {columnas[et].length > 200 && <p className="px-1 text-[12px] text-secundario">e mais {columnas[et].length - 200}…</p>}
-            </div>
-          ))}
-        </div>
-      </div>
     </section>
   );
 }
