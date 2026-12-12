@@ -55,9 +55,11 @@ interface Dados {
 
 const PERIODOS = [
   { id: "hoje", texto: "Hoje" },
+  { id: "ontem", texto: "Ontem" },
   { id: "7d", texto: "7 dias" },
   { id: "30d", texto: "30 dias" },
   { id: "mes", texto: "Este mês" },
+  { id: "data", texto: "Data" },
 ] as const;
 
 const ESTADOS: Record<string, string> = {
@@ -84,21 +86,29 @@ export function VistaAnuncios(_: { bd: Bd }) {
   const { moneda } = useNegocio();
   const kz = (n: number) => formatoImporte(n, moneda);
   const [periodo, setPeriodo] = useState<(typeof PERIODOS)[number]["id"]>("hoje");
+  const hojeLocal = new Date().toLocaleDateString("en-CA");
+  const [desde, setDesde] = useState(hojeLocal);
+  const [ate, setAte] = useState(hojeLocal);
   const [d, setD] = useState<Dados | null>(null);
   const [erro, setErro] = useState("");
   const [aCarregar, setACarregar] = useState(false);
 
   const carregar = useCallback(async () => {
+    if (periodo === "data" && (!desde || !ate || ate < desde)) {
+      setErro("Escolhe as duas datas, com a final igual ou depois da inicial.");
+      return;
+    }
     setACarregar(true);
     try {
-      setD(await pedir<Dados>(`/api/anuncios?periodo=${periodo}`));
+      const q = periodo === "data" ? `periodo=data&desde=${desde}&ate=${ate}` : `periodo=${periodo}`;
+      setD(await pedir<Dados>(`/api/anuncios?${q}`));
       setErro("");
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     } finally {
       setACarregar(false);
     }
-  }, [periodo]);
+  }, [periodo, desde, ate]);
 
   useEffect(() => {
     void carregar();
@@ -168,6 +178,18 @@ export function VistaAnuncios(_: { bd: Bd }) {
             </button>
           ))}
         </div>
+        {periodo === "data" && (
+          <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-secundario">
+            <label className="flex items-center gap-1.5">
+              De
+              <input type="date" value={desde} max={ate || undefined} onChange={(e) => setDesde(e.target.value)} className="rounded-full border border-linea bg-white px-2.5 py-1.5 text-[13px] text-tinta" />
+            </label>
+            <label className="flex items-center gap-1.5">
+              até
+              <input type="date" value={ate} min={desde || undefined} max={hojeLocal} onChange={(e) => setAte(e.target.value)} className="rounded-full border border-linea bg-white px-2.5 py-1.5 text-[13px] text-tinta" />
+            </label>
+          </span>
+        )}
         {aCarregar && <span className="animate-pulse text-[12px] text-secundario">A ler a Meta…</span>}
       </div>
 

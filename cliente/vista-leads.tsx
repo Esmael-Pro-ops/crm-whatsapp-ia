@@ -8,7 +8,7 @@ import type { EstadoLlegada } from "@/lib/api-tipos";
 import { momentoDeHueco } from "@/lib/agenda";
 import { explicar } from "@/lib/errores";
 import { textoFuente, vinoDeLaWeb } from "@/lib/fuente";
-import { asistenteCallado, esperaDesde, sinResponder, ultimoMensaje } from "@/lib/hilo";
+import { asistenteCallado, contadorPorResponder, esperaDesde, sinResponder, ultimoMensaje } from "@/lib/hilo";
 import { duracion } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
 import type { Bd, EstadoLead, Lead, Mensaje } from "@/lib/tipos";
@@ -252,8 +252,9 @@ function LineaViva(p: {
   }
   if (callado === "pausa") return <p className={`${linea} text-atencion-texto`}>Assistente desligado · à espera de resposta</p>;
 
-  // 3. Te toca: el motivo. Ya respondido por la equipa: a aguardar el cliente, sin motivo de urgencia.
-  if (lead.estado === "persona" && lead.mensajes[lead.mensajes.length - 1]?.manual) {
+  // 3. Te toca: el motivo. Respondido por la equipa e contador a zero: a aguardar el cliente.
+  // Com mensagens ainda por responder, continua a dizer o motivo (a fila só sai a zero).
+  if (lead.estado === "persona" && contadorPorResponder(lead) === 0 && lead.mensajes[lead.mensajes.length - 1]?.manual) {
     return <p className={`${linea} text-ok-texto`}>Respondido · a aguardar o cliente</p>;
   }
   if (lead.estado === "persona") {
@@ -373,6 +374,8 @@ function Tarjeta(p: {
   fixada?: boolean;
   /** Cliente que acabou de chegar e ainda não tem entrega agendada: selo «Novo». */
   novo?: boolean;
+  /** Mensagens sem resposta da equipa, nas colunas «Por responder» e «Local por confirmar»: o círculo. */
+  porResponder?: number;
 }) {
   const { id, lead, entrada, ahora, resalte, escribiendo, pausadoEn, abrir, negocio } = p;
   const { cfg, formato } = negocio;
@@ -427,6 +430,16 @@ function Tarjeta(p: {
             <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
               <span className="text-[12px] leading-4 text-secundario tabular-nums">{lead ? formato.corta(lead.actualizadoEn) : "agora"}</span>
               <span className="flex items-center gap-1.5 text-secundario">
+                {!!p.porResponder && p.porResponder > 0 && (
+                  <span
+                    title={`${p.porResponder} ${p.porResponder === 1 ? "mensagem" : "mensagens"} por responder`}
+                    aria-label={`${p.porResponder} ${p.porResponder === 1 ? "mensagem" : "mensagens"} por responder`}
+                    className="grid h-5 min-w-5 place-items-center rounded-full px-1 text-[11px] leading-none font-semibold text-white tabular-nums"
+                    style={{ background: "var(--color-atencion)" }}
+                  >
+                    {p.porResponder}
+                  </span>
+                )}
                 {p.novo && <span className="rounded-full bg-marca/12 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-marca-texto">Novo</span>}
                 {ejemplo && <ChipEjemplo />}
                 {lead?.silenciadoEn && (
@@ -445,7 +458,7 @@ function Tarjeta(p: {
               </span>
             </div>
           </div>
-          {lead?.estado === "persona" && !lead.mensajes[lead.mensajes.length - 1]?.manual && (
+          {lead?.estado === "persona" && (contadorPorResponder(lead) > 0 || !lead.mensajes[lead.mensajes.length - 1]?.manual) && (
             <button
               type="button"
               onClick={() => void cambiarEtapa(lead.id, "asistente")}
@@ -536,6 +549,7 @@ export function VistaLeads(
         key={id}
         id={id}
         novo={lead ? columna === "conversa" && lead.estado === "nuevo" : !!entrada}
+        porResponder={lead && (columna === "precisa" || columna === "local") ? contadorPorResponder(lead) : 0}
         fixada={!!fixadas[id]}
         lead={lead}
         entrada={entrada}

@@ -3,12 +3,13 @@ import { anunciosLigados, contasDeAnuncios, lerCampanhasEAnuncios, lerResumo, si
 import { leadsDeAnuncios, leerConfigFinancas, leerEntregasDomicilio, leerGastoAnuncios } from "@/lib/bd";
 import { configuracionActiva } from "@/lib/configuracion-servidor";
 import { anunciosNoPeriodo, custoDosAnuncios } from "@/lib/financas";
+import { periodoAnuncios } from "@/lib/periodo-anuncios";
 
 export const dynamic = "force-dynamic";
 
 const SEM_CACHE = { headers: { "Cache-Control": "no-store" } };
 
-/** ?periodo=hoje|7d|30d|mes: el gasto, las campañas y los anuncios, con lo que cada anuncio ha traído al CRM. */
+/** ?periodo=hoje|ontem|7d|30d|mes|data&desde=AAAA-MM-DD&ate=AAAA-MM-DD: gasto, campanhas e anúncios, com o que cada anúncio trouxe ao CRM nesse período. */
 export async function GET(request: Request) {
   const { config: cfg } = await configuracionActiva();
   const zona = cfg.calendario.zona;
@@ -19,39 +20,41 @@ export async function GET(request: Request) {
     const r = await contasDeAnuncios();
     return Response.json({ ok: true, ligado: true, conta: null, contas: "contas" in r ? r.contas : [], erro: "error" in r ? r.error : null }, SEM_CACHE);
   }
-  const p = new URL(request.url).searchParams.get("periodo");
-  const periodo = p === "hoje" || p === "7d" || p === "30d" ? p : "mes";
-  const desde = periodo === "hoje" ? hoy : periodo === "7d" ? sumarDias(hoy, -6) : periodo === "30d" ? sumarDias(hoy, -29) : `${hoy.slice(0, 7)}-01`;
+  const params = new URL(request.url).searchParams;
+  const resolvido = periodoAnuncios({ periodo: params.get("periodo"), desde: params.get("desde"), ate: params.get("ate") }, hoy);
+  if (!resolvido.ok) return Response.json({ ok: false, error: resolvido.erro }, { status: 400, ...SEM_CACHE });
+  const { periodo, desde, ate } = resolvido;
 
   await sincronizarSeFaltar(hoy);
   let listas: Awaited<ReturnType<typeof lerCampanhasEAnuncios>> = { campanhas: [], anuncios: [] };
   let resumo: Awaited<ReturnType<typeof lerResumo>> | null = null;
   let erro: string | null = null;
   try {
-    [listas, resumo] = await Promise.all([lerCampanhasEAnuncios(desde, hoy), lerResumo(desde, hoy)]);
+    [listas, resumo] = await Promise.all([lerCampanhasEAnuncios(desde, ate), lerResumo(desde, ate)]);
   } catch (e) {
     erro = e instanceof Error ? e.message : String(e);
   }
   const contas = await contasDeAnuncios();
   const moeda = "contas" in contas ? (contas.contas.find((c) => c.id === config.contaAnuncios)?.moeda ?? "USD") : "USD";
   const todoGasto = await leerGastoAnuncios();
-  const gasto = todoGasto.filter((g) => g.dia >= desde && g.dia <= hoy);
+  const gasto = todoGasto.filter((g) => g.dia >= desde && g.dia <= ate);
   // O custo real: cada dólar ao câmbio do pagamento que o pagou (o que falta pagar, estimado).
   const custo = custoDosAnuncios(todoGasto, config, hoy);
 
   // Lo que cada anuncio ha traído al CRM en esos días: clientes nuevos y entregas entregadas.
   const inicio = Date.parse(`${desde}T00:00:00Z`) - 86_400_000;
   const leads = (await leadsDeAnuncios()).filter((l) => l.criadoEm >= inicio);
-  const entregues = (await leerEntregasDomicilio({ desde })).filter((e) => e.estado === "entregue");
+  const entregues = (await leerEntregasDomicilio({ desde })).filter((e) => e.estado === "entregue" && e.dia <= ate);
   const porAnuncio = new Map<string, { clientes: number; vendas: number; faturamento: number }>();
   // E por dia: os clientes que chegaram e as vendas entregues, para o gráfico.
   const crmPorDia = new Map<string, { clientes: number; vendas: number; faturamento: number }>();
   const doDia = (dia: string) => crmPorDia.get(dia) ?? crmPorDia.set(dia, { clientes: 0, vendas: 0, faturamento: 0 }).get(dia)!;
   for (const l of leads) {
+    const diaLead = fechaEn(new Date(l.criadoEm), zona).fecha;
+    if (diaLead < desde || diaLead > ate) continue;
     const x = porAnuncio.get(l.anuncioId) ?? { clientes: 0, vendas: 0, faturamento: 0 };
     x.clientes += 1;
-    const diaLead = fechaEn(new Date(l.criadoEm), zona).fecha;
-    if (diaLead >= desde) doDia(diaLead).clientes += 1;
+    doDia(diaLead).clientes += 1;
     for (const e of entregues.filter((e) => e.leadId === l.leadId)) {
       x.vendas += 1;
       x.faturamento += e.total - (e.taxaExtra ?? 0);
@@ -70,14 +73,14 @@ export async function GET(request: Request) {
       moeda,
       periodo,
       desde,
-      ate: hoy,
+      ate,
       cambioHoje: custo.cambioAtual,
       gastoMoeda: gasto.reduce((s, g) => s + g.centimos, 0) / 100,
-      gastoKz: anunciosNoPeriodo(custo, desde, hoy).kz,
+      gastoKz: anunciosNoPeriodo(custo, desde, ate).kz,
       crm: [...porAnuncio.values()].reduce((s, x) => ({ clientes: s.clientes + x.clientes, vendas: s.vendas + x.vendas, faturamento: s.faturamento + x.faturamento }), { clientes: 0, vendas: 0, faturamento: 0 }),
       totais: resumo?.totais ?? null,
       // Todos os dias do período, com o que a Meta diz e o que entrou no CRM.
-      diario: diasEntre(desde, hoy).map((dia) => ({
+      diario: diasEntre(desde, ate).map((dia) => ({
         ...(resumo?.diario.find((x) => x.dia === dia) ?? { gasto: 0, impressoes: 0, cliques: 0, conversas: 0 }),
         dia,
         ...(crmPorDia.get(dia) ?? { clientes: 0, vendas: 0, faturamento: 0 }),

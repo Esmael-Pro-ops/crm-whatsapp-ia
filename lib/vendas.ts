@@ -3,6 +3,7 @@
 // cuánto se ha vendido y cobrado.
 
 import type { Entrega, Pagamento } from "./entregas";
+import { contadorPorResponder } from "./hilo";
 import type { Lead } from "./tipos";
 
 /** Las columnas del pipeline, en orden. Los códigos son internos; los textos, en portugués. */
@@ -31,7 +32,7 @@ export const NOMBRES_ETAPA: Record<EtapaPipeline, string> = {
   imprevisto: "Imprevisto",
 };
 
-type LeadPipeline = Pick<Lead, "id" | "estado"> & { mensajes?: Lead["mensajes"] };
+type LeadPipeline = Pick<Lead, "id" | "estado"> & { mensajes?: Lead["mensajes"]; mensagensPorResponder?: number };
 
 /** La entrega que manda: la última que se creó para ese cliente. */
 function ultima(entregas: Entrega[]): Entrega | undefined {
@@ -47,9 +48,11 @@ export function etapaPipeline(lead: LeadPipeline, entregasDelCliente: Entrega[])
   if (lead.estado === "spam") return null;
   const e = ultima(entregasDelCliente);
   if (e?.estado === "entregue") return "entregue";
-  // Persona já respondida pela equipa (última mensagem manual) não precisa de ti: segue o fluxo normal.
+  // Persona fica em «Por responder» enquanto houver mensagens por responder: cada resposta da
+  // equipa abate uma (tinha 2, respondeu 1, continua na fila com 1); a zero segue o fluxo normal.
   const ultimo = lead.mensajes?.[lead.mensajes.length - 1];
-  if (lead.estado === "persona" && !ultimo?.manual) return "precisa";
+  const porResponder = contadorPorResponder({ mensajes: lead.mensajes ?? [], mensagensPorResponder: lead.mensagensPorResponder });
+  if (lead.estado === "persona" && (porResponder > 0 || !ultimo?.manual)) return "precisa";
   if (e) {
     if (e.estado === "em_rota") return "rota";
     if (e.estado === "cancelada") return "cancelado";

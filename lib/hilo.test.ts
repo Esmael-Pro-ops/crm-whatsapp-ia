@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   agruparMensajes,
   asistenteCallado,
+  contadorDerivado,
+  contadorPorResponder,
   esperaDesde,
   MS_GRUPO,
   MS_SIN_CONTESTAR,
@@ -250,5 +252,26 @@ describe("textoVentana", () => {
   it("cerrada o sin ventana, null", () => {
     expect(textoVentana({ abierta: false, hasta: T - 1 }, T, MADRID)).toBeNull();
     expect(textoVentana({ abierta: false, hasta: null }, T, MADRID)).toBeNull();
+  });
+});
+
+describe("contadorPorResponder", () => {
+  const manual = (ts: number): Mensaje => ({ id: `manual-${ts}`, de: "agente", texto: "resposta", ts, manual: true });
+
+  it("cliente soma, resposta manual abate um de cada vez", () => {
+    expect(contadorDerivado([m("cliente", 1), m("cliente", 2)])).toBe(2);
+    expect(contadorDerivado([m("cliente", 1), m("cliente", 2), manual(3)])).toBe(1);
+    expect(contadorDerivado([m("cliente", 1), m("cliente", 2), manual(3), manual(4)])).toBe(0);
+    expect(contadorDerivado([manual(1), m("cliente", 2)])).toBe(1);
+  });
+
+  it("resposta do assistente zera o derivado: o que vem depois é que espera", () => {
+    expect(contadorDerivado([m("cliente", 1), m("cliente", 2), m("agente", 3), m("cliente", 4)])).toBe(1);
+  });
+
+  it("o contador guardado manda sobre o derivado", () => {
+    const l = lead({ mensajes: [m("cliente", 1), m("cliente", 2)], mensagensPorResponder: 0 });
+    expect(contadorPorResponder(l)).toBe(0);
+    expect(contadorPorResponder(lead({ mensajes: [m("cliente", 1)] }))).toBe(1);
   });
 });
