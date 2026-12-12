@@ -438,6 +438,39 @@ export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gasto
   return Math.round((vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios + (d.config.acertoCaixa?.ajuste ?? 0)) * 100) / 100;
 }
 
+/** Onde está o saldo de caixa: com os entregadores, em mão com a empresa ou já na conta. */
+export interface ReparticaoSaldo {
+  comEntregadores: number;
+  emMaoComigo: number;
+  naConta: number;
+}
+
+/**
+ * Reparte o saldo de caixa nas três parcelas, sem mudar o total. Em mão comigo é o dinheiro físico
+ * que a empresa já tem: o que os entregadores entregaram ao dono (acertos) mais o cobrado em
+ * dinheiro em entregas sem entregador, menos o que já foi depositado no banco. Na conta é o resto
+ * (TPA/transferência entram direto, e as saídas baixam daí). Zerar um entregador move o valor de
+ * «com os entregadores» para «em mão comigo»; depositar move de «em mão» para «na conta».
+ */
+export function repartirSaldo(d: {
+  saldoCaixa: number;
+  /** Dinheiro em mão com os entregadores (só pagamento em dinheiro). */
+  comEntregadores: number;
+  /** Total que os entregadores já entregaram ao dono (acertos). */
+  recebidoDosEntregadores: number;
+  /** Cobrado em dinheiro em entregas entregues sem entregador: esse dinheiro está com a empresa. */
+  dinheiroSemEntregador: number;
+  /** Total já depositado no banco (botão «Depositei»). */
+  depositos: number;
+}): ReparticaoSaldo {
+  const emMaoComigo = d.recebidoDosEntregadores + d.dinheiroSemEntregador - d.depositos;
+  return {
+    comEntregadores: d.comEntregadores,
+    emMaoComigo,
+    naConta: Math.round((d.saldoCaixa - d.comEntregadores - emMaoComigo) * 100) / 100,
+  };
+}
+
 export interface GanhosEntregador {
   entregador: string;
   semana: number;

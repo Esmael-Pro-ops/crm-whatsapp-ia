@@ -11,6 +11,7 @@ import {
   gastoEmKz,
   type Lancamento,
   lancamentoDeCorpo,
+  repartirSaldo,
   resumirFinancas,
   saldoDeCaixa,
 } from "./financas";
@@ -162,5 +163,33 @@ describe("pagamento com dólares mas sem gasto registado", () => {
     const { custoDosAnuncios, anunciosNoPeriodo } = await import("./financas");
     const c = custoDosAnuncios([], { pagamentosMeta: [{ id: "a", dia: "2026-12-01", usd: 790, kz: 11070 }], cambio: [] }, "2026-12-10");
     expect(anunciosNoPeriodo(c, "2026-12-01", "2026-12-31").kz).toBe(11070);
+  });
+});
+
+describe("repartição do saldo de caixa", () => {
+  // Saldo 100 000: 9 000 com o entregador, 20 000 já entregues ao dono, 6 000 em dinheiro sem
+  // entregador, 10 000 já depositados. Em mão comigo: 20 000 + 6 000 − 10 000 = 16 000.
+  const base = { saldoCaixa: 100000, comEntregadores: 9000, recebidoDosEntregadores: 20000, dinheiroSemEntregador: 6000, depositos: 10000 };
+
+  it("as três parcelas somam o saldo de caixa", () => {
+    const r = repartirSaldo(base);
+    expect(r).toEqual({ comEntregadores: 9000, emMaoComigo: 16000, naConta: 75000 });
+    expect(r.comEntregadores + r.emMaoComigo + r.naConta).toBe(base.saldoCaixa);
+  });
+
+  it("zerar o entregador move o valor para em mão comigo, sem mudar o total nem a conta", () => {
+    const antes = repartirSaldo(base);
+    const depois = repartirSaldo({ ...base, comEntregadores: 0, recebidoDosEntregadores: 20000 + 9000 });
+    expect(depois.comEntregadores).toBe(0);
+    expect(depois.emMaoComigo).toBe(antes.emMaoComigo + 9000);
+    expect(depois.naConta).toBe(antes.naConta);
+  });
+
+  it("depositar zera em mão e move para a conta, sem mudar o total", () => {
+    const antes = repartirSaldo(base);
+    const depois = repartirSaldo({ ...base, depositos: base.depositos + antes.emMaoComigo });
+    expect(depois.emMaoComigo).toBe(0);
+    expect(depois.naConta).toBe(antes.naConta + antes.emMaoComigo);
+    expect(depois.comEntregadores + depois.emMaoComigo + depois.naConta).toBe(base.saldoCaixa);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entrega } from "./entregas";
 import type { Lead } from "./tipos";
-import { agruparPipeline, etapaPipeline, rangoDoPeriodo, resumirEntregas, SEM_ENTREGADOR } from "./vendas";
+import { agruparPipeline, ETAPAS_PIPELINE, etapaPipeline, rangoDoPeriodo, resumirEntregas, SEM_ENTREGADOR } from "./vendas";
 
 let n = 0;
 function entrega(c: Partial<Entrega> = {}): Entrega {
@@ -15,8 +15,9 @@ function entrega(c: Partial<Entrega> = {}): Entrega {
 const lead = (estado: Lead["estado"], id = "l1") => ({ id, estado }) as Lead;
 
 describe("etapaPipeline", () => {
-  it("sin entregas sigue la conversación", () => {
-    expect(etapaPipeline(lead("nuevo"), [])).toBe("novo");
+  it("sin entregas sigue la conversación: ya no hay etapa «Novo», el recién llegado entra en conversa", () => {
+    expect(ETAPAS_PIPELINE).not.toContain("novo");
+    expect(etapaPipeline(lead("nuevo"), [])).toBe("conversa");
     expect(etapaPipeline(lead("conversacion"), [])).toBe("conversa");
     expect(etapaPipeline(lead("visita"), [])).toBe("agendado");
     expect(etapaPipeline(lead("persona"), [])).toBe("precisa");
@@ -50,7 +51,7 @@ describe("agruparPipeline", () => {
   it("cada cliente en una columna, sin la publicidad", () => {
     const leads = [lead("nuevo", "a"), lead("visita", "b"), lead("spam", "c")].map((l) => ({ ...l, actualizadoEn: 1 }));
     const col = agruparPipeline(leads, [entrega({ leadId: "b", estado: "entregue" })]);
-    expect(col.novo.map((t) => t.leadId)).toEqual(["a"]);
+    expect(col.conversa.map((t) => t.leadId)).toEqual(["a"]);
     expect(col.entregue.map((t) => t.leadId)).toEqual(["b"]);
     expect(Object.values(col).flat()).toHaveLength(2);
   });

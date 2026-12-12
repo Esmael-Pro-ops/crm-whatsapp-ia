@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  dinheiroDaEmpresa,
   dinheiroDoEntregador,
   dinheiroDosEntregadores,
+  registarDeposito,
   editarEntregaDomicilio,
   zerarDinheiroEntregador,
   guardarAjustes,
@@ -292,5 +294,46 @@ describe("compra a Meta al entregar", () => {
     await editarEntregaDomicilio("e1", { estado: "agendada" }, 71);
     await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 72);
     expect(pedir).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("dinheiro em mão da empresa e depósito no banco", () => {
+  it("acertos + dinheiro sem entregador − depósitos; depositar zera e repetir não regista", async () => {
+    // Sem nada em mão, depositar não regista depósito de 0.
+    expect(await registarDeposito(50)).toBe(0);
+    expect(await dinheiroDaEmpresa()).toMatchObject({ emMao: 0, depositos: 0, ultimosDepositos: [] });
+
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "m1" }) }]);
+    await editarEntregaDomicilio("m1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
+    // Entrega em dinheiro sem entregador: esse dinheiro está com a empresa.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "m2", dia: "2026-12-08", total: 6000, taxa: 0, creadoEn: 20, actualizadoEn: 20 }) }]);
+    await editarEntregaDomicilio("m2", { estado: "entregue", pagamento: "dinheiro" });
+    // TPA nunca passa pela mão.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "m3", dia: "2026-12-09", total: 7000, creadoEn: 30, actualizadoEn: 30 }) }]);
+    await editarEntregaDomicilio("m3", { estado: "entregue", pagamento: "tpa" });
+
+    expect(await dinheiroDaEmpresa()).toMatchObject({ recebidoDosEntregadores: 0, dinheiroSemEntregador: 6000, emMao: 6000 });
+
+    // Zerar o entregador move os 9 000 para em mão com a empresa.
+    expect(await zerarDinheiroEntregador("João", 100)).toBe(9000);
+    expect(await dinheiroDaEmpresa()).toMatchObject({ recebidoDosEntregadores: 9000, emMao: 15000 });
+
+    // «Depositei»: regista os 15 000, em mão fica a zero e o segundo clique não regista nada.
+    expect(await registarDeposito(200)).toBe(15000);
+    expect(await dinheiroDaEmpresa()).toMatchObject({ depositos: 15000, emMao: 0, ultimosDepositos: [{ valor: 15000, ts: 200 }] });
+    expect(await registarDeposito(300)).toBe(0);
+    expect((await dinheiroDaEmpresa()).ultimosDepositos).toHaveLength(1);
+  });
+
+  it("o catálogo guarda benefícios e modo de uso e volta a lê-los", async () => {
+    const catalogo = {
+      ...CATALOGO_POR_DEFECTO,
+      productos: [{ nombre: "Sabão preto", alias: ["sabão"], precio: 6000, descricao: "d", beneficios: "b", modoUso: "u" }],
+    };
+    await guardarCatalogoEntregas(catalogo);
+    expect((await leerCatalogoEntregas()).productos[0]).toMatchObject({ descricao: "d", beneficios: "b", modoUso: "u" });
+    await expect(
+      guardarCatalogoEntregas({ ...catalogo, productos: [{ nombre: "Sabão preto", alias: [], precio: 6000, beneficios: "x".repeat(601) }] }),
+    ).rejects.toThrow();
   });
 });

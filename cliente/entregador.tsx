@@ -51,13 +51,21 @@ async function pedir<T>(url: string, init?: RequestInit): Promise<T> {
 
 class SemSessao extends Error {}
 
+interface ProdutoEntregador {
+  nome: string;
+  preco: number;
+  descricao?: string;
+  beneficios?: string;
+  modoUso?: string;
+}
+
 interface Dados {
   dia: string;
   hoy: string;
   entregador: string;
   moneda: Moneda;
   entregas: Entrega[];
-  produtos?: { nome: string; preco: number }[];
+  produtos?: ProdutoEntregador[];
 }
 
 export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: string | null }) {
@@ -65,7 +73,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
   const [semSessao, setSemSessao] = useState(false);
   const [dia, setDia] = useState<string | null>(null);
   const [erro, setErro] = useState("");
-  const [aba, setAba] = useState<"entregas" | "resumo">("entregas");
+  const [aba, setAba] = useState<"entregas" | "resumo" | "produtos">("entregas");
 
   const carregar = useCallback(async () => {
     try {
@@ -140,8 +148,14 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
       {cabecalho}
       <CartaoInstalarEntregador />
       <CartaoAvisosEntregador />
-      <div className="mx-4 mt-4 grid grid-cols-2 gap-1 rounded-[12px] border border-linea bg-white p-1" role="tablist" aria-label="Secções">
-        {(["entregas", "resumo"] as const).map((a) => (
+      <div className="mx-4 mt-4 grid grid-cols-3 gap-1 rounded-[12px] border border-linea bg-white p-1" role="tablist" aria-label="Secções">
+        {(
+          [
+            ["entregas", "Entregas"],
+            ["resumo", "Resumo"],
+            ["produtos", "Produtos"],
+          ] as const
+        ).map(([a, texto]) => (
           <button
             key={a}
             type="button"
@@ -150,12 +164,14 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
             onClick={() => setAba(a)}
             className={`cursor-pointer rounded-[9px] py-2.5 text-[15px] font-medium ${aba === a ? "bg-tinta text-white" : "text-secundario"}`}
           >
-            {a === "entregas" ? "Entregas" : "Resumo"}
+            {texto}
           </button>
         ))}
       </div>
       {aba === "resumo" ? (
         <Resumo kz={kz} erro={setErro} />
+      ) : aba === "produtos" ? (
+        <Produtos produtos={dados.produtos ?? []} kz={kz} />
       ) : (
         <>
       <div className="flex items-center gap-2 px-4 pt-4">
@@ -193,6 +209,37 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
         </>
       )}
     </main>
+  );
+}
+
+/** Os produtos da loja, só para ler: descrição, benefícios e modo de uso para explicar ao cliente. */
+function Produtos({ produtos, kz }: { produtos: ProdutoEntregador[]; kz: (n: number) => string }) {
+  if (produtos.length === 0) {
+    return <p className="mx-4 mt-4 rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Ainda não há produtos no catálogo.</p>;
+  }
+  const seccao = (titulo: string, texto?: string) =>
+    texto?.trim() ? (
+      <div>
+        <p className="text-[13px] font-semibold tracking-wide text-secundario uppercase">{titulo}</p>
+        <p className="mt-0.5 text-[15px] leading-6 whitespace-pre-wrap">{texto.trim()}</p>
+      </div>
+    ) : null;
+  return (
+    <ul className="flex flex-col gap-3 px-4 pt-4">
+      {produtos.map((p) => (
+        <li key={p.nome} className="dash-entra flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4">
+          <div className="flex items-start justify-between gap-3">
+            <p className="flex items-center gap-2 text-[17px] font-semibold">
+              <Package className="size-5 shrink-0 text-secundario" aria-hidden /> {p.nome}
+            </p>
+            <p className="shrink-0 text-[17px] font-semibold tabular-nums">{kz(p.preco)}</p>
+          </div>
+          {seccao("Descrição", p.descricao)}
+          {seccao("Benefícios", p.beneficios)}
+          {seccao("Modo de uso", p.modoUso)}
+        </li>
+      ))}
+    </ul>
   );
 }
 

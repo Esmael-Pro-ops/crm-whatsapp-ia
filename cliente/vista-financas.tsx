@@ -7,6 +7,8 @@ import {
   ChevronRight,
   CircleAlert,
   Coins,
+  HandCoins,
+  Landmark,
   type LucideIcon,
   Megaphone,
   Package,
@@ -35,6 +37,8 @@ interface Dados {
   dashboard: Dashboard;
   saldoCaixa: number;
   comEntregadores: number;
+  reparticao?: { comEntregadores: number; emMaoComigo: number; naConta: number };
+  ultimosDepositos?: { valor: number; ts: number }[];
   entregadores: GanhosEntregador[];
   lancamentos: Lancamento[];
   stock: LinhaStock[];
@@ -118,6 +122,15 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
     }
   };
 
+  const depositar = async () => {
+    try {
+      await pedir("/api/financas/deposito", { method: "POST", body: "{}" });
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const [a, m] = mes.split("-").map(Number);
   const r = d?.dashboard;
   const titulo = dia ? `${Number(dia.slice(8, 10))} de ${MESES[Number(dia.slice(5, 7)) - 1]}` : `${MESES[m - 1]} ${a}`;
@@ -186,6 +199,36 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
             <Kpi icone={Package} titulo="Entregas" valor={r.entregasEntregues} cor="#3b82c4" atraso={180} />
             <Kpi icone={Bike} titulo="Com os entregadores" valor={d.comEntregadores} kz={kz} cor="#8b6fd6" atraso={240} />
+            {d.reparticao && (
+              <>
+                <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]" style={{ animationDelay: "270ms" }}>
+                  <div className="flex items-center gap-2">
+                    <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d9932f 16%, transparent)", color: "#d9932f" }}>
+                      <HandCoins className="size-4" aria-hidden />
+                    </span>
+                    <p className="text-[13px] text-secundario">Em mão comigo</p>
+                  </div>
+                  <p className="mt-2 text-[22px] leading-7 font-semibold tabular-nums">
+                    <Contador valor={d.reparticao.emMaoComigo} formato={kz} />
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <BotaoConfirmar
+                      disabled={d.reparticao.emMaoComigo <= 0}
+                      texto="Depositei"
+                      confirmar={`Sim, depositei ${kz(d.reparticao.emMaoComigo)}`}
+                      acao={depositar}
+                    />
+                    {d.ultimosDepositos?.[0] && (
+                      <span className="text-[12px] text-secundario tabular-nums">
+                        Último depósito: {kz(d.ultimosDepositos[0].valor)} ·{" "}
+                        {new Date(d.ultimosDepositos[0].ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#2f9e6e" atraso={285} />
+              </>
+            )}
             <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
             <Kpi icone={Receipt} titulo="Despesas" valor={r.despesas} kz={kz} cor="#a3a9b5" atraso={360} />
             {d.meta?.porPagar && d.meta.porPagar.kz > 0 ? (
@@ -194,6 +237,8 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               <Kpi icone={ShoppingCart} titulo="Compras" valor={r.compras} kz={kz} cor="#d9932f" atraso={420} />
             )}
           </div>
+
+          {d.reparticao && <ReparticaoSaldo reparticao={d.reparticao} depositos={d.ultimosDepositos ?? []} kz={kz} />}
 
           {d.graficos && (
             <Painel titulo="Faturamento por dia" atraso={120}>
@@ -317,6 +362,51 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         </>
       )}
     </section>
+  );
+}
+
+/** Onde está o saldo de caixa: a barra reparte o total pelas três parcelas (valores reais na legenda). */
+function ReparticaoSaldo({
+  reparticao,
+  depositos,
+  kz,
+}: {
+  reparticao: { comEntregadores: number; emMaoComigo: number; naConta: number };
+  depositos: { valor: number; ts: number }[];
+  kz: (n: number) => string;
+}) {
+  const parcelas = [
+    { nome: "Com os entregadores", valor: reparticao.comEntregadores, cor: "#8b6fd6" },
+    { nome: "Em mão comigo", valor: reparticao.emMaoComigo, cor: "#d9932f" },
+    { nome: "Na conta bancária", valor: reparticao.naConta, cor: "#2f9e6e" },
+  ];
+  // Na barra só entram valores positivos: uma parcela a zero ou negativa não parte o gráfico.
+  const totalPositivo = parcelas.reduce((s, p) => s + Math.max(0, p.valor), 0);
+  return (
+    <Painel titulo="Onde está o saldo de caixa" atraso={100}>
+      <div className="flex h-4 overflow-hidden rounded-full bg-lienzo" role="img" aria-label={parcelas.map((p) => `${p.nome}: ${kz(p.valor)}`).join(" · ")}>
+        {totalPositivo > 0 &&
+          parcelas
+            .filter((p) => p.valor > 0)
+            .map((p) => <span key={p.nome} className="dash-barra-h h-full" style={{ width: `${(p.valor / totalPositivo) * 100}%`, background: p.cor }} />)}
+      </div>
+      <ul className="flex flex-wrap gap-x-5 gap-y-1.5">
+        {parcelas.map((p) => (
+          <li key={p.nome} className="flex items-center gap-1.5 text-[13px]">
+            <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: p.cor }} />
+            <span className="text-secundario">{p.nome}</span>
+            <span className="font-medium tabular-nums">{kz(p.valor)}</span>
+            {totalPositivo > 0 && p.valor > 0 && <span className="text-secundario tabular-nums">({Math.round((p.valor / totalPositivo) * 100)}%)</span>}
+          </li>
+        ))}
+      </ul>
+      {depositos.length > 0 && (
+        <p className="text-[12px] text-secundario tabular-nums">
+          Últimos depósitos:{" "}
+          {depositos.map((x) => `${new Date(x.ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })} · ${kz(x.valor)}`).join("  |  ")}
+        </p>
+      )}
+    </Painel>
   );
 }
 

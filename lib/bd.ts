@@ -251,6 +251,9 @@ const ESQUEMA = [
   // Hasta qué mensaje se ha mirado cada conversación buscando entregas acordadas (lib/analise-entregas.ts).
   "CREATE TABLE IF NOT EXISTS analise_entregas (lead_id text PRIMARY KEY REFERENCES leads(id) ON DELETE CASCADE, ultimo_ts bigint NOT NULL, analisado_em bigint NOT NULL)",
   "CREATE TABLE IF NOT EXISTS acertos_entregador (id text PRIMARY KEY, entregador text NOT NULL, valor integer NOT NULL, criado_em bigint NOT NULL)",
+  // Cada depósito do dinheiro em mão da empresa na conta bancária (botão «Depositei» do dashboard):
+  // o em mão é os acertos dos entregadores (mais dinheiro sem entregador) menos estes depósitos.
+  "CREATE TABLE IF NOT EXISTS depositos_banco (id text PRIMARY KEY, valor integer NOT NULL, criado_em bigint NOT NULL)",
   // Fotos, áudios, vídeos y documentos que manda el cliente: Meta solo los guarda un tiempo, aquí quedan.
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS midia text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao text",
@@ -279,7 +282,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1760,7 +1763,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
@@ -1925,6 +1928,67 @@ export async function zerarDinheiroEntregador(nome: string, ts = Date.now()): Pr
      ) s WHERE s.v > 0
      RETURNING valor`,
     [id, nome, ts],
+  );
+  return r.length ? Number(r[0].valor) : 0;
+}
+
+// ---- Dinheiro em mão da empresa e depósitos no banco ----
+
+/** O dinheiro físico com a empresa: acertos dos entregadores + dinheiro sem entregador − depósitos. */
+const SQL_EM_MAO_EMPRESA = `
+  COALESCE((SELECT SUM(valor) FROM acertos_entregador), 0)
+  + COALESCE((SELECT SUM(total) FROM entregas_domicilio
+              WHERE estado = 'entregue' AND pagamento = 'dinheiro'
+                AND (entregador IS NULL OR btrim(entregador) = '')), 0)
+  - COALESCE((SELECT SUM(valor) FROM depositos_banco), 0)`;
+
+export interface DinheiroEmpresa {
+  /** O que os entregadores já entregaram ao dono, desde sempre. */
+  recebidoDosEntregadores: number;
+  /** Cobrado em dinheiro em entregas entregues sem entregador: está com a empresa. */
+  dinheiroSemEntregador: number;
+  /** Total já depositado no banco. */
+  depositos: number;
+  /** Em mão com a empresa agora. */
+  emMao: number;
+  ultimosDepositos: { valor: number; ts: number }[];
+}
+
+export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
+  const [totais] = await filas<{ acertos: string | number; sem_entregador: string | number; depositos: string | number }>(
+    `SELECT COALESCE((SELECT SUM(valor) FROM acertos_entregador), 0) AS acertos,
+            COALESCE((SELECT SUM(total) FROM entregas_domicilio
+                      WHERE estado = 'entregue' AND pagamento = 'dinheiro'
+                        AND (entregador IS NULL OR btrim(entregador) = '')), 0) AS sem_entregador,
+            COALESCE((SELECT SUM(valor) FROM depositos_banco), 0) AS depositos`,
+  );
+  const ultimos = await filas<{ valor: string | number; criado_em: string | number }>(
+    "SELECT valor, criado_em FROM depositos_banco ORDER BY criado_em DESC LIMIT 5",
+  );
+  const recebidoDosEntregadores = Number(totais?.acertos ?? 0);
+  const dinheiroSemEntregador = Number(totais?.sem_entregador ?? 0);
+  const depositos = Number(totais?.depositos ?? 0);
+  return {
+    recebidoDosEntregadores,
+    dinheiroSemEntregador,
+    depositos,
+    emMao: recebidoDosEntregadores + dinheiroSemEntregador - depositos,
+    ultimosDepositos: ultimos.map((d) => ({ valor: Number(d.valor), ts: Number(d.criado_em) })),
+  };
+}
+
+/**
+ * O dono depositou na conta todo o dinheiro em mão: fica a zero e o valor passa para «na conta».
+ * Calculado na mesma sentença, como o acerto do entregador: um segundo clique com em mão já a
+ * zero não regista nada. Devolve o depositado (0 se não havia nada em mão).
+ */
+export async function registarDeposito(ts = Date.now()): Promise<number> {
+  const id = `deposito-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const r = await filas<{ valor: string | number }>(
+    `INSERT INTO depositos_banco (id, valor, criado_em)
+     SELECT $1, s.v, $2 FROM (SELECT (${SQL_EM_MAO_EMPRESA}) AS v) s WHERE s.v > 0
+     RETURNING valor`,
+    [id, ts],
   );
   return r.length ? Number(r[0].valor) : 0;
 }

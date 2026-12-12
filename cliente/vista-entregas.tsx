@@ -671,7 +671,7 @@ function Entregadores() {
 
 // ─── Productos y zonas ───
 
-type FilaProducto = { nombre: string; precio: string; alias: string; descricao: string };
+type FilaProducto = { nombre: string; precio: string; alias: string; descricao: string; beneficios: string; modoUso: string };
 type FilaZona = { nombre: string; taxa: string; sinEntrega: boolean; alias: string };
 
 function EditorCatalogo() {
@@ -693,7 +693,16 @@ function EditorCatalogo() {
         setActivo(a);
         setAbierto(!a);
         setFotos(f ?? {});
-        setProductos(catalogo.productos.map((p) => ({ nombre: p.nombre, precio: String(p.precio), alias: p.alias.join(", "), descricao: p.descricao ?? "" })));
+        setProductos(
+          catalogo.productos.map((p) => ({
+            nombre: p.nombre,
+            precio: String(p.precio),
+            alias: p.alias.join(", "),
+            descricao: p.descricao ?? "",
+            beneficios: p.beneficios ?? "",
+            modoUso: p.modoUso ?? "",
+          })),
+        );
         setZonas(catalogo.zonas.map((z) => ({ nombre: z.nombre, taxa: z.taxa === null ? "" : String(z.taxa), sinEntrega: z.taxa === null, alias: z.alias.join(", ") })));
       })
       .catch((e) => setMensaje(e instanceof Error ? e.message : String(e)));
@@ -705,7 +714,14 @@ function EditorCatalogo() {
     const catalogo: CatalogoEntregas = {
       productos: productos
         .filter((p) => p.nombre.trim())
-        .map((p) => ({ nombre: p.nombre.trim(), precio: Number(p.precio), alias: lista(p.alias), ...(p.descricao.trim() ? { descricao: p.descricao.trim() } : {}) })),
+        .map((p) => ({
+          nombre: p.nombre.trim(),
+          precio: Number(p.precio),
+          alias: lista(p.alias),
+          ...(p.descricao.trim() ? { descricao: p.descricao.trim() } : {}),
+          ...(p.beneficios.trim() ? { beneficios: p.beneficios.trim() } : {}),
+          ...(p.modoUso.trim() ? { modoUso: p.modoUso.trim() } : {}),
+        })),
       zonas: zonas.filter((z) => z.nombre.trim()).map((z) => ({ nombre: z.nombre.trim(), taxa: z.sinEntrega ? null : Number(z.taxa || 0), alias: lista(z.alias) })),
       zonaGratisPorDefecto: null,
     };
@@ -755,12 +771,26 @@ function EditorCatalogo() {
                   placeholder="Descrição: o que é, para que serve, tamanho…"
                   onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, descricao: ev.target.value } : x)))}
                 />
+                <textarea
+                  className={`${campo} min-h-16 resize-y`}
+                  maxLength={600}
+                  value={p.beneficios}
+                  placeholder="Benefícios: o que o cliente ganha com este produto… (o entregador vê na aba Produtos)"
+                  onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, beneficios: ev.target.value } : x)))}
+                />
+                <textarea
+                  className={`${campo} min-h-16 resize-y`}
+                  maxLength={600}
+                  value={p.modoUso}
+                  placeholder="Modo de uso: como se usa, quantas vezes… (o entregador vê na aba Produtos)"
+                  onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, modoUso: ev.target.value } : x)))}
+                />
                 <input className={campo} value={p.alias} placeholder="Outros nomes, separados por vírgula" onChange={(ev) => setProductos(productos.map((x, j) => (j === i ? { ...x, alias: ev.target.value } : x)))} />
               </div>
             </div>
           ))}
           <div>
-            <Boton onClick={() => setProductos([...productos, { nombre: "", precio: "", alias: "", descricao: "" }])}>+ Produto</Boton>
+            <Boton onClick={() => setProductos([...productos, { nombre: "", precio: "", alias: "", descricao: "", beneficios: "", modoUso: "" }])}>+ Produto</Boton>
           </div>
         </div>
 
