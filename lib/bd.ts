@@ -1959,6 +1959,27 @@ export async function zerarDinheiroEntregador(nome: string, ts = Date.now()): Pr
   return r.length ? Number(r[0].valor) : 0;
 }
 
+/**
+ * O entregador entregou parte do que traía (ex.: tinha 20.000, deu 12.000, fica com 8.000).
+ * Só regista se o valor for positivo e não passar do em mão calculado na mesma sentença;
+ * devolve o registado, ou null se o valor não serve. O resto segue para «Com a empresa»
+ * porque o em mão da empresa soma os acertos.
+ */
+export async function registarAcertoParcial(nome: string, valor: number, ts = Date.now()): Promise<number | null> {
+  if (!Number.isFinite(valor) || valor <= 0) return null;
+  const id = `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const r = await filas<{ valor: string | number }>(
+    `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
+     SELECT $1, $2, $4, $3 FROM (
+       SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
+            - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
+     ) s WHERE $4 > 0 AND $4 <= s.v
+     RETURNING valor`,
+    [id, nome, ts, valor],
+  );
+  return r.length ? Number(r[0].valor) : null;
+}
+
 // ---- Dinheiro em mão da empresa e depósitos no banco ----
 
 /** O dinheiro físico com a empresa: acertos dos entregadores + dinheiro sem entregador − depósitos. */
