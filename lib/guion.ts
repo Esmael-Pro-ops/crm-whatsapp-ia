@@ -32,7 +32,7 @@ const INTERNO =
 
 // «Hablar con alguien de mi banco» (o de la mutua, del seguro…) no es pedir una persona del equipo.
 const PIDE_PERSONA =
-  /\bhablar con (una persona|un humano|un comercial|un agente|alguien(?!\s+(?:de mi|de mis|del banco|en el banco|de la familia|del seguro|de la aseguradora|de la mutua)))|\b(p[aá]same|ponme) con (alguien|una persona|un comercial)|\b(?:p[aá]seme|p[oó]ngame|p[aá]senme|p[oó]nganme) con (?:alguien|una persona|un comercial)|\b(persona|humano) (de verdad|real)\b|\bno quiero hablar con (un|una) (bot|robot|m[aá]quina|ia)\b/i;
+  /\bhablar con (una persona|un humano|un comercial|un agente|alguien(?!\s+(?:de mi|de mis|del banco|en el banco|de la familia|del seguro|de la aseguradora|de la mutua)))|\b(p[aá]same|ponme) con (alguien|una persona|un comercial)|\b(?:p[aá]seme|p[oó]ngame|p[aá]senme|p[oó]nganme) con (?:alguien|una persona|un comercial)|\b(persona|humano) (de verdad|real)\b|\bno quiero hablar con (un|una) (bot|robot|m[aá]quina|ia)\b|\bfalar com (uma pessoa|um humano|um atendente|um agente|algu[eé]m(?!\s+(?:do meu|da minha|do banco|no banco|da fam[ií]lia|do seguro)))|\bpassa(?:-me| me)? (?:para|a) (algu[eé]m|uma pessoa|um humano|um atendente)|\b(pessoa|humano) (de verdade|real)\b|\bn[aã]o quero falar com (um|uma) (bot|rob[oô]|m[aá]quina|ia)(?![a-záéíóúâêôãõç])/i;
 
 // ---- Pide que no le escriban más (sobre normalizar(texto): minúsculas, sin acentos; flag u) ----
 // El verbo tiene que cerrar la frase (puntuación, emoji o final), como mucho seguido de «más», «nunca», «ya», «por aquí», «por favor»,
@@ -66,10 +66,15 @@ const PRONR = String.raw`(?<!\bno\s)\b(?:te|le|les|os)(?:\s+(?:lo|la|los|las))?\
 
 function prometeRecordatorio(nombres: string): RegExp {
   const ancla = String.raw`(?:(?:el|un|1)\s+d[ií]a\s+(?:de\s+)?antes|d[ií]a\s+antes|(?:la\s+)?v[ií]spera|\d+\s*(?:h|hrs?|horas?)\s+antes|(?:unas?|una|dos|tres|veinticuatro)\s+horas?\s+antes|antes\s+(?:de\s+(?:la|el|tu|su|vuestra|vuestro)|del)\s+(?:${nombres})|recordatorios?|un\s+aviso|record[aá]r(?:te|le|les|os|se)?(?:lo|la|los|las)?)`;
+  // Portugués (Angola): «amanhã lembro-te», «vou lembrar-te», «um dia antes aviso-te», «envio um lembrete».
+  const pt =
+    String.raw`\b(?:amanh[aã]|um dia antes|na v[eé]spera|antes da entrega)(?![a-záéíóúâêôãõç])[^.?!\n]*\b(?:lembro-te|aviso-te|escrevo-te|ligo-te|mando-te|envio-te|vou (?:lembrar|avisar|escrever|ligar)-te)` +
+    String.raw`|\b(?:vou (?:lembrar|avisar)-te|lembro-te (?:amanh[aã]|antes)|(?:envio|mando|vou enviar|vou mandar)(?:-te)? (?:um |o )?lembrete|receber[aá]s (?:um |o )?lembrete)`;
   return new RegExp(
     String.raw`${PRONR}${VERBO_AVISO}${FINP}[^.?!\n]*\b${ancla}` + //                 «Te escribo el día antes…», «Te avisaremos la víspera»
       String.raw`|\b${ancla}\b[^.?!\n]*${PRONR}${VERBO_AVISO}${FINP}` + //          «Un día antes te avisamos», «El día antes te mandamos…»
-      String.raw`|\b(?:recibir[aá]s?|recibir[aá]n|recibir[eé]is|(?:te|le|les|os)\s+llegar[aá]n?|tendr[aá]s?|tendr[eé]is)\s+(?:un|el|tu|su|otro)\s+(?:recordatorio|aviso|mensaje|whatsapp)`, // pasivas
+      String.raw`|\b(?:recibir[aá]s?|recibir[aá]n|recibir[eé]is|(?:te|le|les|os)\s+llegar[aá]n?|tendr[aá]s?|tendr[eé]is)\s+(?:un|el|tu|su|otro)\s+(?:recordatorio|aviso|mensaje|whatsapp)` + // pasivas
+      `|${pt}`,
     "i",
   );
 }
@@ -77,7 +82,7 @@ function prometeRecordatorio(nombres: string): RegExp {
 // ---- Pide que borren sus datos (sobre normalizar(texto); flag u) ----
 // Un falso positivo solo pasa el cliente a una persona; un falso negativo deja sin atender una petición de borrado.
 // Un «no» antes en la misma oración, sin puntuación de por medio, la anula: «no borréis mis datos», pero «no, borrad mis datos» sí cuenta.
-const SIN_NO = String.raw`(?<!\bno\b[^.,;:!?¿¡]*)`;
+const SIN_NO = String.raw`(?<!\b(?:no|nao)\b[^.,;:!?¿¡]*)`;
 const VERBO_BORRAR = String.raw`(?:(?:borr|elimin)(?:ad|ar|eis|ais|en|an|es|as|e|a)|suprim(?:id|ir|ais|an|as|en|is|e|a))`;
 const OBJETO_BORRAR = String.raw`(?:mis\s+datos|mi\s+(?:numero|telefono|movil|informacion|ficha|contacto)|todo\s+lo\s+que\s+\w+\s+(?:de|sobre)\s+mi)`;
 const LUGAR_BORRAR = String.raw`(?:vuestr[oa]s?|sus?|l[oa]s?|tus?)\s+(?:bases?\s+de\s+datos|listas?|registros?|ficheros?|archivos?|sistemas?|contactos|agenda)`;
@@ -88,6 +93,11 @@ export const PIDE_BORRAR_DATOS = new RegExp([
   String.raw`\bderecho\s+(?:de|a\s+la)\s+(?:supresion|cancelacion)\b`,
   String.raw`\bderecho\s+al\s+(?:olvido|borrado)\b`,
   String.raw`\bno\s+(?:quiero|queremos|deseo)\s+que\s+(?:guard|conserv|teng|almacen)\w*\s+(?:mis\s+datos|mi\s+(?:numero|telefono|movil|informacion))`,
+  // Portugués (Angola, sobre normalizar): «apaguem os meus dados», «elimina o meu número», «direito ao esquecimento».
+  String.raw`${SIN_NO}\b(?:apag|elimin|remov)(?:a|am|e|em|ar|uem)\s+(?:(?:todos|todas)\s+)?(?:os\s+meus\s+dados|o\s+meu\s+(?:numero|telefone|contacto)|as\s+minhas\s+informacoes|tudo\s+o\s+que\s+\w+\s+(?:de|sobre)\s+mim)(?![a-z])`,
+  String.raw`${SIN_NO}\b(?:apag|elimin|remov)(?:a|am|e|em|ar|uem)(?:-me|\s+me)?\s+d[ao]s?\s+(?:vossa\s+|sua\s+)?(?:lista|base\s+de\s+dados|sistema|agenda)`,
+  String.raw`\bdireito\s+ao\s+(?:esquecimento|apagamento)\b`,
+  String.raw`\bnao\s+(?:quero|queremos|desejo)\s+que\s+(?:guard|conserv|tenham|armazen)\w*\s+(?:os\s+meus\s+dados|o\s+meu\s+(?:numero|telefone|contacto))`,
 ].join("|"), "u");
 
 // ---- Las expresiones que dependen del vocabulario ----
@@ -97,7 +107,10 @@ export interface Controles { CONFIRMA: RegExp; AVISA_PERSONA: RegExp; CANCELA: R
 function construirControles(v: Vocabulario): Controles {
   const nombres = nombresCita(v);
   // «Está reservado» no es una confirmación: puede referirse a un piso, por eso no basta la palabra sola.
-  const confirma = String.raw`\b(?:hecho|listo|queda(?:n)? (?:reservad|confirmad|apuntad)\w*|he reservado|${PRON} reservo|${PRON} he (?:reservado|apuntado)|confirmad[oa]s?|${PRON} esperamos|nos vemos|(?:${nombres}) (?:reservad|confirmad)[oa]s?)${FINP}|\breservad[oa]s?:`;
+  const confirma =
+    String.raw`\b(?:hecho|listo|queda(?:n)? (?:reservad|confirmad|apuntad)\w*|he reservado|${PRON} reservo|${PRON} he (?:reservado|apuntado)|confirmad[oa]s?|${PRON} esperamos|nos vemos|(?:${nombres}) (?:reservad|confirmad)[oa]s?)${FINP}|\breservad[oa]s?:` +
+    // Portugués: «fica confirmado para amanhã», «entrega confirmada/marcada», «está agendado», «combinado».
+    String.raw`|\b(?:fica(?:m)? (?:confirmad|marcad|agendad)\w*|est[aá] (?:confirmad|marcad|agendad)\w*|entrega (?:confirmada|marcada|agendada)|combinado)${FINP}`;
   // «Te escribo» solo es el propio mensaje; promete algo cuando lleva un cuándo («mañana te escribo»).
   const cuando = String.raw`(?:luego|despu[eé]s|m[aá]s\s+tarde|ma[ñn]ana|esta\s+(?:tarde|noche|semana)|en\s+(?:un\s+rato|breve|cuanto|unos\s+minutos)|pronto|el\s+(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo))`;
   const primera =
@@ -106,8 +119,15 @@ function construirControles(v: Vocabulario): Controles {
   // También en subjuntivo y en plural: «para que te escriba», «te llamen». «Te llamas» no cuenta.
   const avisaPersona =
     String.raw`\b${PRON} (?:escribe|escriben|escribir[áa]|escribir[áa]n|escriba|escriban|contacta|contactan|contactar[áa]n?|contacte|contacten|llama|llaman|llamar[áa]n?|llame|llamen)${FINP}` +
-    String.raw`|\b(?:te|le|les|os|lo|la) paso con${FINP}|\bhe avisado a${FINP}|\baviso a (?:un|una|mi) compa[ñn]er[oa]s?${FINP}|\bse (?:pondr[áa]n?|pone|ponen) en contacto${FINP}|${primera}`;
-  const cancela = String.raw`\b(?:he cancelado|he anulado|queda(?:n)? (?:cancelad|anulad)\w*|(?:${nombres}) (?:cancelad|anulad)[oa]s?)${FINP}`;
+    String.raw`|\b(?:te|le|les|os|lo|la) paso con${FINP}|\bhe avisado a${FINP}|\baviso a (?:un|una|mi) compa[ñn]er[oa]s?${FINP}|\bse (?:pondr[áa]n?|pone|ponen) en contacto${FINP}|${primera}` +
+    // Portugués: «a equipa vai ligar-te», «vamos escrever-te», «ligo-te depois», «alguém vai contactar-te»,
+    // «já avisei a equipa», «passo-te para um colega», «entramos em contacto». Negado não é promessa.
+    String.raw`|(?<!\bn[aã]o\s)\b(?:a equipa|a equipe|o colega|um colega|algu[eé]m) vai (?:ligar|escrever|contactar|falar)(?:-te| contigo)?${FINP}` +
+    String.raw`|(?<!\bn[aã]o\s)\b(?:vamos|vou) (?:ligar|escrever|contactar)-te${FINP}|(?<!\bn[aã]o\s)\b(?:ligo|escrevo|contacto)-te (?:depois|amanh[aã]|mais tarde|em breve|j[aá])${FINP}` +
+    String.raw`|\bj[aá] avisei (?:a equipa|a equipe|um colega|o colega)${FINP}|\bpasso-te para${FINP}|\b(?:entramos|entraremos|entro) em contacto${FINP}`;
+  const cancela =
+    String.raw`\b(?:he cancelado|he anulado|queda(?:n)? (?:cancelad|anulad)\w*|(?:${nombres}) (?:cancelad|anulad)[oa]s?)${FINP}` +
+    String.raw`|\b(?:fica(?:m)? (?:cancelad|anulad)\w*|est[aá] (?:cancelad|anulad)\w*|entrega (?:cancelada|anulada)|j[aá] cancelei)${FINP}`;
   return {
     CONFIRMA: new RegExp(confirma, "i"),
     AVISA_PERSONA: new RegExp(avisaPersona, "i"),

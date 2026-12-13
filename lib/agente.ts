@@ -106,7 +106,7 @@ function contexto(
   fichas: Ficha[],
   ahora: Date,
   recordatorio?: string,
-  entregas?: { pedido: EntregaDomicilio | null },
+  entregas?: { pedido: EntregaDomicilio | null; catalogo?: CatalogoEntregas },
 ): string {
   const v = cfg.vocabulario;
   const cita = v.cita;
@@ -142,6 +142,18 @@ function contexto(
       "- Para mudar o dia, a hora ou o local, usa agendar_entrega outra vez. Para anular, usa cancelar_entrega.",
       "- Nunca uses o nome do perfil de WhatsApp como se fosse o nome que o cliente te disse.",
     );
+    // Os textos do Catálogo escritos pelo dono chegam à conversa: sem isto a IA respondia às
+    // perguntas sobre o produto só com o prompt, ou inventava. Só o que está aqui é verdade.
+    const produtos = (entregas.catalogo?.productos ?? []).filter((p) => p.descricao?.trim() || p.beneficios?.trim() || p.modoUso?.trim());
+    if (produtos.length > 0) {
+      lineas.push("", "## Produtos (textos do Catálogo, escritos pela loja)");
+      for (const p of produtos) {
+        if (p.descricao?.trim()) lineas.push(`- ${p.nombre} — o que é: ${p.descricao.trim()}`);
+        if (p.beneficios?.trim()) lineas.push(`- ${p.nombre} — benefícios: ${p.beneficios.trim()}`);
+        if (p.modoUso?.trim()) lineas.push(`- ${p.nombre} — modo de uso: ${p.modoUso.trim()}`);
+      }
+      lineas.push("- Sobre os produtos, diz só o que está nestes textos. Se o cliente perguntar algo que não está aqui, não inventes: diz que vais confirmar com a equipa e usa pasar_a_persona se ele insistir.");
+    }
   }
   if (ofrecidos.length > 0) {
     lineas.push(`- Huecos que ya le has ofrecido: ${ofrecidos.map((h) => `${h.texto} (${h.id})`).join(" · ")}.`);
@@ -276,7 +288,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
 
   const agente = new ToolLoopAgent({
     model: entrada.modelo ?? modeloDeIA(idModelo),
-    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido } : undefined)}`,
+    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido, catalogo: catalogoEntregas } : undefined)}`,
     // Un local que no está en la tabla corta aquí: el cliente no recibe nada y avisa a una persona.
     stopWhen: [isStepCount(MAXIMO_PASOS), () => silencio],
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.

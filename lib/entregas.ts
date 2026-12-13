@@ -99,7 +99,50 @@ function contiene(texto: string, frase: string): boolean {
   return f.length > 0 && t.includes(` ${f} `);
 }
 
-/** La zona que nombra el texto. Gana el alias más largo («bela vista» antes que «vista»). */
+/** Distância de edição, com teto: devolve >max em quanto passa do limite. */
+function distancia(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let fila = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const nova = [i];
+    let minimo = i;
+    for (let j = 1; j <= b.length; j++) {
+      nova[j] = Math.min(fila[j] + 1, nova[j - 1] + 1, fila[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      minimo = Math.min(minimo, nova[j]);
+    }
+    if (minimo > max) return max + 1;
+    fila = nova;
+  }
+  return fila[b.length];
+}
+
+/**
+ * Grafia parecida: cada palavra do alias aparece no texto igual ou com um erro de escrita
+ * (palavras de 5+ letras admitem 1 troca/letra a mais ou a menos; de 9+, 2). Palavras curtas
+ * («graça», «bahia») só exatas, já sem acentos nem caixa via normalizarTexto — um erro numa
+ * palavra curta pode ser outro bairro, e aí quem decide é uma pessoa, não o código.
+ */
+function contieneParecido(texto: string, frase: string): boolean {
+  const palavrasTexto = normalizarTexto(texto).split(" ").filter(Boolean);
+  const palavrasFrase = normalizarTexto(frase).split(" ").filter(Boolean);
+  if (palavrasFrase.length === 0 || palavrasFrase.length > palavrasTexto.length) return false;
+  for (let inicio = 0; inicio + palavrasFrase.length <= palavrasTexto.length; inicio++) {
+    const casa = palavrasFrase.every((p, k) => {
+      const t = palavrasTexto[inicio + k];
+      if (t === p) return true;
+      const max = p.length >= 9 ? 2 : p.length >= 5 ? 1 : 0;
+      return max > 0 && distancia(t, p, max) <= max;
+    });
+    if (casa) return true;
+  }
+  return false;
+}
+
+/**
+ * La zona que nombra el texto. Gana el alias más largo («bela vista» antes que «vista»).
+ * Sem coincidência exata, aceita grafia parecida — mas só se apontar para UMA zona: se o erro
+ * de escrita puder ser dois bairros, devolve null e a conversa passa a uma pessoa.
+ */
 export function buscarZona(texto: string, cat: CatalogoEntregas = CATALOGO_POR_DEFECTO): ZonaEntrega | null {
   let mejor: { zona: ZonaEntrega; largo: number } | null = null;
   for (const zona of cat.zonas) {
@@ -108,7 +151,12 @@ export function buscarZona(texto: string, cat: CatalogoEntregas = CATALOGO_POR_D
       if (contiene(texto, alias) && (!mejor || largo > mejor.largo)) mejor = { zona, largo };
     }
   }
-  return mejor?.zona ?? null;
+  if (mejor) return mejor.zona;
+  const parecidas = new Map<string, ZonaEntrega>();
+  for (const zona of cat.zonas) {
+    if ([zona.nombre, ...zona.alias].some((alias) => contieneParecido(texto, alias))) parecidas.set(zona.nombre, zona);
+  }
+  return parecidas.size === 1 ? [...parecidas.values()][0] : null;
 }
 
 export function buscarProducto(texto: string, cat: CatalogoEntregas = CATALOGO_POR_DEFECTO): ProductoEntrega | null {
