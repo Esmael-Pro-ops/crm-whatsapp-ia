@@ -1,7 +1,8 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { fechaEn, sumarDias } from "./agenda";
-import { guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
+import { guardarCatalogoEntregas, guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
+import { comZonaAprendida, extrairLocalAprendido } from "./aprender-local";
 import { configuracionActiva } from "./configuracion-servidor";
 import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, revisarDia } from "./entregas";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
@@ -156,8 +157,26 @@ export async function analisarConversa(leadId: string, o: { forcar?: boolean; de
   if (!lead || esEjemplo(lead) || lead.mensajes.length === 0) return { leadId, feito: "ignorada" };
   // Un contacto del móvil a la espera de que el dueño decida: aún no es un cliente, salvo que el dueño ya le haya escrito.
   if (lead.motivoPersona === MOTIVO_CONTACTO && !lead.mensajes.some((m) => m.manual)) return { leadId, feito: "ignorada", detalhe: "contacto do telemóvel" };
-  const cat = await leerCatalogoEntregasActivo();
+  let cat = await leerCatalogoEntregasActivo();
   if (!cat) return { leadId, feito: "ignorada", detalhe: "entregas desligadas" };
+  // Aprender locais com o dono (lib/aprender-local.ts): determinístico, sem modelo, e antes das
+  // portas de «sem mensagens novas»/«sem chave» — uma confirmação manual com taxa/grátis regista
+  // o local na tabela de zonas e a IA passa a conhecê-lo. Relê o catálogo fresco antes de gravar
+  // para não pisar uma edição feita entretanto na aba Zonas.
+  const aprendido = extrairLocalAprendido(lead, cat);
+  if (aprendido) {
+    const fresco = (await leerCatalogoEntregasActivo()) ?? cat;
+    const novo = comZonaAprendida(fresco, aprendido);
+    if (novo) {
+      await guardarCatalogoEntregas(novo);
+      cat = novo;
+      const tsAprendido = Date.now();
+      await guardarMutaciones([
+        { t: "actividad", leadId, id: `zona-aprendida-${leadId}-${tsAprendido}`, texto: `Local aprendido da conversa: ${aprendido.nombre} (${aprendido.taxa === 0 ? "entrega grátis" : `taxa ${aprendido.taxa}`}). Ficou na aba Zonas.`, ts: tsAprendido },
+      ]);
+      log(`${lead.nombre}: local aprendido «${aprendido.nombre}» (taxa ${aprendido.taxa})`);
+    }
+  }
   const ultimo = Math.max(...lead.mensajes.map((m) => m.ts));
   if (!o.forcar && (await ultimaAnalise(leadId)) >= ultimo) return { leadId, feito: "ignorada", detalhe: "sem mensagens novas" };
   if (!o.decidir && !hayClaveIA()) return { leadId, feito: "ignorada", detalhe: "sem chave da IA" };
