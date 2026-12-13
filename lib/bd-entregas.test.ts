@@ -3,6 +3,7 @@ import {
   dinheiroDaEmpresa,
   dinheiroDoEntregador,
   dinheiroDosEntregadores,
+  registarAcertoParcial,
   registarDeposito,
   editarEntregaDomicilio,
   zerarDinheiroEntregador,
@@ -116,6 +117,18 @@ describe("dinero en mano de los entregadores", () => {
     await editarEntregaDomicilio("d3", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
     expect((await dinheiroDoEntregador("João")).emMao).toBe(7000);
     expect((await dinheiroDosEntregadores()).map((d) => d.entregador)).toEqual(["João"]);
+  });
+
+  it("acerto parcial: desconta do em mão, soma à empresa e recusa valor a mais, zero ou negativo", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "p1", total: 20000 }) }]);
+    await editarEntregaDomicilio("p1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
+    expect(await registarAcertoParcial("João", 25000, 100)).toBeNull();
+    expect(await registarAcertoParcial("João", 0, 100)).toBeNull();
+    expect(await registarAcertoParcial("João", -5, 100)).toBeNull();
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(20000);
+    expect(await registarAcertoParcial("João", 12000, 200)).toBe(12000);
+    expect(await dinheiroDoEntregador("João")).toMatchObject({ emMao: 8000, entregue: 12000 });
+    expect(await dinheiroDaEmpresa()).toMatchObject({ recebidoDosEntregadores: 12000, emMao: 12000 });
   });
 });
 

@@ -198,7 +198,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <Kpi icone={TrendingUp} titulo="Faturamento" valor={r.faturamento} kz={kz} cor="#f97316" atraso={60} />
             <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
             <Kpi icone={Package} titulo="Entregas" valor={r.entregasEntregues} cor="#3b82c4" atraso={180} />
-            <Kpi icone={Bike} titulo="Com os entregadores" valor={d.comEntregadores} kz={kz} cor="#14213d" atraso={240} parcelaCaixa />
+            <CartaoEntregadores total={d.comEntregadores} kz={kz} feito={carregar} bd={bd} />
             {d.reparticao && (
               <>
                 <div className="dash-entra rounded-[16px] border border-[#14213d] bg-gradient-to-br from-[#1d2f52] to-[#14213d] px-4 py-4 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.22)]" style={{ animationDelay: "270ms" }}>
@@ -1189,6 +1189,89 @@ function ImportarPlanilha({ feito, kz }: { feito: () => Promise<void>; kz: (n: n
   );
 }
 
+interface DinheiroEntregadorUi { entregador: string; emMao: number }
+
+/**
+ * «Com os entregadores»: o total e, por entregador, quanto traz em mão. «Ele deu-me» regista
+ * uma entrega parcial (desconta dele, soma a «Com a empresa»); Cancelar não mexe em nada.
+ */
+function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: number) => string; feito: () => Promise<void>; bd: Bd }) {
+  const [lista, setLista] = useState<DinheiroEntregadorUi[]>([]);
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [valor, setValor] = useState("");
+  const [erro, setErro] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    pedir<{ entregadores: DinheiroEntregadorUi[] }>("/api/vendas/dinheiro")
+      .then((c) => vivo && setLista(c.entregadores.filter((e) => e.emMao > 0)))
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, [bd, total]);
+  const fechar = () => { setAberto(null); setValor(""); setErro(""); };
+  const confirmar = async (nome: string, emMao: number) => {
+    const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) { setErro("Põe um valor maior que zero"); return; }
+    if (n > emMao) { setErro(`Ele só tem ${kz(emMao)} em mão`); return; }
+    setAGuardar(true);
+    setErro("");
+    try {
+      const c = await pedir<{ entregadores: DinheiroEntregadorUi[] }>("/api/vendas/dinheiro", { method: "POST", body: JSON.stringify({ entregador: nome, valor: n }) });
+      setLista(c.entregadores.filter((e) => e.emMao > 0));
+      fechar();
+      await feito();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  return (
+    <div className="dash-entra rounded-[16px] border border-[#14213d] bg-gradient-to-br from-[#1d2f52] to-[#14213d] px-4 py-4 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.22)]" style={{ animationDelay: "240ms" }}>
+      <div className="flex items-center gap-2">
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "rgba(255,255,255,0.14)", color: "#ffffff" }}>
+          <Bike className="size-4" aria-hidden />
+        </span>
+        <p className="text-[13px] text-white/75">Com os entregadores</p>
+      </div>
+      <p className="mt-2 text-[22px] leading-7 font-semibold tabular-nums">
+        <Contador valor={total} formato={kz} />
+      </p>
+      {lista.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1.5">
+          {lista.map((e) => (
+            <li key={e.entregador} className="text-[13px]">
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">{e.entregador} · <span className="tabular-nums">{kz(e.emMao)}</span></span>
+                {aberto !== e.entregador && (
+                  <button type="button" onClick={() => { setAberto(e.entregador); setValor(""); setErro(""); }} className="cursor-pointer rounded-[8px] border border-white/35 px-2.5 py-1 text-[12px] text-white hover:bg-white/10">
+                    Ele deu-me
+                  </button>
+                )}
+              </div>
+              {aberto === e.entregador && (
+                <div className="mt-1.5 flex flex-col gap-1.5">
+                  <p className="text-[12px] text-white/70">Quanto é que ele já te deu?</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} placeholder="12 000" aria-label={`Quanto ${e.entregador} já deu`} className="w-28 rounded-[8px] border border-white/30 bg-transparent px-2.5 py-1.5 text-[13px] text-white placeholder:text-white/40" />
+                    <button type="button" disabled={aGuardar || valor.trim() === ""} onClick={() => void confirmar(e.entregador, e.emMao)} className="cursor-pointer rounded-[8px] bg-white px-3 py-1.5 text-[13px] font-medium text-[#14213d] disabled:opacity-50">
+                      {aGuardar ? "A guardar…" : "Confirmar"}
+                    </button>
+                    <button type="button" onClick={fechar} className="cursor-pointer rounded-[8px] border border-white/35 px-3 py-1.5 text-[13px] text-white hover:bg-white/10">
+                      Cancelar
+                    </button>
+                  </div>
+                  {erro && <p role="alert" className="text-[12px] text-error">{erro}</p>}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** Escrever o dinheiro que há de verdade na caixa: o CRM guarda a diferença e segue daí. */
 function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
   const [aberto, setAberto] = useState(false);
@@ -1228,7 +1311,15 @@ function AcertarCaixa({ feito }: { feito: () => Promise<void> }) {
         <button type="button" disabled={!Number.isFinite(n) || valor.trim() === ""} onClick={() => void guardar()} className="cursor-pointer rounded-[8px] bg-[#ffffff] px-3 py-1.5 text-[13px] font-medium text-[#141414] disabled:opacity-50">
           Guardar
         </button>
-        <button type="button" onClick={() => setAberto(false)} className="cursor-pointer px-2 text-[13px] opacity-75">
+        <button
+          type="button"
+          onClick={() => {
+            setAberto(false);
+            setValor("");
+            setErro("");
+          }}
+          className="cursor-pointer rounded-[8px] border border-[#ffffff]/35 px-3 py-1.5 text-[13px] text-[#ffffff] hover:bg-[#ffffff]/10"
+        >
           Cancelar
         </button>
       </div>
