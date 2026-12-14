@@ -192,4 +192,27 @@ describe("repartição do saldo de caixa", () => {
     expect(depois.naConta).toBe(antes.naConta + antes.emMaoComigo);
     expect(depois.comEntregadores + depois.emMaoComigo + depois.naConta).toBe(base.saldoCaixa);
   });
+
+  it("a conta nunca fica negativa: o que falta sai do físico com a empresa", () => {
+    // Saldo 35 000, tudo em físico: os entregadores já deram 50 000 e 15 000 saíram em
+    // despesas pagas em dinheiro. Na conta fica 0 e com a empresa os 35 000 reais.
+    const r = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 0 });
+    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 35000, naConta: 0 });
+    expect(r.comEntregadores + r.emMaoComigo + r.naConta).toBe(35000);
+  });
+
+  it("com entregadores a trazer dinheiro, a conta fica a zero e o físico ajusta", () => {
+    const r = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 10000, recebidoDosEntregadores: 40000, dinheiroSemEntregador: 0, depositos: 0 });
+    expect(r).toEqual({ comEntregadores: 10000, emMaoComigo: 25000, naConta: 0 });
+    // «Ele deu-me» os 10 000: passa para com a empresa, a conta continua a zero.
+    const depois = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 0 });
+    expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 35000, naConta: 0 });
+  });
+
+  it("depositar o físico põe tudo na conta, sem negativos pelo caminho", () => {
+    // O «Depositei» regista o em mão bruto (50 000); a repartição mostra o físico real
+    // (35 000) antes e os mesmos 35 000 na conta depois.
+    const depois = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 50000 });
+    expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 0, naConta: 35000 });
+  });
 });

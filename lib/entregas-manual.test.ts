@@ -40,4 +40,15 @@ describe("+ Nova entrega", () => {
     expect(await crearEntregaManual({ nombre: "A", telefono: "923000000", producto: "Sabão preto", cantidad: 1, dia: "2026-12-01" }, AHORA)).toMatchObject({ ok: false, error: "Esse dia já passou" });
     expect(await crearEntregaManual({ nombre: "A", telefono: "923000000", producto: "Sabão preto", cantidad: 1, dia: "2026-12-07", local: "Baía Farta" }, AHORA)).toMatchObject({ ok: false, error: "Não entregamos em Baía Farta" });
   });
+
+  it("marcada pelo entregador fica atribuída a ele", async () => {
+    const r = await crearEntregaManual(
+      { nombre: "Ana", telefono: "923 111 222", producto: "Sabão preto", cantidad: 1, dia: "2026-12-07", hora: "10:00", local: "Benguela" },
+      AHORA,
+      "Piloto Um",
+    );
+    expect(r).toMatchObject({ ok: true, entrega: { entregador: "Piloto Um", estado: "agendada" } });
+    const [guardada] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(guardada.entregador).toBe("Piloto Um");
+  });
 });

@@ -24,7 +24,12 @@ export type ResultadoEntregaManual = { ok: true; entrega: Entrega } | { ok: fals
 
 const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-export async function crearEntregaManual(p: PeticionEntregaManual, ahora = new Date()): Promise<ResultadoEntregaManual> {
+export async function crearEntregaManual(
+  p: PeticionEntregaManual,
+  ahora = new Date(),
+  /** Quem a marca na app do entregador: a entrega fica atribuída a ele. */
+  entregador: string | null = null,
+): Promise<ResultadoEntregaManual> {
   const { perfil, config } = await configuracionActiva();
   const nombre = texto(p.nombre, LARGO_FICHA.nombre);
   if (!nombre) return { ok: false, status: 400, error: "Escreve o nome do cliente", campo: "nombre" };
@@ -58,7 +63,7 @@ export async function crearEntregaManual(p: PeticionEntregaManual, ahora = new D
   const existente = await leerLead(leadId).catch(() => undefined);
   if (!existente) {
     const lead = crearLead({ telefono, perfilId: perfil.id, perfilNombre: config.negocio.nombre, nombre, origen: "manual", estado: "visita", creadoEn: ts });
-    mutaciones.push({ t: "lead", lead }, { t: "actividad", leadId, id: `alta-${leadId}-${ts}`, texto: "Lo añadiste tú (entrega a mano)", ts });
+    mutaciones.push({ t: "lead", lead }, { t: "actividad", leadId, id: `alta-${leadId}-${ts}`, texto: entregador ? `Entrega marcada pelo entregador (${entregador})` : "Lo añadiste tú (entrega a mano)", ts });
   } else {
     mutaciones.push({ t: "estado", leadId, estado: "visita", ts });
   }
@@ -79,6 +84,7 @@ export async function crearEntregaManual(p: PeticionEntregaManual, ahora = new D
     local,
     localPorConfirmar: r.localPorConfirmar,
     estado: "agendada",
+    entregador,
     motivo: null,
     pagamento: null,
     audio: null,

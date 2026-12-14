@@ -463,11 +463,20 @@ export function repartirSaldo(d: {
   /** Total já depositado no banco (botão «Depositei»). */
   depositos: number;
 }): ReparticaoSaldo {
-  const emMaoComigo = d.recebidoDosEntregadores + d.dinheiroSemEntregador - d.depositos;
+  const emMaoBruto = d.recebidoDosEntregadores + d.dinheiroSemEntregador - d.depositos;
+  const naContaBruta = d.saldoCaixa - d.comEntregadores - emMaoBruto;
+  // As saídas (despesas, compras, anúncios) baixam primeiro da conta, mas a conta nunca fica
+  // negativa: quando o resto bancário se esgota, o que falta sai do dinheiro físico com a
+  // empresa. Ex.: saldo 35 000 todo em físico → com a empresa 35 000, na conta 0. As três
+  // parcelas somam sempre o saldo, sem inventar dinheiro. (Se o próprio saldo for menor que
+  // o dinheiro com os entregadores, «com a empresa» fica negativo: é o défice real.)
+  if (naContaBruta >= 0) {
+    return { comEntregadores: d.comEntregadores, emMaoComigo: emMaoBruto, naConta: Math.round(naContaBruta * 100) / 100 };
+  }
   return {
     comEntregadores: d.comEntregadores,
-    emMaoComigo,
-    naConta: Math.round((d.saldoCaixa - d.comEntregadores - emMaoComigo) * 100) / 100,
+    emMaoComigo: Math.round((d.saldoCaixa - d.comEntregadores) * 100) / 100,
+    naConta: 0,
   };
 }
 
