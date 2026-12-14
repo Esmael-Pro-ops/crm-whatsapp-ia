@@ -201,14 +201,14 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <CartaoEntregadores total={d.comEntregadores} kz={kz} feito={carregar} bd={bd} />
             {d.reparticao && (
               <>
-                <div className="dash-entra rounded-[16px] border-2 border-[#16a34a] bg-gradient-to-br from-[#dcfce7] to-[#f0fdf4] px-4 py-4 text-[#052e16] shadow-[0_4px_16px_rgba(22,163,74,0.18)]" style={{ animationDelay: "270ms" }}>
+                <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "270ms" }}>
                   <div className="flex items-center gap-2">
-                    <span className="flex size-10 items-center justify-center rounded-[10px]" style={{ background: "#16a34a", color: "#ffffff" }}>
-                      <Building2 className="size-5" aria-hidden />
+                    <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
+                      <Building2 className="size-4" aria-hidden />
                     </span>
-                    <p className="text-[15px] font-semibold text-[#166534]">Com a empresa</p>
+                    <p className="text-[13px] text-secundario">Com a empresa</p>
                   </div>
-                  <p className="mt-2 text-[28px] leading-8 font-bold tabular-nums">
+                  <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
                     <Contador valor={d.reparticao.emMaoComigo} formato={kz} />
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -219,14 +219,14 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       acao={depositar}
                     />
                     {d.ultimosDepositos?.[0] && (
-                      <span className="text-[13px] font-medium text-[#166534] tabular-nums">
+                      <span className="text-[13px] text-secundario tabular-nums">
                         Último depósito: {kz(d.ultimosDepositos[0].valor)} ·{" "}
                         {new Date(d.ultimosDepositos[0].ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })}
                       </span>
                     )}
                   </div>
                 </div>
-                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#2563eb" atraso={285} parcelaCaixa />
+                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={285} />
               </>
             )}
             <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
@@ -1226,41 +1226,41 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
     }
   };
   return (
-    <div className="dash-entra rounded-[16px] border-2 border-[#ea580c] bg-gradient-to-br from-[#ffedd5] to-[#fff7ed] px-4 py-4 text-[#431407] shadow-[0_4px_16px_rgba(234,88,12,0.18)]" style={{ animationDelay: "240ms" }}>
+    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "240ms" }}>
       <div className="flex items-center gap-2">
-        <span className="flex size-10 items-center justify-center rounded-[10px]" style={{ background: "#ea580c", color: "#ffffff" }}>
-          <Bike className="size-5" aria-hidden />
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d97706 16%, transparent)", color: "#d97706" }}>
+          <Bike className="size-4" aria-hidden />
         </span>
-        <p className="text-[15px] font-semibold text-[#9a3412]">Com os entregadores</p>
+        <p className="text-[13px] text-secundario">Com os entregadores</p>
       </div>
-      <p className="mt-2 text-[28px] leading-8 font-bold tabular-nums">
+      <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
         <Contador valor={total} formato={kz} />
       </p>
       {lista.length > 0 && (
         <ul className="mt-2 flex flex-col gap-1.5">
           {lista.map((e) => (
-            <li key={e.entregador} className="text-[15px]">
+            <li key={e.entregador} className="text-[14px]">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{e.entregador} · <span className="font-bold tabular-nums">{kz(e.emMao)}</span></span>
                 {aberto !== e.entregador && (
-                  <button type="button" onClick={() => { setAberto(e.entregador); setValor(""); setErro(""); }} className="cursor-pointer rounded-[8px] border-2 border-[#ea580c] bg-white px-3 py-1.5 text-[13px] font-semibold text-[#9a3412] hover:bg-[#ffedd5]">
+                  <button type="button" onClick={() => { setAberto(e.entregador); setValor(""); setErro(""); }} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-lienzo">
                     Ele deu-me
                   </button>
                 )}
               </div>
               {aberto === e.entregador && (
                 <div className="mt-1.5 flex flex-col gap-1.5">
-                  <p className="text-[14px] font-medium text-[#7c2d12]">Quanto é que ele já te deu?</p>
+                  <p className="text-[13px] text-secundario">Quanto é que ele já te deu?</p>
                   <div className="flex flex-wrap gap-1.5">
-                    <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} placeholder="12 000" aria-label={`Quanto ${e.entregador} já deu`} className="w-28 rounded-[8px] border-2 border-[#fdba74] bg-white px-2.5 py-1.5 text-[15px] font-semibold text-[#431407] placeholder:text-[#9a3412]/50" />
-                    <button type="button" disabled={aGuardar || valor.trim() === ""} onClick={() => void confirmar(e.entregador, e.emMao)} className="cursor-pointer rounded-[8px] bg-[#ea580c] px-3 py-1.5 text-[14px] font-bold text-white disabled:opacity-50">
+                    <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} placeholder="12 000" aria-label={`Quanto ${e.entregador} já deu`} className="w-28 rounded-[8px] border border-linea bg-white px-2.5 py-1.5 text-[14px] font-semibold tabular-nums" />
+                    <button type="button" disabled={aGuardar || valor.trim() === ""} onClick={() => void confirmar(e.entregador, e.emMao)} className="cursor-pointer rounded-full bg-tinta px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50">
                       {aGuardar ? "A guardar…" : "Confirmar"}
                     </button>
-                    <button type="button" onClick={fechar} className="cursor-pointer rounded-[8px] border-2 border-[#ea580c] bg-white px-3 py-1.5 text-[14px] font-semibold text-[#9a3412] hover:bg-[#ffedd5]">
+                    <button type="button" onClick={fechar} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-lienzo">
                       Cancelar
                     </button>
                   </div>
-                  {erro && <p role="alert" className="text-[13px] font-semibold text-[#b91c1c]">{erro}</p>}
+                  {erro && <p role="alert" className="text-[13px] text-error-texto">{erro}</p>}
                 </div>
               )}
             </li>
