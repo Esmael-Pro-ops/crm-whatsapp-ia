@@ -16,6 +16,7 @@ import {
   leerLead,
   leerPedidoActivo,
   reiniciarBd,
+  reintentarComprasMeta,
 } from "./bd";
 import { CATALOGO_POR_DEFECTO, type Entrega } from "./entregas";
 import { crearLead } from "./negocio";
@@ -306,6 +307,30 @@ describe("compra a Meta al entregar", () => {
     expect(e?.estado).toBe("entregue");
     await editarEntregaDomicilio("e1", { estado: "agendada" }, 71);
     await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 72);
+    expect(pedir).toHaveBeenCalledTimes(2);
+  });
+
+  it("el reintento periódico rescata una compra fallida sin volver a marcar, y no repite la enviada", async () => {
+    vi.stubEnv("META_DATASET_ID", "1730681771949453");
+    vi.stubEnv("META_CAPI_ACCESS_TOKEN", "token-de-prueba");
+    let veces = 0;
+    const pedir = vi.fn(async () => {
+      veces += 1;
+      return veces === 1
+        ? new Response(JSON.stringify({ error: { message: "boom", code: 2 } }), { status: 500 })
+        : new Response(JSON.stringify({ events_received: 1 }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", pedir);
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 80);
+    expect(pedir).toHaveBeenCalledTimes(1);
+    // Sin tocar la entrega: el ciclo de reintento la vuelve a enviar con el mismo event_id.
+    expect(await reintentarComprasMeta()).toBe(1);
+    expect(pedir).toHaveBeenCalledTimes(2);
+    const cuerpo = JSON.parse(String((pedir.mock.calls[1] as unknown as [string, RequestInit])[1].body));
+    expect(cuerpo.data[0].event_id).toBe("compra-e1");
+    // Ya enviada: otro ciclo no la repite.
+    expect(await reintentarComprasMeta()).toBe(0);
     expect(pedir).toHaveBeenCalledTimes(2);
   });
 });

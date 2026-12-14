@@ -90,6 +90,14 @@ describe("fuenteDeReferido", () => {
       ctwaClid: "ARclic-123_ABC.xyz",
     });
     expect(fuenteDeReferido({ source_type: "post", headline: "Nuestro último proyecto" })).toEqual({ tipo: "redes", plataforma: "Meta", anuncio: "Nuestro último proyecto" });
+    // Una publicación con ctwa_clid también lo guarda: es la llave de atribución de la compra.
+    expect(fuenteDeReferido({ source_type: "post", headline: "Nuestro último proyecto", ctwa_clid: "ARclic-123_ABC.xyz" })).toEqual({
+      tipo: "redes",
+      plataforma: "Meta",
+      anuncio: "Nuestro último proyecto",
+      ctwaClid: "ARclic-123_ABC.xyz",
+    });
+    expect(fuenteDeReferido({ source_type: "post", ctwa_clid: "con espacios" })?.ctwaClid).toBeUndefined();
     expect(fuenteDeReferido({ ctwa_clid: "c" })).toEqual({ tipo: "anuncio", plataforma: "Meta", ctwaClid: "c" });
     expect(fuenteDeReferido({ source_type: "otro", ctwa_clid: "c", headline: "Titular" })).toEqual({ tipo: "anuncio", plataforma: "Meta", anuncio: "Titular", ctwaClid: "c" });
   });

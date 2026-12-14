@@ -87,7 +87,9 @@ export function fuenteDeReferido(r?: ReferidoMeta): FuenteLead | undefined {
   const ctwaClid = ctwa && ctwa.length <= MAX_CTWA_CLID && /^[A-Za-z0-9._~+/=-]+$/.test(ctwa) ? ctwa : "";
   const conClic = (f: FuenteLead): FuenteLead => (ctwaClid ? { ...f, ctwaClid } : f);
   if (tipo === "ad") return conClic(conTitular({ tipo: "anuncio", plataforma: "Meta", ...(id ? { anuncioId: id } : {}) }));
-  if (tipo === "post") return conTitular({ tipo: "redes", plataforma: "Meta" });
+  // Una publicación también puede traer ctwa_clid: se guarda igual que en un anuncio, porque
+  // es la llave que luego atribuye la compra a esa conversación en la Conversions API.
+  if (tipo === "post") return conClic(conTitular({ tipo: "redes", plataforma: "Meta" }));
   if (ctwaClid) return conClic(conTitular({ tipo: "anuncio", plataforma: "Meta" }));
   return undefined;
 }

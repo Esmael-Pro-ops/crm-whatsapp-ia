@@ -1543,17 +1543,52 @@ export async function avisarCompraMeta(entrega: EntregaDomicilio, eventoEn: numb
   }
 }
 
-/** Reintenta las compras que fallaron o se omitieron (por ejemplo, tras poner el token). */
+/**
+ * Reintenta las compras que fallaron o se omitieron (por ejemplo, tras poner el token) y las
+ * que quedaron «pendiente» hace más de 15 minutos (un reinicio a mitad de envío). Las ya
+ * enviadas no se tocan: avisarCompraMeta reclama la fila y el event_id fijo evita duplicados.
+ */
 export async function reintentarComprasMeta(limite = 50): Promise<number> {
   const pendientes = await filas<FilaEntregaDomicilio & { evento_en: string | number }>(
     `SELECT e.*, m.evento_en FROM meta_eventos_compra m
      JOIN entregas_domicilio e ON e.id = m.entrega_id
-     WHERE m.estado IN ('fallido', 'omitido') AND e.estado = 'entregue'
+     WHERE e.estado = 'entregue'
+       AND (m.estado IN ('fallido', 'omitido')
+            OR (m.estado = 'pendiente' AND m.actualizado_en < $2::bigint - 900000))
      ORDER BY m.creado_en LIMIT $1`,
-    [limite],
+    [limite, Date.now()],
   );
   for (const f of pendientes) await avisarCompraMeta(aEntregaDomicilio(f), Number(f.evento_en));
   return pendientes.length;
+}
+
+const REINTENTO_META_CADA_MS = 30 * 60_000;
+const grMeta = globalThis as unknown as {
+  __crmReintentoMeta?: ReturnType<typeof setInterval>;
+  __crmReintentoMetaACorrer?: boolean;
+};
+
+/**
+ * Al arrancar (a los 2 minutos) y cada 30 minutos reintenta las compras a Meta que quedaron
+ * fallidas, omitidas o pendientes viejas, para que un fallo de red o un reinicio no pierda la
+ * venta en silencio. Sin configuración de Meta en el servidor no se corre: no hay nada que
+ * enviar y así no se gastan intentos mientras falta el token. Un ciclo no se solapa con otro.
+ */
+export function programarReintentosMeta(): void {
+  if (process.env.BD_LOCAL || grMeta.__crmReintentoMeta) return;
+  const correr = () => {
+    if (grMeta.__crmReintentoMetaACorrer) return;
+    if (!process.env.META_DATASET_ID?.trim() || !process.env.META_CAPI_ACCESS_TOKEN?.trim()) return;
+    grMeta.__crmReintentoMetaACorrer = true;
+    void reintentarComprasMeta()
+      .catch((error) => log("ERROR al reintentar las compras a Meta: " + String(error)))
+      .finally(() => {
+        grMeta.__crmReintentoMetaACorrer = false;
+      });
+  };
+  setTimeout(correr, 2 * 60_000).unref?.();
+  grMeta.__crmReintentoMeta = setInterval(correr, REINTENTO_META_CADA_MS);
+  grMeta.__crmReintentoMeta.unref?.();
 }
 
 /** El catálogo si las entregas a domicilio están activas (hay uno guardado); si no, null y el asistente ofrece huecos. */
