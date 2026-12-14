@@ -189,6 +189,15 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
       <p className="px-4 pt-2 text-center text-[14px] text-secundario">
         {porFazer.length} por entregar · {kz(cobrado)} cobrado
       </p>
+      <NovaEntregaEntregador
+        dia={dados.dia}
+        produtos={dados.produtos ?? []}
+        kz={kz}
+        criada={async (e) => {
+          if (e.dia !== dados.dia) setDia(e.dia);
+          else await carregar();
+        }}
+      />
       {erro && <p className="mx-4 mt-3 rounded-[10px] bg-error/10 px-3 py-2 text-[14px] text-error">{erro}</p>}
 
       <ul className="flex flex-col gap-3 px-4 pt-4">
@@ -209,6 +218,120 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
         </>
       )}
     </main>
+  );
+}
+
+/** «+ Nova entrega» na app do entregador: marca como no painel e fica atribuída a ele. */
+function NovaEntregaEntregador({
+  dia,
+  produtos,
+  kz,
+  criada,
+}: {
+  dia: string;
+  produtos: ProdutoEntregador[];
+  kz: (n: number) => string;
+  criada: (e: Entrega) => Promise<void>;
+}) {
+  const [aberta, setAberta] = useState(false);
+  const [f, setF] = useState({ nombre: "", telefono: "", producto: "", cantidad: "1", dia, hora: "", local: "" });
+  const [erro, setErro] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+
+  useEffect(() => {
+    if (!aberta) return;
+    setF((x) => ({ ...x, dia, producto: x.producto || produtos[0]?.nome || "" }));
+  }, [aberta, dia, produtos]);
+
+  if (!aberta) {
+    return (
+      <div className="px-4 pt-3">
+        <button
+          type="button"
+          onClick={() => setAberta(true)}
+          className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-[12px] bg-tinta px-4 py-3 text-[16px] font-medium text-white"
+        >
+          <Plus className="size-5" aria-hidden /> Nova entrega
+        </button>
+      </div>
+    );
+  }
+
+  const campo = "w-full min-w-0 rounded-[10px] border border-linea bg-white px-3 py-2.5 text-[16px]";
+  const mudar = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value });
+  const produto = produtos.find((p) => p.nome === f.producto);
+  const quantidade = Number(f.cantidad) || 0;
+
+  return (
+    <form
+      className="mx-4 mt-3 flex flex-col gap-3 rounded-[16px] border border-linea bg-white px-4 py-4"
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        setAGuardar(true);
+        setErro("");
+        try {
+          const r = await pedir<{ entrega: Entrega }>("/api/entregador/entregas", {
+            method: "POST",
+            body: JSON.stringify({ ...f, cantidad: Number(f.cantidad) }),
+          });
+          setF({ nombre: "", telefono: "", producto: produtos[0]?.nome ?? "", cantidad: "1", dia: r.entrega.dia, hora: "", local: "" });
+          setAberta(false);
+          await criada(r.entrega);
+        } catch (e) {
+          if (e instanceof SemSessao) setErro("A sessão terminou: entra outra vez com o teu código.");
+          else setErro(e instanceof Error ? e.message : String(e));
+        } finally {
+          setAGuardar(false);
+        }
+      }}
+    >
+      <p className="text-[16px] font-semibold">Nova entrega</p>
+      <input className={campo} required placeholder="Nome do cliente" value={f.nombre} onChange={mudar("nombre")} />
+      <input className={campo} required inputMode="tel" placeholder="Telefone (ex.: 923 000 000)" value={f.telefono} onChange={mudar("telefono")} />
+      <div className="grid grid-cols-[1fr_96px] gap-2">
+        <select className={campo} value={f.producto} onChange={mudar("producto")} aria-label="Produto">
+          {produtos.map((p) => (
+            <option key={p.nome} value={p.nome}>
+              {p.nome} · {kz(p.preco)}
+            </option>
+          ))}
+        </select>
+        <input
+          className={campo}
+          inputMode="numeric"
+          placeholder="Qtd."
+          value={f.cantidad}
+          onChange={(ev) => setF({ ...f, cantidad: ev.target.value.replace(/\D/g, "") })}
+          aria-label="Quantidade"
+        />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <input className={campo} type="date" required value={f.dia} onChange={mudar("dia")} aria-label="Dia" />
+        <input className={campo} type="time" value={f.hora} onChange={mudar("hora")} aria-label="Hora" />
+      </div>
+      <input className={campo} placeholder="Local (bairro e referência)" value={f.local} onChange={mudar("local")} />
+      <p className="text-[13px] leading-5 text-secundario">
+        {produto && quantidade > 0 ? `${quantidade}× ${produto.nome} = ${kz(produto.preco * quantidade)}` : "Escolhe o produto e a quantidade"}
+        {" · "}a taxa da zona e o total são calculados ao guardar. A entrega fica atribuída a ti e aparece no painel da equipa.
+      </p>
+      {erro && (
+        <p role="alert" className="text-[14px] text-error">
+          {erro}
+        </p>
+      )}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={aGuardar || produtos.length === 0}
+          className="flex-1 cursor-pointer rounded-[10px] bg-tinta px-4 py-3 text-[16px] font-medium text-white disabled:opacity-60"
+        >
+          {aGuardar ? "A guardar…" : "Marcar entrega"}
+        </button>
+        <button type="button" onClick={() => setAberta(false)} className="cursor-pointer rounded-[10px] px-4 py-3 text-[16px] text-secundario hover:bg-fondo">
+          Cancelar
+        </button>
+      </div>
+    </form>
   );
 }
 

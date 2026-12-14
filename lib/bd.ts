@@ -1407,15 +1407,16 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio): Promise<void> {
   }
   await c.ejecutar(
     `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
      ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio,
        subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa,
        total = EXCLUDED.total - COALESCE(EXCLUDED.taxa_extra, 0) + entregas_domicilio.taxa_extra, dia = EXCLUDED.dia,
        hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
-       motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en`,
+       motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en,
+       entregador = COALESCE(EXCLUDED.entregador, entregas_domicilio.entregador)`,
     [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
-      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn],
+      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null],
   );
   if (!antes) {
     const total = formatoImporte(e.total, "AOA");
