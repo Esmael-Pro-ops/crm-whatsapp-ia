@@ -6,7 +6,7 @@ import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 export const dynamic = "force-dynamic";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
-const DESFECHOS = ["em_rota", "entregue", "cancelada", "imprevisto"] as const;
+const DESFECHOS = ["em_rota", "entregue", "cancelada", "imprevisto", "agendada"] as const;
 
 /** El entregador cierra una entrega: salió, entregada (con pago), cancelada, imprevisto o remarcada. */
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
@@ -57,10 +57,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (!PAGAMENTOS.includes(c.pagamento as Pagamento)) return Response.json({ ok: false, error: "Diz como o cliente pagou" }, { status: 400 });
     pagamento = c.pagamento as Pagamento;
   }
-  if ((estado === "cancelada" || estado === "imprevisto") && !motivo) {
+  // Corrigir uma entregue (tirar de entregue) não exige motivo; fechar uma aberta, sim.
+  if ((estado === "cancelada" || estado === "imprevisto") && !motivo && actual.estado !== "entregue") {
     return Response.json({ ok: false, error: "Escreve o motivo (ou grava um áudio e escreve uma palavra)" }, { status: 400 });
   }
-  const entrega = await editarEntregaDomicilio(id, { estado, entregador: entregador.nombre, ...(pagamento ? { pagamento } : {}), ...(motivo ? { motivo } : {}) });
+  const entrega = await editarEntregaDomicilio(id, { estado, entregador: entregador.nombre, ...(pagamento ? { pagamento } : {}), ...(estado !== "entregue" && actual.estado === "entregue" ? { pagamento: null } : {}), ...(motivo ? { motivo } : {}) });
   if (entrega) void avisarDesfecho(entrega, entregador.nombre).catch(() => {});
   return Response.json({ ok: true, entrega });
 }

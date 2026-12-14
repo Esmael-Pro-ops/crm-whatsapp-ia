@@ -1611,7 +1611,7 @@ export async function remarcarEntregaDomicilio(
   let nueva: EntregaDomicilio | null = null;
   await transaccion(async (c) => {
     const [f] = await c.filas<FilaEntregaDomicilio>(
-      "UPDATE entregas_domicilio SET estado = 'remarcada', motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador) WHERE id = $3 RETURNING *",
+      "UPDATE entregas_domicilio SET estado = 'remarcada', pagamento = NULL, motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador) WHERE id = $3 RETURNING *",
       [motivo ?? `Remarcada para ${dia}`, ts, id, entregador],
     );
     if (!f) return;

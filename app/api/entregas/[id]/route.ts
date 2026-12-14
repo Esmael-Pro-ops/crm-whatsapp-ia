@@ -80,6 +80,8 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     void avisarCambioAoEntregador(entrega, c.local !== undefined ? "Local confirmado" : "Entrega alterada").catch(() => {});
   } else if (cambios.estado === "cancelada") {
     void avisarCambioAoEntregador(entrega, "Entrega cancelada").catch(() => {});
+  } else if (cambios.estado === "agendada") {
+    void avisarCambioAoEntregador(entrega, "Entrega voltou a agendada").catch(() => {});
   }
   return Response.json({ ok: true, entrega });
 }

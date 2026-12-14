@@ -458,7 +458,7 @@ function Cartao({
   produtos: { nome: string; preco: number }[];
   destinos: { id: string; nome: string }[];
 }) {
-  const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou">(null);
+  const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou" | "corrigir">(null);
   const [expandida, setExpandida] = useState(e.estado === "em_rota");
   const [motivo, setMotivo] = useState("");
   const [novoDia, setNovoDia] = useState(sumarDias(hoy, 1));
@@ -586,6 +586,24 @@ function Cartao({
           <button type="button" onClick={() => setPainel("falhou")} className={`${botao} border border-error/40 text-error`}>
             Não deu
           </button>
+        </div>
+      )}
+
+      {e.estado === "entregue" && painel === null && (
+        <button type="button" onClick={() => setPainel("corrigir")} className={`${botao} border border-linea`}>
+          Corrigir: não foi entregue
+        </button>
+      )}
+      {painel === "corrigir" && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[15px] font-medium">Tirar de entregue — o valor sai do teu resumo e das contas da loja.</p>
+          <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (ex.: marquei por engano)" className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => void enviar({ estado: "agendada", motivo })} className={`${botao} border border-linea`}>Voltar a agendada</button>
+            <button type="button" onClick={() => setPainel("remarcar")} className={`${botao} border border-linea`}>Remarcar</button>
+            <button type="button" onClick={() => void enviar({ estado: "cancelada", motivo })} className={`${botao} border border-error/40 text-error`}>Cancelada</button>
+            <button type="button" onClick={() => setPainel(null)} className={`${botao} text-secundario`}>Voltar</button>
+          </div>
         </div>
       )}
 
