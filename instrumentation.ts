@@ -120,6 +120,13 @@ export async function register() {
     } catch (error) {
       avisoRojo(`No se ha podido programar la revisión de las entregas: ${error instanceof Error ? error.name : "error"}`);
     }
+    // Las compras a Meta que fallaron al marcar «entregue» se reintentan solas cada 30 minutos.
+    try {
+      const { programarReintentosMeta } = await import("./lib/bd");
+      programarReintentosMeta();
+    } catch (error) {
+      avisoRojo(`No se ha podido programar el reintento de compras a Meta: ${error instanceof Error ? error.name : "error"}`);
+    }
     // Avisos en el móvil: al guardar un cliente, una entrega o un «precisa de ti», y el resumen de la mañana.
     try {
       const { arrancarAvisosPush } = await import("./lib/push");

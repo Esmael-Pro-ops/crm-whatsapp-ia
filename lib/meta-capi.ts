@@ -35,9 +35,15 @@ function sha256(texto: string): string {
   return createHash("sha256").update(texto).digest("hex");
 }
 
-/** Solo dígitos con prefijo de país, sin «+»: así lo pide Meta antes de hashear el teléfono. */
+/**
+ * Solo dígitos con prefijo de país, sin «+»: así lo pide Meta antes de hashear el teléfono.
+ * Un móvil de Angola guardado a mano sin prefijo (9 dígitos empezando por 9) lleva el 244
+ * delante: sin él, el hash no coincide con el número que Meta conoce y la compra no se atribuye.
+ * Los números que ya llevan prefijo (o no son un móvil angoleño de 9 dígitos) quedan igual.
+ */
 export function telefonoParaMeta(telefono: string): string {
-  return telefono.replace(/\D/g, "");
+  const digitos = telefono.replace(/\D/g, "");
+  return /^9\d{8}$/.test(digitos) ? `244${digitos}` : digitos;
 }
 
 function idSeguro(valor: string | undefined): string | undefined {

@@ -55,6 +55,22 @@ describe("cuerpoCompraMeta", () => {
   it("el teléfono queda en dígitos con prefijo de país", () => {
     expect(telefonoParaMeta("+244 923-000-000")).toBe("244923000000");
   });
+
+  it("un móvil de Angola sin prefijo (9 dígitos empezando por 9) lleva el 244 delante", () => {
+    expect(telefonoParaMeta("923 000 000")).toBe("244923000000");
+    expect(telefonoParaMeta("954007069")).toBe("244954007069");
+    // Ya con prefijo, intacto; y lo que no es un móvil angoleño de 9 dígitos, también.
+    expect(telefonoParaMeta("244923000000")).toBe("244923000000");
+    expect(telefonoParaMeta("+351 912 345 678")).toBe("351912345678");
+    expect(telefonoParaMeta("223000000")).toBe("223000000");
+    expect(telefonoParaMeta("92300000")).toBe("92300000");
+  });
+
+  it("la compra de un cliente manual sin prefijo hashea el número con 244", () => {
+    const manual = { ...entrega, telefono: "923 000 000" };
+    const cuerpo = cuerpoCompraMeta(manual, undefined, 1000, ENTORNO);
+    expect((cuerpo.data[0] as Record<string, any>).user_data.ph).toEqual([sha("244923000000")]);
+  });
 });
 
 describe("enviarCompraMeta", () => {
