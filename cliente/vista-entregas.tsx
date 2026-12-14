@@ -408,6 +408,21 @@ function FilaEntrega({
         </form>
       )}
 
+      {e.estado === "entregue" && (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-linea p-3">
+          <p className="text-[13px] font-medium">Editar estado <span className="font-normal text-secundario">(corrigir se foi marcada entregue por engano; o valor sai das contas e do resumo do entregador)</span></p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Boton onClick={() => cambiar(e.id, { estado: "agendada", pagamento: null })}>Voltar a agendada</Boton>
+            <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (para cancelada ou remarcada)" className="min-w-0 flex-1 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" />
+            <Boton tono="mal" onClick={() => cambiar(e.id, { estado: "cancelada", pagamento: null, motivo: motivo || null })}>Cancelada</Boton>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Novo dia" />
+            <Boton onClick={async () => { if (novoDia) await cambiar(e.id, { remarcarPara: novoDia, motivo: motivo || null }); }}>Remarcar para este dia</Boton>
+          </div>
+        </div>
+      )}
+
       {aberta && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">

@@ -17,6 +17,7 @@ import {
   leerPedidoActivo,
   reiniciarBd,
   reintentarComprasMeta,
+  remarcarEntregaDomicilio,
 } from "./bd";
 import { CATALOGO_POR_DEFECTO, type Entrega } from "./entregas";
 import { crearLead } from "./negocio";
@@ -373,5 +374,36 @@ describe("dinheiro em mão da empresa e depósito no banco", () => {
     await expect(
       guardarCatalogoEntregas({ ...catalogo, productos: [{ nombre: "Sabão preto", alias: [], precio: 6000, beneficios: "x".repeat(601) }] }),
     ).rejects.toThrow();
+  });
+});
+
+describe("corrigir uma entrega marcada entregue por engano", () => {
+  it("volta a agendada e o dinheiro sai da mão do entregador; remarcar outra vez volta a contar", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ entregador: "João" }) }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" }, 40);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(9000);
+    const corrigida = await editarEntregaDomicilio("e1", { estado: "agendada", pagamento: null }, 41);
+    expect(corrigida).toMatchObject({ estado: "agendada", pagamento: null });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" }, 42);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(9000);
+  });
+
+  it("entregue para cancelada limpa o pagamento e sai das contas", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ entregador: "João" }) }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" }, 40);
+    const c = await editarEntregaDomicilio("e1", { estado: "cancelada", pagamento: null, motivo: "marcada por engano" }, 41);
+    expect(c).toMatchObject({ estado: "cancelada", pagamento: null, motivo: "marcada por engano" });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+  });
+
+  it("entregue para remarcada: original remarcada sem pagamento e nova agendada no dia novo", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ entregador: "João" }) }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" }, 40);
+    const nova = await remarcarEntregaDomicilio("e1", "2026-12-09", "marcada por engano", 41, "João");
+    expect(nova).toMatchObject({ dia: "2026-12-09", estado: "agendada", pagamento: null });
+    const todas = await leerEntregasDomicilio();
+    expect(todas.find((e) => e.id === "e1")).toMatchObject({ estado: "remarcada", pagamento: null });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
   });
 });
