@@ -438,19 +438,23 @@ export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gasto
   return Math.round((vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios + (d.config.acertoCaixa?.ajuste ?? 0)) * 100) / 100;
 }
 
-/** Onde está o saldo de caixa: com os entregadores, em mão com a empresa ou já na conta. */
+/** Onde está o saldo de caixa: entregadores, em mão com a empresa, fecho pendente do TPA ou na conta. */
 export interface ReparticaoSaldo {
   comEntregadores: number;
   emMaoComigo: number;
+  /** TPA entregue ainda por fechar no terminal: ainda não caiu na conta. */
+  fechoPendente: number;
   naConta: number;
 }
 
 /**
- * Reparte o saldo de caixa nas três parcelas, sem mudar o total. Em mão comigo é o dinheiro físico
- * que a empresa já tem: o que os entregadores entregaram ao dono (acertos) mais o cobrado em
- * dinheiro em entregas sem entregador, menos o que já foi depositado no banco. Na conta é o resto
- * (TPA/transferência entram direto, e as saídas baixam daí). Zerar um entregador move o valor de
- * «com os entregadores» para «em mão comigo»; depositar move de «em mão» para «na conta».
+ * Reparte o saldo de caixa nas quatro parcelas, sem mudar o total. Em mão comigo é o dinheiro
+ * físico que a empresa já tem: o que os entregadores entregaram ao dono (acertos) mais o cobrado
+ * em dinheiro em entregas sem entregador, menos o que já foi depositado no banco. O fecho
+ * pendente é o TPA entregue ainda por fechar no terminal. Na conta é o resto (transferência
+ * entra direto, o fecho do TPA move do pendente para a conta, e as saídas baixam daí). Zerar um
+ * entregador move o valor de «com os entregadores» para «em mão comigo»; depositar move de
+ * «em mão» para «na conta».
  */
 export function repartirSaldo(d: {
   saldoCaixa: number;
@@ -462,20 +466,26 @@ export function repartirSaldo(d: {
   dinheiroSemEntregador: number;
   /** Total já depositado no banco (botão «Depositei»). */
   depositos: number;
+  /** TPA entregue ainda por fechar (botão «Fecho realizado» move-o para a conta). */
+  fechoPendente?: number;
 }): ReparticaoSaldo {
+  const fechoPendente = d.fechoPendente ?? 0;
   const emMaoBruto = d.recebidoDosEntregadores + d.dinheiroSemEntregador - d.depositos;
-  const naContaBruta = d.saldoCaixa - d.comEntregadores - emMaoBruto;
+  const naContaBruta = d.saldoCaixa - d.comEntregadores - emMaoBruto - fechoPendente;
   // As saídas (despesas, compras, anúncios) baixam primeiro da conta, mas a conta nunca fica
   // negativa: quando o resto bancário se esgota, o que falta sai do dinheiro físico com a
-  // empresa. Ex.: saldo 35 000 todo em físico → com a empresa 35 000, na conta 0. As três
+  // empresa. Ex.: saldo 35 000 todo em físico → com a empresa 35 000, na conta 0. As quatro
   // parcelas somam sempre o saldo, sem inventar dinheiro. (Se o próprio saldo for menor que
-  // o dinheiro com os entregadores, «com a empresa» fica negativo: é o défice real.)
+  // o dinheiro com os entregadores mais o pendente, «com a empresa» fica negativo: é o
+  // défice real, mostrado em vez de escondido. O pendente também pode ficar negativo se uma
+  // entrega TPA for corrigida depois do fecho; mostra-se e acerta-se no ajuste manual.)
   if (naContaBruta >= 0) {
-    return { comEntregadores: d.comEntregadores, emMaoComigo: emMaoBruto, naConta: Math.round(naContaBruta * 100) / 100 };
+    return { comEntregadores: d.comEntregadores, emMaoComigo: emMaoBruto, fechoPendente, naConta: Math.round(naContaBruta * 100) / 100 };
   }
   return {
     comEntregadores: d.comEntregadores,
-    emMaoComigo: Math.round((d.saldoCaixa - d.comEntregadores) * 100) / 100,
+    emMaoComigo: Math.round((d.saldoCaixa - d.comEntregadores - fechoPendente) * 100) / 100,
+    fechoPendente,
     naConta: 0,
   };
 }

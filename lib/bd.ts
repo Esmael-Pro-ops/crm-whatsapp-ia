@@ -257,6 +257,15 @@ const ESQUEMA = [
   // Cada depósito do dinheiro em mão da empresa na conta bancária (botão «Depositei» do dashboard):
   // o em mão é os acertos dos entregadores (mais dinheiro sem entregador) menos estes depósitos.
   "CREATE TABLE IF NOT EXISTS depositos_banco (id text PRIMARY KEY, valor integer NOT NULL, criado_em bigint NOT NULL)",
+  // Fecho pendente do TPA: o dinheiro de entregas pagas por TPA fica pendente até o dono fazer
+  // o fecho do terminal e o valor cair na conta. Cada fecho realizado é uma linha; a base é o
+  // total TPA já entregue quando a função arranca (esse dinheiro antigo NÃO entra no pendente,
+  // pode já ter caído na conta) e o ajuste é o acerto manual do pendente atual.
+  "CREATE TABLE IF NOT EXISTS fechos_tpa (id text PRIMARY KEY, valor integer NOT NULL, criado_em bigint NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS fecho_pendente (id integer PRIMARY KEY CHECK (id = 1), base_tpa integer NOT NULL, ajuste integer NOT NULL DEFAULT 0)",
+  `INSERT INTO fecho_pendente (id, base_tpa, ajuste)
+   SELECT 1, COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'tpa'), 0), 0
+   ON CONFLICT (id) DO NOTHING`,
   // Fotos, áudios, vídeos y documentos que manda el cliente: Meta solo los guarda un tiempo, aquí quedan.
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS midia text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reacao text",
@@ -285,7 +294,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1826,7 +1835,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
@@ -2075,6 +2084,103 @@ export async function registarDeposito(ts = Date.now()): Promise<number> {
     [id, ts],
   );
   return r.length ? Number(r[0].valor) : 0;
+}
+
+// ---- Fecho pendente do TPA ----
+
+/**
+ * O pendente do TPA: TPA entregue depois do arranque da função (total TPA entregue menos a
+ * base registada no arranque, para o TPA antigo — que pode já ter caído na conta — não entrar),
+ * mais o ajuste manual do dono, menos os fechos já realizados. Corrigir uma entrega TPA
+ * (sair de entregue, mudar pagamento/valor) mexe no total e o pendente acompanha; se o fecho
+ * já tinha sido feito, o pendente pode ficar negativo — mostra-se a vermelho, não se esconde,
+ * e o ajuste manual acerta-o.
+ */
+const SQL_TPA_ENTREGUE = `COALESCE((SELECT SUM(total) FROM entregas_domicilio
+              WHERE estado = 'entregue' AND pagamento = 'tpa'), 0)`;
+const SQL_FECHO_PENDENTE = `(${SQL_TPA_ENTREGUE}
+  - COALESCE((SELECT base_tpa FROM fecho_pendente WHERE id = 1), 0)
+  + COALESCE((SELECT ajuste FROM fecho_pendente WHERE id = 1), 0)
+  - COALESCE((SELECT SUM(valor) FROM fechos_tpa), 0))`;
+
+/**
+ * Arranque da função: se a linha da base ainda não existe, regista o TPA entregue até aqui
+ * como base (esse dinheiro antigo não entra no pendente). O esquema faz isto ao arrancar,
+ * antes de qualquer entrega nova; exportada para o teste do cenário de arranque.
+ */
+export async function semearBaseFechoPendente(): Promise<void> {
+  await ejecutar(
+    `INSERT INTO fecho_pendente (id, base_tpa, ajuste) SELECT 1, ${SQL_TPA_ENTREGUE}, 0
+     ON CONFLICT (id) DO NOTHING`,
+  );
+}
+
+/** Linha da base com base zero, só para o ajuste/fecho terem onde escrever se ela faltar. */
+async function garantirLinhaFechoPendente(): Promise<void> {
+  await ejecutar("INSERT INTO fecho_pendente (id, base_tpa, ajuste) VALUES (1, 0, 0) ON CONFLICT (id) DO NOTHING");
+}
+
+export interface FechoPendenteTpa {
+  /** Quanto está pendente de fecho do TPA agora (pode ser negativo após correção pós-fecho). */
+  pendente: number;
+  /** Total já fechado (caiu na conta) desde sempre. */
+  fechos: number;
+  ultimosFechos: { valor: number; ts: number }[];
+}
+
+export async function fechoPendenteTpa(): Promise<FechoPendenteTpa> {
+  const [totais] = await filas<{ pendente: string | number; fechos: string | number }>(
+    `SELECT ${SQL_FECHO_PENDENTE} AS pendente,
+            COALESCE((SELECT SUM(valor) FROM fechos_tpa), 0) AS fechos`,
+  );
+  const ultimos = await filas<{ valor: string | number; criado_em: string | number }>(
+    "SELECT valor, criado_em FROM fechos_tpa ORDER BY criado_em DESC LIMIT 5",
+  );
+  return {
+    pendente: Number(totais?.pendente ?? 0),
+    fechos: Number(totais?.fechos ?? 0),
+    ultimosFechos: ultimos.map((f) => ({ valor: Number(f.valor), ts: Number(f.criado_em) })),
+  };
+}
+
+/**
+ * «Fecho realizado»: o dono fez o fecho do TPA e este valor caiu na conta. Sai do pendente e
+ * entra em «Na conta bancária» (a repartição trata disso). Só regista se for positivo e não
+ * passar do pendente calculado na mesma sentença; devolve o registado, ou null se não serve.
+ */
+export async function registarFechoTpa(valorBruto: number, ts = Date.now()): Promise<number | null> {
+  const valor = Math.round(valorBruto);
+  if (!Number.isFinite(valor) || valor <= 0) return null;
+  await garantirLinhaFechoPendente();
+  const id = `fecho-tpa-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const r = await filas<{ valor: string | number }>(
+    `INSERT INTO fechos_tpa (id, valor, criado_em)
+     SELECT $1, $3::integer, $2 FROM (SELECT ${SQL_FECHO_PENDENTE} AS v) s
+     WHERE $3::integer > 0 AND $3::integer <= s.v
+     RETURNING valor`,
+    [id, ts, valor],
+  );
+  return r.length ? Number(r[0].valor) : null;
+}
+
+/**
+ * Ajuste manual: o dono diz quanto do caixa está pendente de fecho agora (ex.: o TPA de antes
+ * desta função que ainda não caiu). Não inventa dinheiro: só reclassifica entre «Na conta» e
+ * «Fecho pendente», por isso o valor não pode passar do máximo que a rota calcula
+ * (pendente atual + o que está na conta). Devolve o pendente que ficou, ou null se não serve.
+ */
+export async function ajustarFechoPendente(valorBruto: number, maximo: number, ts = Date.now()): Promise<number | null> {
+  const valor = Math.round(valorBruto);
+  if (!Number.isFinite(valor) || valor < 0 || !Number.isFinite(maximo) || valor > maximo) return null;
+  await garantirLinhaFechoPendente();
+  const r = await filas<{ pendente: string | number }>(
+    `UPDATE fecho_pendente SET ajuste = ajuste + ($1::integer - ${SQL_FECHO_PENDENTE})
+     WHERE id = 1
+     RETURNING $1::integer AS pendente`,
+    [valor],
+  );
+  void ts;
+  return r.length ? Number(r[0].pendente) : null;
 }
 
 /** El dueño contesta él a un contacto del móvil: sigue en «persona», con un motivo que ya no pregunta. */

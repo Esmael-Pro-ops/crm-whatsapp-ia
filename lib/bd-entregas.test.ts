@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ajustarFechoPendente,
   dinheiroDaEmpresa,
+  fechoPendenteTpa,
+  registarFechoTpa,
+  semearBaseFechoPendente,
   dinheiroDoEntregador,
   dinheiroDosEntregadores,
   registarAcertoParcial,
@@ -405,5 +409,70 @@ describe("corrigir uma entrega marcada entregue por engano", () => {
     const todas = await leerEntregasDomicilio();
     expect(todas.find((e) => e.id === "e1")).toMatchObject({ estado: "remarcada", pagamento: null });
     expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+  });
+});
+
+describe("fecho pendente do TPA", () => {
+  async function entregaTpa(id: string, total = 7000) {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id, total, taxa: 0, creadoEn: 10, actualizadoEn: 10 }) }]);
+    await editarEntregaDomicilio(id, { estado: "entregue", pagamento: "tpa", entregador: "João" });
+  }
+
+  it("TPA entregue entra no pendente (não na mão do entregador); fecho parcial e total movem para a conta", async () => {
+    await entregaTpa("t1", 7000);
+    await entregaTpa("t2", 6000);
+    expect((await fechoPendenteTpa()).pendente).toBe(13000);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+    // Validação: zero, negativo e mais que o pendente não registam.
+    expect(await registarFechoTpa(0)).toBeNull();
+    expect(await registarFechoTpa(-5)).toBeNull();
+    expect(await registarFechoTpa(13001)).toBeNull();
+    expect(await registarFechoTpa(7000, 100)).toBe(7000);
+    expect(await fechoPendenteTpa()).toMatchObject({ pendente: 6000, fechos: 7000, ultimosFechos: [{ valor: 7000, ts: 100 }] });
+    expect(await registarFechoTpa(6000, 200)).toBe(6000);
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+    // Segundo clique com pendente a zero não regista nada.
+    expect(await registarFechoTpa(6000, 300)).toBeNull();
+  });
+
+  it("correções acompanham: sair de entregue e mudar pagamento tiram do pendente; pós-fecho fica negativo visível", async () => {
+    await entregaTpa("t1", 7000);
+    await editarEntregaDomicilio("t1", { estado: "agendada", pagamento: null });
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+    await editarEntregaDomicilio("t1", { estado: "entregue", pagamento: "tpa", entregador: "João" });
+    expect((await fechoPendenteTpa()).pendente).toBe(7000);
+    await editarEntregaDomicilio("t1", { pagamento: "dinheiro" });
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+    await editarEntregaDomicilio("t1", { pagamento: "tpa" });
+    expect(await registarFechoTpa(7000, 100)).toBe(7000);
+    // Corrigir depois do fecho: pendente negativo, mostrado em vez de escondido.
+    await editarEntregaDomicilio("t1", { estado: "cancelada", pagamento: null, motivo: "engano" });
+    expect((await fechoPendenteTpa()).pendente).toBe(-7000);
+    // O ajuste manual acerta-o.
+    expect(await ajustarFechoPendente(0, 50000)).toBe(0);
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+  });
+
+  it("ajuste manual define o pendente atual sem passar do máximo", async () => {
+    await entregaTpa("t1", 7000);
+    expect(await ajustarFechoPendente(20000, 15000)).toBeNull();
+    expect(await ajustarFechoPendente(-1, 15000)).toBeNull();
+    expect(await ajustarFechoPendente(12000, 15000)).toBe(12000);
+    expect((await fechoPendenteTpa()).pendente).toBe(12000);
+    // TPA novo soma por cima do ajuste.
+    await entregaTpa("t2", 6000);
+    expect((await fechoPendenteTpa()).pendente).toBe(18000);
+  });
+
+  it("arranque: TPA já entregue antes da função não entra no pendente; o ajuste põe o pendente atual", async () => {
+    // Simula o arranque da função com TPA antigo já entregue: a base regista-o e ele não
+    // entra no pendente (pode já ter caído na conta).
+    await entregaTpa("antiga", 9000);
+    await semearBaseFechoPendente();
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+    // O dono diz que desses, 9 000 ainda estão pendentes de fecho.
+    expect(await ajustarFechoPendente(9000, 9000)).toBe(9000);
+    await entregaTpa("nova", 7000);
+    expect((await fechoPendenteTpa()).pendente).toBe(16000);
   });
 });
