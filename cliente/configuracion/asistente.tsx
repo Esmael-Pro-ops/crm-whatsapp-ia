@@ -44,6 +44,7 @@ export function BloqueAsistente(
   return (
     <>
       <Contesta {...p} />
+      <Automaticas {...p} />
       <Informacion {...p} />
       <Trato {...p} />
       <Avisos {...p} />
@@ -91,6 +92,66 @@ function Contesta({ bd, datos, refrescar }: PropsBloque & { bd: Bd }): JSX.Eleme
         }}
       />
     </Fila>
+  );
+}
+
+
+// ─── Mensagens automáticas: follow-up e lembrete de entrega ────────────────────────────────────
+
+function InterruptorAutomatica({
+  etiqueta,
+  ajuda,
+  campo,
+  datos,
+  recargar,
+}: PropsBloque & { etiqueta: string; ajuda: string; campo: "followup" | "lembrete" }): JSX.Element {
+  const idEtiqueta = useId();
+  const idAyuda = useId();
+  const g = useGuardado();
+  const real = datos.activa.sistema.automaticas[campo];
+  const [activo, setActivo] = useState(real);
+  const enCurso = useRef(false);
+  useEffect(() => {
+    if (!enCurso.current) setActivo(real);
+  }, [real]);
+
+  return (
+    <Fila etiqueta={etiqueta} idEtiqueta={idEtiqueta} ayuda={ajuda} idAyuda={idAyuda} g={g} en="linea">
+      <Interruptor
+        marcado={activo}
+        idEtiqueta={idEtiqueta}
+        describe={[idAyuda, g.error ? g.idError : ""].filter(Boolean).join(" ")}
+        desactivado={g.estado === "guardando"}
+        cambiar={async (v) => {
+          const antes = activo;
+          setActivo(v);
+          enCurso.current = true;
+          const bien = await g.ejecutar(() => guardarCampo(`sistema.automaticas.${campo}`, v));
+          enCurso.current = false;
+          if (!bien) setActivo(antes);
+          else void recargar();
+        }}
+      />
+    </Fila>
+  );
+}
+
+function Automaticas(p: PropsBloque): JSX.Element {
+  return (
+    <>
+      <InterruptorAutomatica
+        {...p}
+        campo="followup"
+        etiqueta="Follow-up automático"
+        ajuda="Um toque a quem recebeu o preço e calou-se, cerca de 3 h antes de fechar a janela de 24 h do WhatsApp (seg–sáb 09:00–17:00). Fora da janela, só com a mensagem «Retomar a conversa» aprovada na Meta."
+      />
+      <InterruptorAutomatica
+        {...p}
+        campo="lembrete"
+        etiqueta="Lembrete de entrega"
+        ajuda="No dia da entrega, cerca de 2 h antes da hora marcada, a confirmar produto, local e valor. Se o cliente confirmar, fica registado no cartão; se quiser mudar, a conversa passa para ti."
+      />
+    </>
   );
 }
 

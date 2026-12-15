@@ -79,6 +79,10 @@ export interface Entrega {
   entregador?: string | null;
   /** Tasa que añade el entregador en el sitio (cliente lejos, otro sitio): ya va sumada en `total`. */
   taxaExtra?: number;
+  /** Quando o cliente confirmou a entrega ao responder ao lembrete; null/ausente = não confirmada. */
+  confirmadoEm?: number | null;
+  /** Estado do lembrete automático: enviado à espera de resposta, confirmado, ou não enviado. */
+  lembreteEstado?: "enviado" | "confirmado" | "nao_enviado" | null;
   creadoEn: number;
   actualizadoEn: number;
 }

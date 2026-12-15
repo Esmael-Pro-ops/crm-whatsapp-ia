@@ -283,9 +283,30 @@ const ESQUEMA = [
     enviado_en bigint
   )`,
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
+  // Quando o cliente confirmou a entrega ao responder ao lembrete automático.
+  "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS confirmado_em bigint",
+  // Follow-up e lembrete de entrega: uma linha por episódio/entrega (a chave), reclamada antes de
+  // enviar para não duplicar em restart/retry. Guarda estado, tentativas e a resposta ao lembrete;
+  // nunca o telefone nem segredos.
+  `CREATE TABLE IF NOT EXISTS mensagens_automaticas (
+    chave text PRIMARY KEY,
+    tipo text NOT NULL CHECK (tipo IN ('followup', 'lembrete')),
+    lead_id text NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    entrega_id text REFERENCES entregas_domicilio(id) ON DELETE CASCADE,
+    estado text NOT NULL CHECK (estado IN ('pendente', 'enviado', 'nao_enviado', 'falhado')),
+    detalhe text,
+    tentativas integer NOT NULL DEFAULT 0,
+    resposta text CHECK (resposta IN ('confirmada', 'outra')),
+    respondido_em bigint,
+    criado_em bigint NOT NULL,
+    atualizado_em bigint NOT NULL,
+    enviado_em bigint
+  )`,
+  "CREATE INDEX IF NOT EXISTS mensagens_automaticas_por_lead ON mensagens_automaticas (lead_id, tipo)",
+  "CREATE INDEX IF NOT EXISTS mensagens_automaticas_por_entrega ON mensagens_automaticas (entrega_id)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1364,6 +1385,7 @@ interface FilaEntregaDomicilio {
   audio: string | null;
   entregador?: string | null;
   taxa_extra?: number | null;
+  confirmado_em?: string | number | null;
   creado_en: string | number;
   actualizado_en: string | number;
 }
@@ -1391,6 +1413,8 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
     audio: f.audio,
     entregador: f.entregador ?? null,
     taxaExtra: Number(f.taxa_extra ?? 0),
+    confirmadoEm: f.confirmado_em == null ? null : Number(f.confirmado_em),
+    lembreteEstado: null,
     creadoEn: Number(f.creado_en),
     actualizadoEn: Number(f.actualizado_en),
   };
@@ -1413,6 +1437,7 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio): Promise<void> {
        subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa,
        total = EXCLUDED.total - COALESCE(EXCLUDED.taxa_extra, 0) + entregas_domicilio.taxa_extra, dia = EXCLUDED.dia,
        hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
+       confirmado_em = CASE WHEN entregas_domicilio.dia <> EXCLUDED.dia OR entregas_domicilio.hora <> EXCLUDED.hora THEN NULL ELSE entregas_domicilio.confirmado_em END,
        motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en,
        entregador = COALESCE(EXCLUDED.entregador, entregas_domicilio.entregador)`,
     [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
@@ -1447,12 +1472,38 @@ export async function leerEntregasDomicilio(f: { dia?: string; desde?: string; h
   }
   const donde = condiciones.length ? `WHERE ${condiciones.join(" AND ")}` : "";
   const resultado = await filas<FilaEntregaDomicilio>(`SELECT * FROM entregas_domicilio ${donde} ORDER BY dia, hora, creado_en`, valores);
-  return resultado.map(aEntregaDomicilio);
+  return juntarEstadoLembrete(resultado.map(aEntregaDomicilio));
+}
+
+/** O estado do lembrete automático de cada entrega (o registo mais recente), para o selo no cartão. */
+async function juntarEstadoLembrete(entregas: EntregaDomicilio[]): Promise<EntregaDomicilio[]> {
+  if (entregas.length === 0) return entregas;
+  const registos = await filas<{ entrega_id: string; estado: string; resposta: string | null }>(
+    `SELECT entrega_id, estado, resposta FROM mensagens_automaticas
+     WHERE tipo = 'lembrete' AND entrega_id = ANY($1::text[]) ORDER BY atualizado_em`,
+    [entregas.map((e) => e.id)],
+  );
+  const porEntrega = new Map<string, { estado: string; resposta: string | null }>();
+  for (const r of registos) porEntrega.set(r.entrega_id, r); // o último (mais recente) manda
+  for (const e of entregas) {
+    const r = porEntrega.get(e.id);
+    e.lembreteEstado = !r
+      ? null
+      : r.estado === "enviado"
+        ? r.resposta === "confirmada" || e.confirmadoEm
+          ? "confirmado"
+          : "enviado"
+        : r.estado === "nao_enviado" || r.estado === "falhado"
+          ? "nao_enviado"
+          : null;
+    if (e.confirmadoEm && e.lembreteEstado === "enviado") e.lembreteEstado = "confirmado";
+  }
+  return entregas;
 }
 
 export async function leerEntregaDomicilio(id: string): Promise<EntregaDomicilio | null> {
   const [f] = await filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1", [id]);
-  return f ? aEntregaDomicilio(f) : null;
+  return f ? (await juntarEstadoLembrete([aEntregaDomicilio(f)]))[0] : null;
 }
 
 /** El pedido «agendada» de un cliente, si lo tiene. */
@@ -1461,7 +1512,95 @@ export async function leerPedidoActivo(leadId: string): Promise<EntregaDomicilio
     "SELECT * FROM entregas_domicilio WHERE lead_id = $1 AND estado = 'agendada' ORDER BY creado_en DESC LIMIT 1",
     [leadId],
   );
-  return f ? aEntregaDomicilio(f) : null;
+  return f ? (await juntarEstadoLembrete([aEntregaDomicilio(f)]))[0] : null;
+}
+
+// ---- Mensagens automáticas (follow-up e lembrete de entrega) ----
+
+export type TipoAutomatica = "followup" | "lembrete";
+export type EstadoAutomatica = "pendente" | "enviado" | "nao_enviado" | "falhado";
+
+/**
+ * Reclama a chave antes de enviar: só um ciclo envia, mesmo com restart/retry. Uma linha
+ * «pendente» velha (restart a meio) ou «nao_enviado»/«falhado» antiga pode ser reclamada outra
+ * vez, até ao máximo de tentativas; «enviado» nunca se repete.
+ */
+export async function reclamarMensagemAutomatica(
+  m: { chave: string; tipo: TipoAutomatica; leadId: string; entregaId?: string | null },
+  agora: number,
+  opcoes: { repetirAposMs?: number; maxTentativas?: number } = {},
+): Promise<boolean> {
+  const repetirApos = opcoes.repetirAposMs ?? 15 * 60_000;
+  const maxTentativas = opcoes.maxTentativas ?? 3;
+  const [reclamada] = await filas<{ chave: string }>(
+    `INSERT INTO mensagens_automaticas (chave, tipo, lead_id, entrega_id, estado, tentativas, criado_em, atualizado_em)
+     VALUES ($1, $2, $3, $4, 'pendente', 1, $5, $5)
+     ON CONFLICT (chave) DO UPDATE SET estado = 'pendente', tentativas = mensagens_automaticas.tentativas + 1, atualizado_em = $5
+     WHERE (mensagens_automaticas.estado = 'pendente' AND mensagens_automaticas.atualizado_em < $5::bigint - 600000)
+        OR (mensagens_automaticas.estado IN ('nao_enviado', 'falhado')
+            AND mensagens_automaticas.atualizado_em < $5::bigint - $6::bigint
+            AND mensagens_automaticas.tentativas < $7)
+     RETURNING chave`,
+    [m.chave, m.tipo, m.leadId, m.entregaId ?? null, agora, repetirApos, maxTentativas],
+  );
+  return !!reclamada;
+}
+
+/** O resultado do envio reclamado: enviado, não enviado (ex.: template por aprovar) ou falhado. */
+export async function registarResultadoAutomatica(
+  chave: string,
+  estado: Exclude<EstadoAutomatica, "pendente">,
+  detalhe: string,
+  agora: number,
+): Promise<void> {
+  await ejecutar(
+    "UPDATE mensagens_automaticas SET estado = $1, detalhe = $2, atualizado_em = $3, enviado_em = CASE WHEN $1 = 'enviado' THEN $3 ELSE enviado_em END WHERE chave = $4",
+    [estado, detalhe.slice(0, 500), agora, chave],
+  );
+  avisarCambio("leads");
+}
+
+/** O lembrete enviado a este cliente ainda sem resposta, com a entrega ainda agendada. */
+export async function lembretePorResponder(leadId: string): Promise<{ chave: string; entregaId: string } | null> {
+  const [f] = await filas<{ chave: string; entrega_id: string }>(
+    `SELECT m.chave, m.entrega_id FROM mensagens_automaticas m
+     JOIN entregas_domicilio e ON e.id = m.entrega_id
+     WHERE m.lead_id = $1 AND m.tipo = 'lembrete' AND m.estado = 'enviado' AND m.resposta IS NULL AND e.estado = 'agendada'
+     ORDER BY m.enviado_em DESC LIMIT 1`,
+    [leadId],
+  );
+  return f ? { chave: f.chave, entregaId: f.entrega_id } : null;
+}
+
+/**
+ * Regista a primeira resposta ao lembrete, uma só vez: confirmação marca a entrega como
+ * confirmada pelo cliente; outra resposta fica registada para passar a pessoa. Devolve false se
+ * já tinha resposta (outro lote tratou dela).
+ */
+export async function registarRespostaLembrete(
+  chave: string,
+  entregaId: string,
+  leadId: string,
+  resposta: "confirmada" | "outra",
+  ts: number,
+): Promise<boolean> {
+  let registado = false;
+  await transaccion(async (c) => {
+    const n = await c.ejecutar(
+      "UPDATE mensagens_automaticas SET resposta = $1, respondido_em = $2, atualizado_em = $2 WHERE chave = $3 AND resposta IS NULL",
+      [resposta, ts, chave],
+    );
+    if (n === 0) return;
+    registado = true;
+    if (resposta === "confirmada") {
+      await c.ejecutar("UPDATE entregas_domicilio SET confirmado_em = $1, actualizado_en = $1 WHERE id = $2", [ts, entregaId]);
+      await registrarActividad(c, leadId, `lembrete-confirmado-${entregaId}`, "Entrega confirmada pelo cliente (resposta ao lembrete)", ts);
+    } else {
+      await registrarActividad(c, leadId, `lembrete-resposta-${entregaId}-${ts}`, "Resposta ao lembrete de entrega: passou a pessoa", ts);
+    }
+  });
+  if (registado) avisarCambio("leads");
+  return registado;
 }
 
 /** Cambios que hacen el equipo o el entregador. Devuelve la entrega como queda, o null si no existe. */
@@ -1617,7 +1756,7 @@ export async function remarcarEntregaDomicilio(
     );
     if (!f) return;
     const antes = aEntregaDomicilio(f);
-    nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, creadoEn: ts, actualizadoEn: ts };
+    nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
          local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
@@ -1826,7 +1965,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {

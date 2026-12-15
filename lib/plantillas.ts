@@ -14,6 +14,12 @@ export const PLANTILLA_RETOMAR: PlantillaApp = { id: "retomar", nombre: "retomar
   texto: "Olá {{1}}, escrevemos da {{2}} sobre o teu pedido. Continuamos por aqui? Responde a esta mensagem e atendemos-te.",
   ejemplos: ["Maria", "E.I Store"] };
 
+// Lembrete de entrega em português: fora da janela de 24 h só sai com esta template aprovada.
+// Variáveis: {{1}} nome, {{2}} produto, {{3}} hora, {{4}} valor a pagar na entrega.
+export const PLANTILLA_LEMBRETE: PlantillaApp = { id: "lembrete", nombre: "lembrete_entrega", idioma: "pt_PT", categoria: "UTILITY",
+  texto: "Olá {{1}}, lembramos a tua entrega de {{2}} para hoje, {{3}}. Valor a pagar na entrega: {{4}}. Confirmas? Responde SIM para confirmar ou diz-nos se precisas de remarcar.",
+  ejemplos: ["Maria", "Sabão Preto", "às 14:00", "6.000 Kz"] };
+
 /** El mensaje de bienvenida del negocio como plantilla de la app (siempre en es_ES). */
 export function plantillaDeBienvenida(p: Plantilla, negocio: string): PlantillaApp {
   return { id: "bienvenida", nombre: p.nombre, idioma: "es_ES", categoria: "UTILITY", texto: p.texto, ejemplos: ["Laura", negocio] };
@@ -21,7 +27,7 @@ export function plantillaDeBienvenida(p: Plantilla, negocio: string): PlantillaA
 
 /** Las plantillas que la app necesita aprobadas: la bienvenida, el aviso al comercial y la de retomar (con el negocio de ejemplo). */
 export function plantillasDeLaApp(bienvenida: Plantilla, negocio: string): PlantillaApp[] {
-  return [plantillaDeBienvenida(bienvenida, negocio), PLANTILLA_AVISO, { ...PLANTILLA_RETOMAR, ejemplos: ["Laura", negocio] }];
+  return [plantillaDeBienvenida(bienvenida, negocio), PLANTILLA_AVISO, { ...PLANTILLA_RETOMAR, ejemplos: ["Laura", negocio] }, PLANTILLA_LEMBRETE];
 }
 
 /** «{{1}} … {{3}}» → [1, 2, 3]: los números distintos, en orden. */

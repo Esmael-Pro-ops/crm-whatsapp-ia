@@ -65,6 +65,8 @@ export interface EntradaAgente {
   pedidoActivo?: EntregaDomicilio | null;
   /** Las claves (nombre normalizado) de los productos que tienen foto en el catálogo. */
   fotosProdutos?: string[];
+  /** Lembrete de entrega ligado nas Definições: a IA pode dizê-lo ao cliente (o agendador envia). */
+  lembreteActivo?: boolean;
 }
 
 export interface SalidaAgente {
@@ -109,7 +111,7 @@ function contexto(
   fichas: Ficha[],
   ahora: Date,
   recordatorio?: string,
-  entregas?: { pedido: EntregaDomicilio | null; catalogo?: CatalogoEntregas },
+  entregas?: { pedido: EntregaDomicilio | null; catalogo?: CatalogoEntregas; lembreteActivo?: boolean },
 ): string {
   const v = cfg.vocabulario;
   const cita = v.cita;
@@ -144,6 +146,9 @@ function contexto(
       "- Usa agendar_entrega antes de confirmar a entrega. Depois confirma o resumo: produto, quantidade, total, dia, hora e local.",
       "- Para mudar o dia, a hora ou o local, usa agendar_entrega outra vez. Para anular, usa cancelar_entrega.",
       "- Nunca uses o nome do perfil de WhatsApp como se fosse o nome que o cliente te disse.",
+      ...(entregas.lembreteActivo
+        ? ["- No dia da entrega, cerca de 2 horas antes da hora marcada, o cliente recebe um lembrete automático a confirmar produto, local e valor. Podes dizê-lo ao marcar a entrega."]
+        : []),
     );
     // Os textos do Catálogo escritos pelo dono chegam à conversa: sem isto a IA respondia às
     // perguntas sobre o produto só com o prompt, ou inventava. Só o que está aqui é verdade.
@@ -190,7 +195,9 @@ function contexto(
   }
   lineas.push(
     "- Solo hablas del negocio y de lo que el cliente necesita de él. Si te piden otra cosa, dilo con amabilidad en una frase y vuelve a lo vuestro.",
-    "- No prometas recordatorios ni mensajes para más adelante: nadie los enviaría. Si necesita cambiar algo, que escriba por aquí.",
+    entregas?.lembreteActivo
+      ? "- Só podes prometer o lembrete automático da entrega (cerca de 2 horas antes). Outros avisos ou mensagens para mais tarde, não: ninguém os enviaria. Se precisar de mudar algo, que escreva por aqui."
+      : "- No prometas recordatorios ni mensajes para más adelante: nadie los enviaría. Si necesita cambiar algo, que escriba por aquí.",
   );
   if (cfg.agente.trato === "usted") lineas.push("- Trata al cliente de usted, aunque más arriba diga otra cosa.");
   lineas.push(
@@ -292,7 +299,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
 
   const agente = new ToolLoopAgent({
     model: entrada.modelo ?? modeloDeIA(idModelo),
-    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido, catalogo: catalogoEntregas } : undefined)}`,
+    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido, catalogo: catalogoEntregas, lembreteActivo: entrada.lembreteActivo } : undefined)}`,
     // Um local fora da tabela corta aqui: sai a frase curta do código e avisa-se uma pessoa.
     stopWhen: [isStepCount(MAXIMO_PASOS), () => localForaDaTabela],
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.
@@ -668,6 +675,7 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
           importesExtra: salida.importesExtra,
           moneda: cfg.moneda,
           vocabulario: cfg.vocabulario,
+          permiteLembrete: !!entrada.catalogoEntregas && !!entrada.lembreteActivo,
         }) ??
         (obligado && !salida.pasoAPersona && !salida.spam
           ? `${obligado.motivo}: según tus instrucciones toca pasarlo a una persona. Usa pasar_a_persona ahora, sin preguntarle, y despídete con algo como «${frasePase}».`

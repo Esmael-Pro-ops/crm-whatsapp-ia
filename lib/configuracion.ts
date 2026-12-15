@@ -73,11 +73,14 @@ export interface ConfiguracionSistema {
   asistente: { activo: boolean; pausadoEn: number | null; modelo: IdModelo | null /* null = MODELO de .env, si no Haiku */ };
   avisos: { comercial: { telefono: string | null /* null = TELEFONO_COMERCIAL de .env; "" = sin aviso */; detalle: "completo" | "minimo" } };
   primerCliente: { contestado: boolean };  // «Ha llegado tu primer cliente de verdad…» ya contestado
+  /** Mensagens automáticas (follow-up e lembrete de entrega): ligadas por defeito, desligam-se nas Definições. */
+  automaticas: { followup: boolean; lembrete: boolean };
 }
 export type CambiosSistema = {
   asistente?: { modelo?: IdModelo | null };
   avisos?: { comercial?: { telefono?: string | null; detalle?: "completo" | "minimo" } };
   primerCliente?: { contestado?: boolean };
+  automaticas?: { followup?: boolean; lembrete?: boolean };
 }; // los campos en vivo (activo, pausadoEn) no entran: solo POST /api/asistente/activo
 export interface ConfiguracionGuardada { version: 1; rev: number; perfiles: Record<string, ConfiguracionPerfil>; sistema: ParcialProfundo<ConfiguracionSistema> }
 /** PATCH de un perfil: objetos se fusionan, arrays se sustituyen, null borra. logoVersion solo por /api/logo. */
@@ -139,6 +142,7 @@ export const SISTEMA_POR_DEFECTO: ConfiguracionSistema = {
   asistente: { activo: true, pausadoEn: null, modelo: null },
   avisos: { comercial: { telefono: null, detalle: "completo" } },
   primerCliente: { contestado: false },
+  automaticas: { followup: true, lembrete: true },
 };
 export const LIMITES = {
   nombreNegocio: 60, lema: 60, sustantivo: 30, etiquetaZona: 30, campos: 12, claveCampo: 40, etiquetaCampo: 40, unidad: 8, resumenes: 3,
@@ -342,6 +346,9 @@ export function resolverSistema(guardado: unknown, sector: SectorId): Configurac
     if (comercial.detalle === "completo" || comercial.detalle === "minimo") s.avisos.comercial.detalle = comercial.detalle;
     const primerCliente = esObjetoPlano(g.primerCliente) ? g.primerCliente : {};
     if (typeof primerCliente.contestado === "boolean") s.primerCliente.contestado = primerCliente.contestado;
+    const automaticas = esObjetoPlano(g.automaticas) ? g.automaticas : {};
+    if (typeof automaticas.followup === "boolean") s.automaticas.followup = automaticas.followup;
+    if (typeof automaticas.lembrete === "boolean") s.automaticas.lembrete = automaticas.lembrete;
   } catch {
     // Un valor raro no rompe la lectura: se queda lo que haya podido copiarse.
   }
@@ -989,6 +996,14 @@ export function revisarSistema(e: unknown, ctx?: { prefijo?: string }): { cambio
           }
           if (Object.keys(comercial).length) cambios.avisos = { comercial };
         }
+      } else if (clave === "automaticas") {
+        if (!esObjetoPlano(valor)) return noSePuede(ruta);
+        for (const [sub, x] of Object.entries(valor)) {
+          if (x === undefined) continue;
+          if (sub !== "followup" && sub !== "lembrete") return noSePuede(`${ruta}.${sub}`);
+          if (typeof x !== "boolean") return fallo(SI_O_NO, `${ruta}.${sub}`);
+          cambios.automaticas = { ...cambios.automaticas, [sub]: x };
+        }
       } else if (clave === "primerCliente") {
         if (!esObjetoPlano(valor)) return noSePuede(ruta);
         for (const [sub, x] of Object.entries(valor)) {
@@ -1206,6 +1221,7 @@ const ARBOL_SISTEMA: Arbol = {
     },
   },
   primerCliente: { contestado: (v) => typeof v === "boolean" },
+  automaticas: { followup: (v) => typeof v === "boolean", lembrete: (v) => typeof v === "boolean" },
 };
 
 /** Se queda con cada campo válido; lo demás se descarta campo a campo y se avisa. */

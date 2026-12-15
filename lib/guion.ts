@@ -355,6 +355,8 @@ export interface RevisionRespuesta {
   importesExtra?: number[];
   moneda?: Moneda;
   vocabulario?: Vocabulario;
+  /** Com o lembrete de entrega ligado, prometer o lembrete é verdade: o agendador envia-o. */
+  permiteLembrete?: boolean;
 }
 
 /** Red de seguridad por si el modelo se sale del guion. Devuelve el problema o null. */
@@ -405,7 +407,7 @@ export function revisarRespuesta(r: RevisionRespuesta): string | null {
     return `Has confirmado ${fc.un} ${v.cita.singular} sin usar reservar_visita. Si el cliente ha elegido hueco, usa la herramienta antes de confirmar; si no, vuelve a ofrecerle los huecos.`;
   }
   // 6. Prometer un aviso que nadie va a enviar, haya reservado o pasado a una persona o no.
-  if (c.PROMETE_RECORDATORIO.test(r.texto)) {
+  if (!r.permiteLembrete && c.PROMETE_RECORDATORIO.test(r.texto)) {
     return "Has prometido un aviso para más adelante y nadie lo va a enviar. No prometas recordatorios ni mensajes: si necesita cambiar algo, que escriba por aquí.";
   }
   // 7. Prometer que alguien le escribe sin pasarlo a una persona.
