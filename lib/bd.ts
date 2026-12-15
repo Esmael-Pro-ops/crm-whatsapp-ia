@@ -313,9 +313,28 @@ const ESQUEMA = [
   )`,
   "CREATE INDEX IF NOT EXISTS mensagens_automaticas_por_lead ON mensagens_automaticas (lead_id, tipo)",
   "CREATE INDEX IF NOT EXISTS mensagens_automaticas_por_entrega ON mensagens_automaticas (entrega_id)",
+  // Recepcionista telefónica IA (GPT-Live SIP): uma linha por chamada (a sessão da OpenAI é a
+  // chave, para o webhook repetido não duplicar). Guarda chamador, duração, estado, resumo/
+  // transcrição, entrega criada ou motivo de passagem a pessoa. Nunca segredos.
+  `CREATE TABLE IF NOT EXISTS chamadas_recepcionista (
+    sessao_id text PRIMARY KEY,
+    chamador text,
+    estado text NOT NULL CHECK (estado IN ('recebida', 'recusada', 'em_curso', 'terminada', 'passou_a_pessoa', 'falhou')),
+    motivo text,
+    resumo text,
+    transcricao text,
+    entrega_id text,
+    duracao_seg integer NOT NULL DEFAULT 0,
+    iniciado_em bigint NOT NULL,
+    terminado_em bigint,
+    atualizado_em bigint NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS chamadas_recepcionista_por_inicio ON chamadas_recepcionista (iniciado_em)",
+  // Avisos únicos da recepcionista (ex.: teto de minutos do mês atingido, uma vez por mês).
+  "CREATE TABLE IF NOT EXISTS recepcionista_avisos (chave text PRIMARY KEY, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas", "chamadas_recepcionista", "recepcionista_avisos"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1612,6 +1631,100 @@ export async function registarRespostaLembrete(
   return registado;
 }
 
+
+// ---- Recepcionista telefónica IA (GPT-Live SIP) ----
+
+export type EstadoChamadaRecepcionista = "recebida" | "recusada" | "em_curso" | "terminada" | "passou_a_pessoa" | "falhou";
+
+export interface ChamadaRecepcionista {
+  sessaoId: string;
+  chamador: string | null;
+  estado: EstadoChamadaRecepcionista;
+  motivo: string | null;
+  resumo: string | null;
+  transcricao: string | null;
+  entregaId: string | null;
+  duracaoSeg: number;
+  iniciadoEm: number;
+  terminadoEm: number | null;
+  atualizadoEm: number;
+}
+
+interface FilaChamada {
+  sessao_id: string; chamador: string | null; estado: EstadoChamadaRecepcionista; motivo: string | null;
+  resumo: string | null; transcricao: string | null; entrega_id: string | null; duracao_seg: number;
+  iniciado_em: number; terminado_em: number | null; atualizado_em: number;
+}
+
+const aChamada = (f: FilaChamada): ChamadaRecepcionista => ({
+  sessaoId: f.sessao_id, chamador: f.chamador, estado: f.estado, motivo: f.motivo, resumo: f.resumo,
+  transcricao: f.transcricao, entregaId: f.entrega_id, duracaoSeg: Number(f.duracao_seg),
+  iniciadoEm: Number(f.iniciado_em), terminadoEm: f.terminado_em === null ? null : Number(f.terminado_em),
+  atualizadoEm: Number(f.atualizado_em),
+});
+
+/** Reclama a chamada pela sessão: webhook repetido devolve a linha existente sem duplicar. */
+export async function reclamarChamadaRecepcionista(sessaoId: string, chamador: string | null, agora: number): Promise<{ chamada: ChamadaRecepcionista; nova: boolean }> {
+  const inseridas = await filas<FilaChamada>(
+    `INSERT INTO chamadas_recepcionista (sessao_id, chamador, estado, iniciado_em, atualizado_em)
+     VALUES ($1, $2, 'recebida', $3, $3) ON CONFLICT (sessao_id) DO NOTHING RETURNING *`,
+    [sessaoId, chamador, agora],
+  );
+  if (inseridas[0]) return { chamada: aChamada(inseridas[0]), nova: true };
+  const [existente] = await filas<FilaChamada>("SELECT * FROM chamadas_recepcionista WHERE sessao_id = $1", [sessaoId]);
+  return { chamada: aChamada(existente), nova: false };
+}
+
+export async function lerChamadaRecepcionista(sessaoId: string): Promise<ChamadaRecepcionista | null> {
+  const [f] = await filas<FilaChamada>("SELECT * FROM chamadas_recepcionista WHERE sessao_id = $1", [sessaoId]);
+  return f ? aChamada(f) : null;
+}
+
+export async function atualizarChamadaRecepcionista(
+  sessaoId: string,
+  cambios: Partial<Pick<ChamadaRecepcionista, "estado" | "motivo" | "resumo" | "transcricao" | "entregaId" | "duracaoSeg" | "terminadoEm">>,
+  agora = Date.now(),
+): Promise<ChamadaRecepcionista | null> {
+  const columnas: Record<string, string> = {
+    estado: "estado", motivo: "motivo", resumo: "resumo", transcricao: "transcricao",
+    entregaId: "entrega_id", duracaoSeg: "duracao_seg", terminadoEm: "terminado_em",
+  };
+  const sets: string[] = [];
+  const valores: unknown[] = [];
+  for (const [clave, valor] of Object.entries(cambios)) {
+    if (valor === undefined || !columnas[clave]) continue;
+    valores.push(typeof valor === "string" ? valor.slice(0, clave === "transcricao" ? 8000 : 1000) : valor);
+    sets.push(`${columnas[clave]} = $${valores.length}`);
+  }
+  valores.push(agora, sessaoId);
+  const [f] = await filas<FilaChamada>(
+    `UPDATE chamadas_recepcionista SET ${sets.length ? `${sets.join(", ")}, ` : ""}atualizado_em = $${valores.length - 1} WHERE sessao_id = $${valores.length} RETURNING *`,
+    valores,
+  );
+  if (f) avisarCambio("leads");
+  return f ? aChamada(f) : null;
+}
+
+export async function lerChamadasRecepcionista(limite = 50): Promise<ChamadaRecepcionista[]> {
+  const r = await filas<FilaChamada>("SELECT * FROM chamadas_recepcionista ORDER BY iniciado_em DESC LIMIT $1", [Math.min(Math.max(limite, 1), 200)]);
+  return r.map(aChamada);
+}
+
+/** Segundos de voz já usados desde `desde` (início do mês): a base do teto de minutos. */
+export async function segundosRecepcionistaDesde(desde: number): Promise<number> {
+  const [f] = await filas<{ total: number | string | null }>(
+    "SELECT COALESCE(SUM(duracao_seg), 0) AS total FROM chamadas_recepcionista WHERE iniciado_em >= $1",
+    [desde],
+  );
+  return Number(f?.total ?? 0);
+}
+
+/** true só na primeira vez (ex.: avisar do teto uma vez por mês). */
+export async function reclamarAvisoRecepcionista(chave: string, agora = Date.now()): Promise<boolean> {
+  const n = await ejecutar("INSERT INTO recepcionista_avisos (chave, criado_em) VALUES ($1, $2) ON CONFLICT (chave) DO NOTHING", [chave, agora]);
+  return n > 0;
+}
+
 /** Cambios que hacen el equipo o el entregador. Devuelve la entrega como queda, o null si no existe. */
 export async function editarEntregaDomicilio(
   id: string,
@@ -1974,7 +2087,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas", "chamadas_recepcionista", "recepcionista_avisos"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {
