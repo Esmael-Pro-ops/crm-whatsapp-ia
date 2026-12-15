@@ -4,6 +4,7 @@ import {
   apagarLancamento,
   guardarConfigFinancas,
   dinheiroDaEmpresa,
+  fechoPendenteTpa,
   dinheiroDosEntregadores,
   guardarLancamento,
   leerCatalogoEntregas,
@@ -66,12 +67,13 @@ export async function GET(request: Request) {
   for (const l of despesasFixasEmFalta(config.despesasFixas, new Set([...ja.map((x) => x.id), ...config.fixasApagadas]), hoy, Date.now())) await guardarLancamento(l);
   await sincronizarSeFaltar(hoy);
 
-  const [lancamentos, entregas, catalogo, dinheiro, empresa, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
+  const [lancamentos, entregas, catalogo, dinheiro, empresa, fechoTpa, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
     leerLancamentos(),
     leerEntregasDomicilio(),
     leerCatalogoEntregas(),
     dinheiroDosEntregadores(),
     dinheiroDaEmpresa(),
+    fechoPendenteTpa(),
     leerGastoAnuncios(),
     leerPagamentosEntregador(),
     leerEntregadores(),
@@ -90,15 +92,17 @@ export async function GET(request: Request) {
       dashboard: calcularDashboard(base, desde, hasta, hoy),
       saldoCaixa,
       comEntregadores,
-      // Onde está o saldo: com os entregadores, em mão com a empresa e na conta bancária.
+      // Onde está o saldo: entregadores, em mão com a empresa, fecho pendente do TPA e conta.
       reparticao: repartirSaldo({
         saldoCaixa,
         comEntregadores,
         recebidoDosEntregadores: empresa.recebidoDosEntregadores,
         dinheiroSemEntregador: empresa.dinheiroSemEntregador,
         depositos: empresa.depositos,
+        fechoPendente: fechoTpa.pendente,
       }),
       ultimosDepositos: empresa.ultimosDepositos,
+      ultimosFechosTpa: fechoTpa.ultimosFechos,
       entregadores: ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy)),
       lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
       // Um produto que já não se vende (fora do catálogo) e sem stock não aparece.

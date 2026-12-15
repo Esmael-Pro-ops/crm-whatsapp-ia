@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleAlert,
   Coins,
+  CreditCard,
   Landmark,
   type LucideIcon,
   Megaphone,
@@ -37,8 +38,9 @@ interface Dados {
   dashboard: Dashboard;
   saldoCaixa: number;
   comEntregadores: number;
-  reparticao?: { comEntregadores: number; emMaoComigo: number; naConta: number };
+  reparticao?: { comEntregadores: number; emMaoComigo: number; fechoPendente: number; naConta: number };
   ultimosDepositos?: { valor: number; ts: number }[];
+  ultimosFechosTpa?: { valor: number; ts: number }[];
   entregadores: GanhosEntregador[];
   lancamentos: Lancamento[];
   stock: LinhaStock[];
@@ -226,7 +228,8 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                     )}
                   </div>
                 </div>
-                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={285} />
+                <CartaoFechoPendente pendente={d.reparticao.fechoPendente} ultimo={d.ultimosFechosTpa?.[0]} kz={kz} feito={carregar} />
+                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} />
               </>
             )}
             <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
@@ -1266,6 +1269,81 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/**
+ * «Fecho pendente»: o TPA entregue que ainda não caiu na conta. «Fecho realizado» regista
+ * quanto caiu no fecho do terminal (sai do pendente para a conta); «Ajustar pendente» diz
+ * quanto do caixa está pendente agora. Os dois com Confirmar/Cancelar.
+ */
+function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number; ultimo?: { valor: number; ts: number }; kz: (n: number) => string; feito: () => Promise<void> }) {
+  const [modo, setModo] = useState<"fecho" | "ajuste" | null>(null);
+  const [valor, setValor] = useState("");
+  const [erro, setErro] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  const fechar = () => { setModo(null); setValor(""); setErro(""); };
+  const abrir = (m: "fecho" | "ajuste") => { setModo(m); setValor(m === "fecho" ? String(Math.max(0, pendente)) : String(Math.max(0, pendente))); setErro(""); };
+  const confirmar = async () => {
+    const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+    if (modo === "fecho") {
+      if (!Number.isFinite(n) || n <= 0) { setErro("Põe quanto caiu na conta"); return; }
+      if (n > pendente) { setErro(`O pendente é só ${kz(pendente)}`); return; }
+    } else if (!Number.isFinite(n) || n < 0) { setErro("Põe um valor válido (zero ou mais)"); return; }
+    setAGuardar(true);
+    setErro("");
+    try {
+      await pedir("/api/financas/fecho-tpa", { method: "POST", body: JSON.stringify(modo === "fecho" ? { valor: n } : { ajustePendente: n }) });
+      fechar();
+      await feito();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  return (
+    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "285ms" }}>
+      <div className="flex items-center gap-2">
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #7c5cbf 16%, transparent)", color: "#7c5cbf" }}>
+          <CreditCard className="size-4" aria-hidden />
+        </span>
+        <p className="text-[13px] text-secundario">Fecho pendente</p>
+      </div>
+      <p className={`mt-2 text-[22px] leading-7 font-bold tabular-nums ${pendente < 0 ? "text-error-texto" : ""}`}>
+        <Contador valor={pendente} formato={kz} />
+      </p>
+      {pendente < 0 && <p className="mt-1 text-[13px] text-error-texto">Pendente negativo (correção depois do fecho). Acerta em «Ajustar pendente».</p>}
+      {modo === null ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <button type="button" disabled={pendente <= 0} onClick={() => abrir("fecho")} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-semibold hover:bg-lienzo disabled:cursor-default disabled:opacity-40">
+            Fecho realizado
+          </button>
+          <button type="button" onClick={() => abrir("ajuste")} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-lienzo">
+            Ajustar pendente
+          </button>
+          {ultimo && (
+            <span className="text-[13px] text-secundario tabular-nums">
+              Último fecho: {kz(ultimo.valor)} · {new Date(ultimo.ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })}
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="mt-2 flex flex-col gap-1.5">
+          <p className="text-[13px] text-secundario">{modo === "fecho" ? "Quanto caiu na conta neste fecho do TPA?" : "Quanto do caixa está pendente de fecho agora?"}</p>
+          <div className="flex flex-wrap gap-1.5">
+            <input autoFocus inputMode="decimal" value={valor} onChange={(ev) => setValor(ev.target.value)} placeholder="7 000" aria-label={modo === "fecho" ? "Quanto caiu na conta" : "Quanto está pendente"} className="w-28 rounded-[8px] border border-linea bg-white px-2.5 py-1.5 text-[14px] font-semibold tabular-nums" />
+            <button type="button" disabled={aGuardar || valor.trim() === ""} onClick={() => void confirmar()} className="cursor-pointer rounded-full bg-tinta px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50">
+              {aGuardar ? "A guardar…" : "Confirmar"}
+            </button>
+            <button type="button" onClick={fechar} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-lienzo">
+              Cancelar
+            </button>
+          </div>
+          {erro && <p role="alert" className="text-[13px] text-error-texto">{erro}</p>}
+        </div>
       )}
     </div>
   );

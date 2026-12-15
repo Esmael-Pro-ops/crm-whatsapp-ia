@@ -173,7 +173,7 @@ describe("repartição do saldo de caixa", () => {
 
   it("as três parcelas somam o saldo de caixa", () => {
     const r = repartirSaldo(base);
-    expect(r).toEqual({ comEntregadores: 9000, emMaoComigo: 16000, naConta: 75000 });
+    expect(r).toEqual({ comEntregadores: 9000, emMaoComigo: 16000, fechoPendente: 0, naConta: 75000 });
     expect(r.comEntregadores + r.emMaoComigo + r.naConta).toBe(base.saldoCaixa);
   });
 
@@ -197,22 +197,42 @@ describe("repartição do saldo de caixa", () => {
     // Saldo 35 000, tudo em físico: os entregadores já deram 50 000 e 15 000 saíram em
     // despesas pagas em dinheiro. Na conta fica 0 e com a empresa os 35 000 reais.
     const r = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 0 });
-    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 35000, naConta: 0 });
+    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 35000, fechoPendente: 0, naConta: 0 });
     expect(r.comEntregadores + r.emMaoComigo + r.naConta).toBe(35000);
   });
 
   it("com entregadores a trazer dinheiro, a conta fica a zero e o físico ajusta", () => {
     const r = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 10000, recebidoDosEntregadores: 40000, dinheiroSemEntregador: 0, depositos: 0 });
-    expect(r).toEqual({ comEntregadores: 10000, emMaoComigo: 25000, naConta: 0 });
+    expect(r).toEqual({ comEntregadores: 10000, emMaoComigo: 25000, fechoPendente: 0, naConta: 0 });
     // «Ele deu-me» os 10 000: passa para com a empresa, a conta continua a zero.
     const depois = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 0 });
-    expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 35000, naConta: 0 });
+    expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 35000, fechoPendente: 0, naConta: 0 });
   });
 
   it("depositar o físico põe tudo na conta, sem negativos pelo caminho", () => {
     // O «Depositei» regista o em mão bruto (50 000); a repartição mostra o físico real
     // (35 000) antes e os mesmos 35 000 na conta depois.
     const depois = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 50000 });
-    expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 0, naConta: 35000 });
+    expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 0, fechoPendente: 0, naConta: 35000 });
+  });
+
+  it("TPA pendente sai da conta; o fecho move-o para a conta sem mudar o total", () => {
+    // Saldo 50 000: 7 000 de TPA ainda por fechar não estão na conta.
+    const antes = repartirSaldo({ saldoCaixa: 50000, comEntregadores: 0, recebidoDosEntregadores: 0, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: 7000 });
+    expect(antes).toEqual({ comEntregadores: 0, emMaoComigo: 0, fechoPendente: 7000, naConta: 43000 });
+    const depois = repartirSaldo({ saldoCaixa: 50000, comEntregadores: 0, recebidoDosEntregadores: 0, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: 0 });
+    expect(depois.naConta).toBe(50000);
+    expect(depois.comEntregadores + depois.emMaoComigo + depois.fechoPendente + depois.naConta).toBe(50000);
+  });
+
+  it("com saídas a esgotar a conta, o pendente fica e o físico absorve; conta nunca negativa", () => {
+    const r = repartirSaldo({ saldoCaixa: 20000, comEntregadores: 0, recebidoDosEntregadores: 30000, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: 7000 });
+    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 13000, fechoPendente: 7000, naConta: 0 });
+  });
+
+  it("pendente negativo (correção depois do fecho) mostra-se, não se esconde", () => {
+    const r = repartirSaldo({ saldoCaixa: 43000, comEntregadores: 0, recebidoDosEntregadores: 0, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: -7000 });
+    expect(r.fechoPendente).toBe(-7000);
+    expect(r.comEntregadores + r.emMaoComigo + r.fechoPendente + r.naConta).toBe(43000);
   });
 });
