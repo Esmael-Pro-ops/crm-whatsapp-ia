@@ -24,6 +24,7 @@ import { ErrorWhatsApp, enviarTexto, marcarLeido } from "./whatsapp";
 
 const HORA_MS = 60 * 60_000;
 const MOTIVO_BORRAR_DATOS = "Pide que borres sus datos";
+const MOTIVO_FALHA_IA = "A IA falhou a responder: a conversa passou para ti";
 
 /** Lo que se guarda de cada mensaje entrante. Un audio se guarda ya transcrito. */
 async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean }> {
@@ -304,8 +305,17 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         } catch (error) {
           if (senal.aborted) return;
           logError(`del agente con ${lead.nombre}`, error);
-          texto = frases.fallo;
+          // Falha da IA (depois do reintento interno): o cliente lê a frase curta de passagem e a
+          // conversa fica com uma pessoa, avisada por push (mutação de estado) e pelo aviso habitual.
+          // Não se repete: quem já está com uma pessoa nem chega aqui.
+          texto = frases.pase;
           fallo = falloDeClaude(error);
+          salida = {
+            texto,
+            mutaciones: [{ t: "estado", leadId, estado: "persona", ts: Date.now(), motivo: MOTIVO_FALHA_IA }],
+            eventos: [`⚠ PASADO A PERSONA (falha da IA): ${lead.nombre}`],
+            persona: MOTIVO_FALHA_IA,
+          };
         }
       }
 
@@ -319,19 +329,6 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         return;
       }
       if (senal.aborted) return;
-
-      // Un local fuera de la tabla: no se contesta nada; pasa a una persona y se la avisa.
-      if (salida?.silencio) {
-        buzon.empezarEnvio(ejecucion, lote);
-        await guardarMutaciones(salida.mutaciones);
-        log(`Sin responder a ${lead.nombre}: ${salida.persona ?? "pasado a una persona"}`);
-        for (const evento of salida.eventos) logAviso(evento);
-        if (salida.persona) {
-          const actualizado = (await leerLead(leadId)) ?? lead;
-          avisarSinEsperar(actualizado, salida.persona, entrantes.map((e) => e.mensaje.texto).join(" "), config);
-        }
-        return;
-      }
 
       texto = presentar(texto, lead, config, negocio);
 

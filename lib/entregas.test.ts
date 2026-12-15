@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarZona, calcularEntrega, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, type CatalogoEntregas } from "./entregas";
+import { buscarZona, calcularEntrega, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, type CatalogoEntregas } from "./entregas";
 import { importesCitados } from "./guion";
 
 describe("zonas", () => {
@@ -63,6 +63,17 @@ describe("días, horas y catálogo", () => {
     expect(horaValida("15:00")).toBe(true);
     expect(horaValida("")).toBe(true);
     expect(horaValida("25:00")).toBe(false);
+  });
+
+  it("hoje numa hora já passada recusa (via da IA); sem «agora» não mexe", () => {
+    const agora = { fecha: "2026-12-05", hora: "11:00" }; // sábado
+    expect(revisarHorario("2026-12-05", "10:00", agora)).toContain("já passou");
+    expect(revisarHorario("2026-12-05", "11:00", agora)).toContain("já passou");
+    expect(revisarHorario("2026-12-05", "12:00", agora)).toBe("");
+    expect(revisarHorario("2026-12-07", "09:00", agora)).toBe("");
+    expect(revisarHorario("2026-12-05", "", agora)).toBe("");
+    // Sem o agora (outras vias), a hora de hoje continua a valer pelo horário.
+    expect(revisarHorario("2026-12-05", "10:00")).toBe("");
   });
 
   it("el catálogo por defecto es válido y uno roto no", () => {

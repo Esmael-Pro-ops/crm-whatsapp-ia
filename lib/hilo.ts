@@ -76,6 +76,26 @@ export function ventana24h(lead: Pick<Lead, "mensajes">, ahora: number): { abier
   return { abierta: ahora < hasta, hasta };
 }
 
+/** A partir de quantas horas para fechar a janela de 24h o cartão avisa (selo na fila). */
+export const HORAS_AVISO_JANELA = 3;
+
+/**
+ * O selo da janela de 24h para quem espera resposta: «a fechar» quando faltam
+ * HORAS_AVISO_JANELA ou menos, «fechada» quando já fechou, null nos restantes casos
+ * (sem mensagem do cliente ou janela folgada). Só visual: não muda a ordem da fila.
+ */
+export function avisoJanela24h(
+  lead: Pick<Lead, "mensajes">,
+  ahora: number,
+): { tipo: "a-fechar"; horas: number } | { tipo: "fechada" } | null {
+  const { abierta, hasta } = ventana24h(lead, ahora);
+  if (hasta === null) return null;
+  if (!abierta) return { tipo: "fechada" };
+  const faltamMs = hasta - ahora;
+  if (faltamMs > HORAS_AVISO_JANELA * 3_600_000) return null;
+  return { tipo: "a-fechar", horas: Math.max(1, Math.ceil(faltamMs / 3_600_000)) };
+}
+
 // ---- El hilo pintado: días, grupos y la ventana (fase 3) ----
 
 /** Mensajes seguidos del mismo remitente a menos de esto se pintan juntos, como en WhatsApp. */
