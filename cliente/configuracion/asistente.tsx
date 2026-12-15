@@ -45,6 +45,7 @@ export function BloqueAsistente(
     <>
       <Contesta {...p} />
       <Automaticas {...p} />
+      <Recepcionista {...p} />
       <Informacion {...p} />
       <Trato {...p} />
       <Avisos {...p} />
@@ -151,6 +152,157 @@ function Automaticas(p: PropsBloque): JSX.Element {
         etiqueta="Lembrete de entrega"
         ajuda="No dia da entrega, cerca de 2 h antes da hora marcada, a confirmar produto, local e valor. Se o cliente confirmar, fica registado no cartão; se quiser mudar, a conversa passa para ti."
       />
+    </>
+  );
+}
+
+
+// ─── Recepcionista telefónica IA (GPT-Live SIP) ───────────────────────────────────────────────────
+
+interface ChamadaPainel {
+  sessaoId: string;
+  chamador: string | null;
+  estado: string;
+  motivo: string | null;
+  resumo: string | null;
+  entregaId: string | null;
+  duracaoSeg: number;
+  iniciadoEm: number;
+}
+
+const ESTADOS_CHAMADA: Record<string, string> = {
+  recebida: "Recebida",
+  recusada: "Recusada",
+  em_curso: "Em curso",
+  terminada: "Terminada",
+  passou_a_pessoa: "Passou a pessoa",
+  falhou: "Falhou",
+};
+
+function CampoMinutos({ etiqueta, ajuda, campo, max, datos, recargar }: PropsBloque & { etiqueta: string; ajuda: string; campo: "minutosMes" | "minutosChamada"; max: number }): JSX.Element {
+  const id = useId();
+  const idAjuda = useId();
+  const g = useGuardado();
+  const real = datos.activa.sistema.recepcionista[campo];
+  return (
+    <Fila etiqueta={etiqueta} para={id} ayuda={ajuda} idAyuda={idAjuda} g={g} en="linea">
+      <div className="w-24">
+        <CampoTexto
+          id={id}
+          valor={String(real)}
+          inputMode="numeric"
+          max={5}
+          idAyuda={idAjuda}
+          g={g}
+          guardar={async (texto) => {
+            const n = Number(texto.trim());
+            if (!Number.isInteger(n) || n < 1 || n > max) {
+              g.fallar(`Entre 1 e ${max} minutos`);
+              return false;
+            }
+            const bien = await g.ejecutar(() => guardarCampo(`sistema.recepcionista.${campo}`, n));
+            if (bien) void recargar();
+            return bien;
+          }}
+        />
+      </div>
+    </Fila>
+  );
+}
+
+function Recepcionista(p: PropsBloque): JSX.Element {
+  const idEtiqueta = useId();
+  const idAjuda = useId();
+  const g = useGuardado();
+  const real = p.datos.activa.sistema.recepcionista.activa;
+  const [activa, setActiva] = useState(real);
+  const enCurso = useRef(false);
+  const [chamadas, setChamadas] = useState<ChamadaPainel[] | null>(null);
+  const [minutosMes, setMinutosMes] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enCurso.current) setActiva(real);
+  }, [real]);
+  useEffect(() => {
+    let vivo = true;
+    fetch("/api/recepcionista", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d: { chamadas?: ChamadaPainel[]; minutosUsadosMes?: number }) => {
+        if (!vivo) return;
+        setChamadas(Array.isArray(d.chamadas) ? d.chamadas : []);
+        setMinutosMes(typeof d.minutosUsadosMes === "number" ? d.minutosUsadosMes : null);
+      })
+      .catch(() => {
+        if (vivo) setChamadas([]);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+  const teto = p.datos.activa.sistema.recepcionista.minutosMes;
+  return (
+    <>
+      <Fila
+        etiqueta="Recepcionista telefónica IA"
+        idEtiqueta={idEtiqueta}
+        ayuda="Atende só as chamadas encaminhadas quando não atendes, em português, e marca entregas no CRM. Desligada, nenhuma chamada é atendida pela IA. Precisa de encaminhamento na Africell, número SIP e chave própria no servidor (ver docs/recepcionista-telefonica.md)."
+        idAyuda={idAjuda}
+        g={g}
+        en="linea"
+      >
+        <Interruptor
+          marcado={activa}
+          idEtiqueta={idEtiqueta}
+          describe={[idAjuda, g.error ? g.idError : ""].filter(Boolean).join(" ")}
+          desactivado={g.estado === "guardando"}
+          cambiar={async (v) => {
+            const antes = activa;
+            setActiva(v);
+            enCurso.current = true;
+            const bien = await g.ejecutar(() => guardarCampo("sistema.recepcionista.activa", v));
+            enCurso.current = false;
+            if (!bien) setActiva(antes);
+            else void p.recargar();
+          }}
+        />
+      </Fila>
+      <CampoMinutos
+        {...p}
+        campo="minutosMes"
+        max={10000}
+        etiqueta="Teto de minutos por mês"
+        ajuda={minutosMes === null ? "Ao atingir o teto, as chamadas novas são recusadas e recebes um aviso." : `Este mês: ${minutosMes} de ${teto} minutos usados. Ao atingir o teto, as chamadas novas são recusadas e recebes um aviso.`}
+      />
+      <CampoMinutos
+        {...p}
+        campo="minutosChamada"
+        max={30}
+        etiqueta="Duração máxima por chamada (minutos)"
+        ajuda="Passado este tempo, a chamada é desligada automaticamente."
+      />
+      <div className="py-4">
+        <span className="text-[14px] leading-5 font-medium">Últimas chamadas da recepcionista</span>
+        {chamadas === null ? (
+          <p className="mt-2 text-[13px] leading-[18px] text-secundario">A carregar…</p>
+        ) : chamadas.length === 0 ? (
+          <p className="mt-2 text-[13px] leading-[18px] text-secundario">Ainda nenhuma chamada registada.</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-linea">
+            {chamadas.slice(0, 10).map((c) => (
+              <li key={c.sessaoId} className="py-2 text-[13px] leading-[18px]">
+                <span className="font-medium">{c.chamador ? `+${c.chamador}` : "Número desconhecido"}</span>
+                {" · "}
+                {ESTADOS_CHAMADA[c.estado] ?? c.estado}
+                {c.duracaoSeg > 0 ? ` · ${Math.ceil(c.duracaoSeg / 60)} min` : ""}
+                {" · "}
+                {new Date(c.iniciadoEm).toLocaleString("pt-PT")}
+                {c.entregaId ? " · entrega marcada" : ""}
+                {c.motivo ? <span className="block text-secundario">{c.motivo}</span> : null}
+                {c.resumo ? <span className="block text-secundario">{c.resumo}</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </>
   );
 }

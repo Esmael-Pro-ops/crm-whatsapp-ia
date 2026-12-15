@@ -75,12 +75,15 @@ export interface ConfiguracionSistema {
   primerCliente: { contestado: boolean };  // «Ha llegado tu primer cliente de verdad…» ya contestado
   /** Mensagens automáticas (follow-up e lembrete de entrega): ligadas por defeito, desligam-se nas Definições. */
   automaticas: { followup: boolean; lembrete: boolean };
+  /** Recepcionista telefónica IA (GPT-Live SIP): DESLIGADA por defeito; tetos de custo em minutos. */
+  recepcionista: { activa: boolean; minutosMes: number; minutosChamada: number };
 }
 export type CambiosSistema = {
   asistente?: { modelo?: IdModelo | null };
   avisos?: { comercial?: { telefono?: string | null; detalle?: "completo" | "minimo" } };
   primerCliente?: { contestado?: boolean };
   automaticas?: { followup?: boolean; lembrete?: boolean };
+  recepcionista?: { activa?: boolean; minutosMes?: number; minutosChamada?: number };
 }; // los campos en vivo (activo, pausadoEn) no entran: solo POST /api/asistente/activo
 export interface ConfiguracionGuardada { version: 1; rev: number; perfiles: Record<string, ConfiguracionPerfil>; sistema: ParcialProfundo<ConfiguracionSistema> }
 /** PATCH de un perfil: objetos se fusionan, arrays se sustituyen, null borra. logoVersion solo por /api/logo. */
@@ -143,6 +146,7 @@ export const SISTEMA_POR_DEFECTO: ConfiguracionSistema = {
   avisos: { comercial: { telefono: null, detalle: "completo" } },
   primerCliente: { contestado: false },
   automaticas: { followup: true, lembrete: true },
+  recepcionista: { activa: false, minutosMes: 100, minutosChamada: 5 },
 };
 export const LIMITES = {
   nombreNegocio: 60, lema: 60, sustantivo: 30, etiquetaZona: 30, campos: 12, claveCampo: 40, etiquetaCampo: 40, unidad: 8, resumenes: 3,
@@ -349,6 +353,10 @@ export function resolverSistema(guardado: unknown, sector: SectorId): Configurac
     const automaticas = esObjetoPlano(g.automaticas) ? g.automaticas : {};
     if (typeof automaticas.followup === "boolean") s.automaticas.followup = automaticas.followup;
     if (typeof automaticas.lembrete === "boolean") s.automaticas.lembrete = automaticas.lembrete;
+    const recepcionista = esObjetoPlano(g.recepcionista) ? g.recepcionista : {};
+    if (typeof recepcionista.activa === "boolean") s.recepcionista.activa = recepcionista.activa;
+    if (Number.isInteger(recepcionista.minutosMes) && (recepcionista.minutosMes as number) >= 1 && (recepcionista.minutosMes as number) <= 10000) s.recepcionista.minutosMes = recepcionista.minutosMes as number;
+    if (Number.isInteger(recepcionista.minutosChamada) && (recepcionista.minutosChamada as number) >= 1 && (recepcionista.minutosChamada as number) <= 30) s.recepcionista.minutosChamada = recepcionista.minutosChamada as number;
   } catch {
     // Un valor raro no rompe la lectura: se queda lo que haya podido copiarse.
   }
@@ -1004,6 +1012,19 @@ export function revisarSistema(e: unknown, ctx?: { prefijo?: string }): { cambio
           if (typeof x !== "boolean") return fallo(SI_O_NO, `${ruta}.${sub}`);
           cambios.automaticas = { ...cambios.automaticas, [sub]: x };
         }
+      } else if (clave === "recepcionista") {
+        if (!esObjetoPlano(valor)) return noSePuede(ruta);
+        for (const [sub, x] of Object.entries(valor)) {
+          if (x === undefined) continue;
+          if (sub === "activa") {
+            if (typeof x !== "boolean") return fallo(SI_O_NO, `${ruta}.activa`);
+            cambios.recepcionista = { ...cambios.recepcionista, activa: x };
+          } else if (sub === "minutosMes" || sub === "minutosChamada") {
+            const max = sub === "minutosMes" ? 10000 : 30;
+            if (!Number.isInteger(x) || (x as number) < 1 || (x as number) > max) return fallo(`Entre 1 e ${max} minutos`, `${ruta}.${sub}`);
+            cambios.recepcionista = { ...cambios.recepcionista, [sub]: x as number };
+          } else return noSePuede(`${ruta}.${sub}`);
+        }
       } else if (clave === "primerCliente") {
         if (!esObjetoPlano(valor)) return noSePuede(ruta);
         for (const [sub, x] of Object.entries(valor)) {
@@ -1222,6 +1243,11 @@ const ARBOL_SISTEMA: Arbol = {
   },
   primerCliente: { contestado: (v) => typeof v === "boolean" },
   automaticas: { followup: (v) => typeof v === "boolean", lembrete: (v) => typeof v === "boolean" },
+  recepcionista: {
+    activa: (v) => typeof v === "boolean",
+    minutosMes: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000,
+    minutosChamada: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 30,
+  },
 };
 
 /** Se queda con cada campo válido; lo demás se descarta campo a campo y se avisa. */

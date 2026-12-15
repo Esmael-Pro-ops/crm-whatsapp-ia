@@ -22,7 +22,7 @@ export type DecisionAcceso =
   | { tipo: "redirige"; a: string };
 
 const LOCALES = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const PUBLICAS = new Set(["/webhook", "/api/whatsapp/webhook"]);
+const PUBLICAS = new Set(["/webhook", "/api/whatsapp/webhook", "/api/recepcionista/webhook"]);
 /** /webhook/<secreto> (coexistencia): la ruta comprueba el secreto. */
 const WEBHOOK_SECRETO = /^\/webhook\/[A-Za-z0-9_-]{1,128}$/;
 const esWebhook = (ruta: string) => PUBLICAS.has(ruta) || WEBHOOK_SECRETO.test(ruta);
@@ -86,6 +86,8 @@ export const RUTAS_PUBLICAS_SERVIDOR: readonly string[] = [
   "* /webhook",
   "* /webhook/*",
   "* /api/whatsapp/webhook",
+  // A recepcionista telefónica: a OpenAI avisa aqui; a rota verifica a assinatura.
+  "* /api/recepcionista/webhook",
   "GET /api/estado?solo=firma",
   "GET /entrar",
   "POST /api/sesion",

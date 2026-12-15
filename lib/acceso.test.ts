@@ -322,6 +322,7 @@ describe("la lista pública es exactamente la de I21", () => {
       "* /webhook",
       "* /webhook/*",
       "* /api/whatsapp/webhook",
+      "* /api/recepcionista/webhook",
       "GET /api/estado?solo=firma",
       "GET /entrar",
       "POST /api/sesion",
