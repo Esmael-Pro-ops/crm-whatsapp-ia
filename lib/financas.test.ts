@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Entrega } from "./entregas";
 import {
+  CATEGORIA_PAGAMENTO_ENTREGADOR,
   CATEGORIA_PESSOAL,
   CONFIG_FINANCAS,
   caixa,
@@ -78,6 +79,24 @@ describe("dashboard", () => {
       retiradas: 2000,
       lucro: 14800 - 6000 - 5000 - 21000 - 5000,
     });
+  });
+
+  it("«Paguei»: a despesa aparece nas despesas, mas lucro e caixa não contam duas vezes", () => {
+    // Entrega: 2× Sabão, total 15 000 (taxa zona 3 000, adicional 200 do entregador).
+    // Ganho do entregador = 2×1000 + 3000 + 200 = 5 200; custo no lucro = 5 000 (sem a adicional).
+    const despesaPaguei = l({ id: "desp-pag-1", tipo: "despesa", categoria: CATEGORIA_PAGAMENTO_ENTREGADOR, descricao: "Pagamento ao entregador João", valor: 5200 });
+    const antes = calcularDashboard({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31");
+    const depois = calcularDashboard({ lancamentos: [...lanc, despesaPaguei], entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31");
+    // Despesas do mês sobem o valor pago e a categoria aparece; faturamento e lucro não mexem.
+    expect(depois.despesas).toBe(antes.despesas + 5200);
+    expect(depois.pagamentosEntregadores).toBe(5200);
+    expect(depois.porCategoria).toContainEqual({ categoria: CATEGORIA_PAGAMENTO_ENTREGADOR, valor: 5200 });
+    expect(depois.faturamento).toBe(antes.faturamento);
+    expect(depois.lucro).toBe(antes.lucro);
+    // Caixa: sai uma vez pelo pagamento; a despesa lançada não tira outra vez.
+    const caixaAntes = caixa({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config, pagamentos: [] });
+    const caixaDepois = caixa({ lancamentos: [...lanc, despesaPaguei], entregas: ents, gastoAnuncios: gasto, config, pagamentos: [{ valor: 5200 }] });
+    expect(caixaDepois).toBe(caixaAntes - 5200);
   });
 
   it("a caixa desconta as compras, os pagamentos e o pessoal", () => {

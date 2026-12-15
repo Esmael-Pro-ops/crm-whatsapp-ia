@@ -9,6 +9,15 @@ export type TipoLancamento = (typeof TIPOS_LANCAMENTO)[number];
 
 /** Gastos personales del dueño: salen de la caja, pero no son de la empresa (no cuentan en el beneficio). */
 export const CATEGORIA_PESSOAL = "Pessoal (retiradas do dono)";
+
+/**
+ * A despesa que nasce do botão «Paguei» (pagamento dos entregadores): aparece nas despesas e nos
+ * lançamentos do mês do pagamento, mas NÃO volta a baixar o lucro nem a caixa — o custo do
+ * entregador já baixa o lucro na entrega (ganhoDaEntrega) e o dinheiro já sai da caixa pelo
+ * registo em pagamentos_entregador. Sem esta categoria à parte, o mesmo valor contava duas vezes.
+ * Não está em CATEGORIAS_DESPESA: não se lança à mão, só pelo «Paguei».
+ */
+export const CATEGORIA_PAGAMENTO_ENTREGADOR = "Pagamento a entregadores";
 export const CATEGORIAS_DESPESA = ["Transporte e entregas", "Publicidade", "Salários", "Salário do dono", "Internet e telefone", "Embalagens", "Renda", "Outras", CATEGORIA_PESSOAL] as const;
 
 /** Compras que solo dicen lo que había en el almacén al empezar: suman stock y coste, no salen de la caja. */
@@ -369,6 +378,8 @@ export interface Dashboard {
   /** La parte de `anuncios` que es estimada (aún sin pago apuntado). */
   anunciosEstimados: number;
   despesas: number;
+  /** Parte de `despesas` que é pagamento a entregadores («Paguei»): já contada no lucro pela entrega. */
+  pagamentosEntregadores: number;
   outrasEntradas: number;
   /** Lo real de la empresa: ventas y entradas menos coste de producto, entregadores, anuncios y gastos. */
   lucro: number;
@@ -398,6 +409,7 @@ export function calcularDashboard(
   const despesasTodas = ls.filter((l) => l.tipo === "despesa");
   const retiradas = despesasTodas.filter((l) => l.categoria === CATEGORIA_PESSOAL).reduce((s, l) => s + l.valor, 0);
   const despesas = despesasTodas.filter((l) => l.categoria !== CATEGORIA_PESSOAL).reduce((s, l) => s + l.valor, 0);
+  const pagamentosEntregadores = despesasTodas.filter((l) => l.categoria === CATEGORIA_PAGAMENTO_ENTREGADOR).reduce((s, l) => s + l.valor, 0);
   const cats = new Map<string, number>();
   for (const l of despesasTodas) cats.set(l.categoria || "Outras", (cats.get(l.categoria || "Outras") ?? 0) + l.valor);
   const faturamento = entregues.reduce((s, e) => s + receitaDaEntrega(e), 0);
@@ -416,8 +428,11 @@ export function calcularDashboard(
     anuncios,
     anunciosEstimados: custo.estimado,
     despesas,
+    pagamentosEntregadores,
     outrasEntradas,
-    lucro: faturamento + outrasEntradas - cp - entregadores - anuncios - despesas,
+    // O pagamento ao entregador aparece em `despesas`, mas o custo já foi descontado em
+    // `entregadores` no mês da entrega: aqui sai outra vez para não contar duas vezes.
+    lucro: faturamento + outrasEntradas - cp - entregadores - anuncios - (despesas - pagamentosEntregadores),
     retiradas,
     compras: ls.filter((l) => l.tipo === "compra" && l.categoria !== CATEGORIA_STOCK_INICIAL).reduce((s, l) => s + l.valor, 0),
     porCategoria: [...cats].map(([categoria, valor]) => ({ categoria, valor })).sort((a, b) => b.valor - a.valor),
@@ -431,7 +446,11 @@ export function calcularDashboard(
 export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gastoAnuncios: { dia: string; centimos: number; moeda: string }[]; config: ConfigFinancas; pagamentos: { valor: number }[] }): number {
   const vendas = d.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
   // El stock inicial no se pagó desde la caja del CRM: ya estaba en el almacén.
-  const soma = (t: TipoLancamento) => d.lancamentos.filter((l) => l.tipo === t && !(t === "compra" && l.categoria === CATEGORIA_STOCK_INICIAL)).reduce((s, l) => s + l.valor, 0);
+  // A despesa do «Paguei» não sai outra vez da caixa: quem sai é `pagamentos` (logo abaixo).
+  const soma = (t: TipoLancamento) =>
+    d.lancamentos
+      .filter((l) => l.tipo === t && !(t === "compra" && l.categoria === CATEGORIA_STOCK_INICIAL) && !(t === "despesa" && l.categoria === CATEGORIA_PAGAMENTO_ENTREGADOR))
+      .reduce((s, l) => s + l.valor, 0);
   // Los anuncios salen de la caja cuando se paga a Meta, no cuando se gasta.
   const anuncios = custoDosAnuncios(d.gastoAnuncios, d.config, "9999-12-31").saidaCaixa;
   const pagos = d.pagamentos.reduce((s, p) => s + p.valor, 0);

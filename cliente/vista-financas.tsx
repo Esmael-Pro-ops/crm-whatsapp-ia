@@ -4,6 +4,7 @@ import {
   Bike,
   Building2,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -91,6 +92,8 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const [dia, setDia] = useState<string | null>(null);
   const [escolherDia, setEscolherDia] = useState(false);
   const [d, setD] = useState<Dados | null>(null);
+  const [saldoMinimizado, setSaldoMinimizado] = useState(false);
+  const [empresaMinimizado, setEmpresaMinimizado] = useState(false);
   const [erro, setErro] = useState("");
 
   const carregar = useCallback(async () => {
@@ -189,13 +192,16 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="dash-entra relative col-span-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#14213d] to-[#0b1324] px-5 py-5 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.25)] lg:col-span-1">
               <div aria-hidden className="absolute -top-10 -right-10 size-32 rounded-full bg-[#f97316]/25 blur-2xl" />
-              <p className="flex items-center gap-2 text-[15px] font-semibold text-white">
-                <Wallet className="size-5" aria-hidden /> Saldo de caixa
-              </p>
+              <div className="flex items-center gap-2 pr-8">
+                <p className="flex items-center gap-2 text-[15px] font-semibold text-white">
+                  <Wallet className="size-5" aria-hidden /> Saldo de caixa
+                </p>
+                <BotaoMinimizar titulo="Saldo de caixa" minimizado={saldoMinimizado} alternar={() => setSaldoMinimizado(!saldoMinimizado)} claro />
+              </div>
               <p className="mt-1 text-[32px] leading-9 font-bold tabular-nums">
                 <Contador valor={d.saldoCaixa} formato={kz} />
               </p>
-              <AcertarCaixa feito={carregar} />
+              {!saldoMinimizado && <AcertarCaixa feito={carregar} />}
             </div>
             <Kpi icone={TrendingUp} titulo="Faturamento" valor={r.faturamento} kz={kz} cor="#f97316" atraso={60} />
             <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
@@ -209,10 +215,12 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       <Building2 className="size-4" aria-hidden />
                     </span>
                     <p className="text-[13px] text-secundario">Com a empresa</p>
+                    <BotaoMinimizar titulo="Com a empresa" minimizado={empresaMinimizado} alternar={() => setEmpresaMinimizado(!empresaMinimizado)} />
                   </div>
                   <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
                     <Contador valor={d.reparticao.emMaoComigo} formato={kz} />
                   </p>
+                  {!empresaMinimizado && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <BotaoConfirmar
                       disabled={d.reparticao.emMaoComigo <= 0}
@@ -227,9 +235,10 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       </span>
                     )}
                   </div>
+                  )}
                 </div>
                 <CartaoFechoPendente pendente={d.reparticao.fechoPendente} ultimo={d.ultimosFechosTpa?.[0]} kz={kz} feito={carregar} />
-                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} />
+                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel />
               </>
             )}
             <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
@@ -307,9 +316,15 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       {l.tipo === "entrada" ? "+" : "−"}
                       {kz(l.valor)}
                     </span>
-                    <button type="button" onClick={() => void apagar(l.id)} aria-label="Apagar lançamento" className="cursor-pointer rounded-[8px] p-1.5 text-secundario hover:bg-fondo hover:text-error-texto">
-                      <Trash2 className="size-4" aria-hidden />
-                    </button>
+                    {l.categoria === "Pagamento a entregadores" ? (
+                      <span className="shrink-0 rounded-full bg-lienzo px-2 py-0.5 text-[11px] text-secundario" title="Nasceu do botão Paguei; não se apaga sozinha">
+                        Paguei
+                      </span>
+                    ) : (
+                      <button type="button" onClick={() => void apagar(l.id)} aria-label="Apagar lançamento" className="cursor-pointer rounded-[8px] p-1.5 text-secundario hover:bg-fondo hover:text-error-texto">
+                        <Trash2 className="size-4" aria-hidden />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -460,6 +475,21 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
         </ul>
       )}
     </Bloco>
+  );
+}
+
+/** Setinha de minimizar/maximizar dos cartões do dinheiro (minimizado fica nome + valor). */
+function BotaoMinimizar({ titulo, minimizado, alternar, claro = false }: { titulo: string; minimizado: boolean; alternar: () => void; claro?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={!minimizado}
+      aria-label={minimizado ? `Maximizar ${titulo}` : `Minimizar ${titulo}`}
+      onClick={alternar}
+      className={`ml-auto cursor-pointer rounded-full p-1 ${claro ? "text-white/80 hover:bg-white/10" : "hover:bg-lienzo"}`}
+    >
+      <ChevronDown aria-hidden className={`size-5 transition-transform ${claro ? "" : "text-secundario"} ${minimizado ? "" : "rotate-180"}`} />
+    </button>
   );
 }
 
@@ -1203,6 +1233,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
   const [valor, setValor] = useState("");
   const [erro, setErro] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
+  const [minimizado, setMinimizado] = useState(false);
   useEffect(() => {
     let vivo = true;
     pedir<{ entregadores: DinheiroEntregadorUi[] }>("/api/vendas/dinheiro")
@@ -1235,11 +1266,12 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
           <Bike className="size-4" aria-hidden />
         </span>
         <p className="text-[13px] text-secundario">Com os entregadores</p>
+        <BotaoMinimizar titulo="Com os entregadores" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
       </div>
       <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
         <Contador valor={total} formato={kz} />
       </p>
-      {lista.length > 0 && (
+      {!minimizado && lista.length > 0 && (
         <ul className="mt-2 flex flex-col gap-1.5">
           {lista.map((e) => (
             <li key={e.entregador} className="text-[14px]">
@@ -1280,6 +1312,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
  * quanto do caixa está pendente agora. Os dois com Confirmar/Cancelar.
  */
 function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number; ultimo?: { valor: number; ts: number }; kz: (n: number) => string; feito: () => Promise<void> }) {
+  const [minimizado, setMinimizado] = useState(false);
   const [modo, setModo] = useState<"fecho" | "ajuste" | null>(null);
   const [valor, setValor] = useState("");
   const [erro, setErro] = useState("");
@@ -1311,12 +1344,13 @@ function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number
           <CreditCard className="size-4" aria-hidden />
         </span>
         <p className="text-[13px] text-secundario">Fecho pendente</p>
+        <BotaoMinimizar titulo="Fecho pendente" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
       </div>
       <p className={`mt-2 text-[22px] leading-7 font-bold tabular-nums ${pendente < 0 ? "text-error-texto" : ""}`}>
         <Contador valor={pendente} formato={kz} />
       </p>
-      {pendente < 0 && <p className="mt-1 text-[13px] text-error-texto">Pendente negativo (correção depois do fecho). Acerta em «Ajustar pendente».</p>}
-      {modo === null ? (
+      {!minimizado && pendente < 0 && <p className="mt-1 text-[13px] text-error-texto">Pendente negativo (correção depois do fecho). Acerta em «Ajustar pendente».</p>}
+      {minimizado ? null : modo === null ? (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <button type="button" disabled={pendente <= 0} onClick={() => abrir("fecho")} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-semibold hover:bg-lienzo disabled:cursor-default disabled:opacity-40">
             Fecho realizado
