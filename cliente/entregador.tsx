@@ -685,6 +685,15 @@ function Cartao({
         </a>
       </div>
 
+      {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "confirmado" && (
+        <p><span className="rounded-full bg-ok/15 px-2 py-0.5 text-[13px] font-medium text-ok-texto">Cliente confirmou a entrega</span></p>
+      )}
+      {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "enviado" && (
+        <p><span className="rounded-full bg-atencion/15 px-2 py-0.5 text-[13px] font-medium text-atencion-texto">Lembrete enviado · por confirmar</span></p>
+      )}
+      {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "nao_enviado" && (
+        <p><span className="rounded-full bg-atencion/15 px-2 py-0.5 text-[13px] font-medium text-atencion-texto">Lembrete não enviado</span></p>
+      )}
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
       {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
 

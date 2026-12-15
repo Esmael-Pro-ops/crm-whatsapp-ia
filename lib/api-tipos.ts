@@ -60,7 +60,7 @@ export interface EstadoConexiones {
   numeroDePrueba: boolean;     // fila ámbar fija «Número de prueba de Meta…»
   comprobaciones?: { id: string; ok: boolean | null; texto: string; solucion?: string }[]; // solo con ?completo=1 (comprobar.mjs)
 }
-export type IdPlantillaApp = "bienvenida" | "aviso" | "retomar";
+export type IdPlantillaApp = "bienvenida" | "aviso" | "retomar" | "lembrete";
 export interface EstadoPlantilla { id?: IdPlantillaApp; nombre: string; idioma: string; estado: "APROBADA" | "EN_REVISION" | "RECHAZADA" | "PAUSADA" | "NO_EXISTE" | "SIN_CLAVES" | "ERROR"; categoria?: string; motivo?: string; texto?: string }
 export interface PlantillaAprobada { nombre: string; idioma: string; categoria: string; texto: string; variables: number[] }
 export type NombreClave = "ANTHROPIC_API_KEY" | "WHATSAPP_TOKEN" | "META_APP_SECRET" | "NGROK_AUTHTOKEN" | "GEMINI_API_KEY" | "GROQ_API_KEY" | "OPENAI_API_KEY" | "META_ADS_TOKEN"

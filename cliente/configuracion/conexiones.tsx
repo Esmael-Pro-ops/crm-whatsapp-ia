@@ -59,12 +59,14 @@ export const NOMBRES_PLANTILLA: Record<IdPlantillaApp, string> = {
   bienvenida: "Mensagem de boas-vindas",
   aviso: "Aviso ao responsável",
   retomar: "Retomar a conversa",
+  lembrete: "Lembrete de entrega",
 };
 
 /** Para qué sirve cada mensaje que no es imprescindible: así nadie lo toma por un fallo. */
 const PARA_QUE: Partial<Record<IdPlantillaApp, string>> = {
   aviso: "Opcional. Sem esta mensagem, os avisos só te chegam se escreveste ao número do negócio nas últimas 24 h.",
   retomar: "Opcional. Para voltar a escrever a um cliente que está há mais de 24 h sem responder.",
+  lembrete: "Opcional. Para o lembrete de entrega chegar a quem está há mais de 24 h sem responder; sem ela, só dentro das 24 h.",
 };
 
 /** Cómo se cuenta el estado de un mensaje aprobado, con su color. NO_EXISTE lleva su botón aparte. */

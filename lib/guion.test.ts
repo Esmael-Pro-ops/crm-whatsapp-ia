@@ -472,6 +472,13 @@ describe("revisarRespuesta", () => {
     expect(revisar("Te escribimos el día antes para confirmar.", { pasoAPersona: true })).toBe(mensaje);
   });
 
+  it("com o lembrete de entrega ligado, prometer o lembrete vale; desligado, não", () => {
+    const texto = "No dia da entrega envio-te um lembrete cerca de 2 horas antes.";
+    expect(revisar(texto, { permiteLembrete: true })).toBeNull();
+    expect(revisar(texto)).toContain("recordatorios");
+    expect(revisar(texto, { permiteLembrete: false })).toContain("recordatorios");
+  });
+
   it("una promesa en primera persona sin pasar_a_persona, el mensaje de siempre; con la herramienta, vale", () => {
     const mensaje =
       "Has dicho que alguien del equipo le va a escribir sin usar pasar_a_persona, y así no se avisa a nadie. Usa la herramienta si toca pasarlo a una persona; si no, no lo prometas.";

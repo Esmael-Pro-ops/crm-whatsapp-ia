@@ -367,6 +367,15 @@ function FilaEntrega({
             {e.zona ? ` (${e.zona})` : ""}
           </a>
         )}
+        {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "confirmado" && (
+          <span className="rounded-full bg-ok/15 px-2 text-ok-texto">Cliente confirmou a entrega</span>
+        )}
+        {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "enviado" && (
+          <span className="rounded-full bg-atencion/15 px-2 text-atencion-texto">Lembrete enviado · por confirmar</span>
+        )}
+        {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "nao_enviado" && (
+          <span className="rounded-full bg-atencion/15 px-2 text-atencion-texto">Lembrete não enviado</span>
+        )}
         {e.pagamento && <span>Pago: {PAGAMENTOS_PT[e.pagamento]}</span>}
         {e.motivo && <span>Motivo: {e.motivo}</span>}
       </div>
