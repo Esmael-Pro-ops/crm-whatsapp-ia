@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { CONFIG_FINANCAS, type ConfigFinancas, type Lancamento } from "./financas";
+import { CATEGORIA_PAGAMENTO_ENTREGADOR, CONFIG_FINANCAS, type ConfigFinancas, type Lancamento } from "./financas";
 import type { DatosDeCliente } from "./api-tipos";
 import {
   type ConfiguracionGuardada,
@@ -2665,7 +2665,8 @@ export async function guardarLancamento(l: Lancamento): Promise<void> {
 }
 
 export async function apagarLancamento(id: string): Promise<boolean> {
-  const n = await ejecutar("DELETE FROM lancamentos WHERE id = $1", [id]);
+  // A despesa do «Paguei» não se apaga sozinha: o pagamento ao entregador continuaria registado.
+  const n = await ejecutar("DELETE FROM lancamentos WHERE id = $1 AND categoria <> $2", [id, CATEGORIA_PAGAMENTO_ENTREGADOR]);
   if (n > 0) avisarCambio("leads");
   return n > 0;
 }
@@ -2710,6 +2711,44 @@ export async function leerPagamentosEntregador(): Promise<{ entregador: string; 
 export async function registrarPagamentoEntregador(entregador: string, valor: number, ts = Date.now()): Promise<void> {
   await ejecutar("INSERT INTO pagamentos_entregador (id, entregador, valor, criado_em) VALUES ($1, $2, $3, $4)", [`pag-${ts}-${Math.random().toString(36).slice(2, 8)}`, entregador, valor, ts]);
   avisarCambio("leads");
+}
+
+/**
+ * Botão «Paguei»: paga tudo o que se deve ao entregador E lança a despesa do mês, numa só
+ * sentença. O devido calcula-se aqui dentro (ganho das entregues − já pago, como
+ * ganhosDosEntregadores), por isso um duplo clique não regista duas vezes: o segundo encontra
+ * devido zero e não insere nada. A despesa fica ligada ao pagamento pelo id («desp-pag-…») e na
+ * categoria própria, para aparecer nas despesas sem baixar outra vez o lucro nem a caixa
+ * (ver CATEGORIA_PAGAMENTO_ENTREGADOR). Devolve o pago, ou null se não havia nada a pagar.
+ */
+export async function registrarPagamentoEntregadorComDespesa(
+  entregador: string,
+  base: number,
+  data: string,
+  ts = Date.now(),
+): Promise<number | null> {
+  const sufixo = `${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const r = await filas<{ valor: string | number }>(
+    `WITH devido AS (
+       SELECT COALESCE((SELECT SUM($5 * GREATEST(1, cantidad) + taxa + taxa_extra)
+                          FROM entregas_domicilio
+                         WHERE estado = 'entregue' AND btrim(COALESCE(entregador, '')) = $2), 0)
+            - COALESCE((SELECT SUM(valor) FROM pagamentos_entregador WHERE entregador = $2), 0) AS v
+     ), pag AS (
+       INSERT INTO pagamentos_entregador (id, entregador, valor, criado_em)
+       SELECT $1, $2, v, $3 FROM devido WHERE v > 0
+       RETURNING valor
+     ), desp AS (
+       INSERT INTO lancamentos (id, tipo, data, descricao, categoria, fornecedor, produto, quantidade, valor, criado_em)
+       SELECT $6, 'despesa', $4, $7, $8, $2, '', 0, valor, $3 FROM pag
+       RETURNING valor
+     )
+     SELECT valor FROM pag`,
+    [`pag-${sufixo}`, entregador, ts, data, base, `desp-pag-${sufixo}`, `Pagamento ao entregador ${entregador}`, CATEGORIA_PAGAMENTO_ENTREGADOR],
+  );
+  if (!r.length) return null;
+  avisarCambio("leads");
+  return Number(r[0].valor);
 }
 
 // ---- Gasto en anuncios ----

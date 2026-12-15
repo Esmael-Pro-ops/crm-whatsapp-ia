@@ -318,25 +318,51 @@ function FilaEntrega({
   const [novoDia, setNovoDia] = useState("");
   const estado = ESTADOS[e.estado];
   const aberta = e.estado === "agendada" || e.estado === "em_rota";
-  // Cada cartão minimiza/expande como no aplicativo do entregador: agendadas abrem, fechadas vêm minimizadas.
-  const [expandida, setExpandida] = useState(aberta);
+  // Todas minimizadas ao entrar, como na app do entregador (também as agendadas): clicar abre.
+  // O estado vive no cartão (key = id da entrega), por isso o polling/recarregamento da lista
+  // não fecha o que o utilizador abriu nem reabre o que ele minimizou durante a sessão.
+  const [expandida, setExpandida] = useState(false);
 
   return (
     <li className="dash-entra flex flex-col gap-3 rounded-[14px] border border-linea bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)]">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <div
+        className="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1"
+        onClick={() => setExpandida(!expandida)}
+        title={expandida ? "Minimizar entrega" : "Expandir entrega"}
+      >
         <span
           className="rounded-[8px] px-2 py-0.5 text-[15px] font-semibold text-white tabular-nums"
           style={{ background: e.estado === "entregue" ? "var(--color-ok)" : e.estado === "cancelada" || e.estado === "imprevisto" ? "var(--color-error)" : e.estado === "remarcada" ? "var(--color-secundario)" : "linear-gradient(135deg, #3b82f6, #2f9e6e)" }}
         >
           {e.hora || "Sem hora"}
         </span>
-        <button type="button" onClick={() => abrirCliente(e.leadId)} className="cursor-pointer text-[15px] font-medium underline-offset-2 hover:underline">
+        <button
+          type="button"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            abrirCliente(e.leadId);
+          }}
+          className="cursor-pointer text-[15px] font-medium underline-offset-2 hover:underline"
+        >
           {e.nombre}
         </button>
         <span className={`rounded-full px-2 py-0.5 text-[12px] leading-4 font-medium ${estado.clase}`}>{estado.texto}</span>
         <span className="text-[13px] text-secundario">{e.cantidad}× {e.producto}</span>
+        {!expandida && aberta && e.lembreteEstado === "confirmado" && <span className="rounded-full bg-ok/15 px-2 text-[12px] leading-4 font-medium text-ok-texto">Cliente confirmou a entrega</span>}
+        {!expandida && aberta && e.lembreteEstado === "enviado" && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Lembrete enviado · por confirmar</span>}
+        {!expandida && aberta && e.lembreteEstado === "nao_enviado" && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Lembrete não enviado</span>}
+        {!expandida && aberta && e.localPorConfirmar && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Local por confirmar</span>}
         <span className="ml-auto text-[15px] font-medium tabular-nums">{kz(e.total)}</span>
-        <button type="button" aria-expanded={expandida} aria-label={expandida ? "Minimizar entrega" : "Expandir entrega"} onClick={() => setExpandida(!expandida)} className="cursor-pointer rounded-full p-1 hover:bg-lienzo">
+        <button
+          type="button"
+          aria-expanded={expandida}
+          aria-label={expandida ? "Minimizar entrega" : "Expandir entrega"}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            setExpandida(!expandida);
+          }}
+          className="cursor-pointer rounded-full p-1 hover:bg-lienzo"
+        >
           <ChevronDown aria-hidden className={`size-5 text-secundario transition-transform ${expandida ? "rotate-180" : ""}`} />
         </button>
       </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 // As peças visuais comuns: o número que sobe, o cartão com ícone e o painel com título.
@@ -41,6 +41,7 @@ export function Kpi({
   cor,
   atraso = 0,
   destaque,
+  minimizavel = false,
 }: {
   icone: LucideIcon;
   titulo: string;
@@ -49,7 +50,10 @@ export function Kpi({
   cor: string;
   atraso?: number;
   destaque?: "ok" | "mal";
+  /** Cartões do dinheiro: setinha para minimizar (fica nome + valor). Só visual. */
+  minimizavel?: boolean;
 }) {
+  const [minimizado, setMinimizado] = useState(false);
   return (
     <div
       className="dash-entra group rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
@@ -60,6 +64,17 @@ export function Kpi({
           <Icone className="size-4" aria-hidden />
         </span>
         <p className="text-[13px] text-secundario">{titulo}</p>
+        {minimizavel && (
+          <button
+            type="button"
+            aria-expanded={!minimizado}
+            aria-label={minimizado ? `Maximizar ${titulo}` : `Minimizar ${titulo}`}
+            onClick={() => setMinimizado(!minimizado)}
+            className="ml-auto cursor-pointer rounded-full p-1 hover:bg-lienzo"
+          >
+            <ChevronDown aria-hidden className={`size-5 text-secundario transition-transform ${minimizado ? "" : "rotate-180"}`} />
+          </button>
+        )}
       </div>
       <p className={`mt-2 text-[22px] leading-7 font-semibold tabular-nums ${destaque === "mal" ? "text-error-texto" : destaque === "ok" ? "text-ok-texto" : ""}`}>
         {typeof valor === "number" ? <Contador valor={valor} formato={kz} /> : valor}

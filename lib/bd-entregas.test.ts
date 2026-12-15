@@ -8,7 +8,12 @@ import {
   dinheiroDoEntregador,
   dinheiroDosEntregadores,
   registarAcertoParcial,
+  apagarLancamento,
+  leerLancamentos,
+  leerPagamentosEntregador,
+  registrarPagamentoEntregadorComDespesa,
   registarDeposito,
+  definirTaxaExtra,
   editarEntregaDomicilio,
   zerarDinheiroEntregador,
   guardarAjustes,
@@ -530,5 +535,40 @@ describe("mensagens automáticas (follow-up e lembrete)", () => {
     const [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
     expect(e.confirmadoEm).toBeNull();
     expect(e.lembreteEstado).toBe("enviado");
+  });
+});
+
+describe("«Paguei» ao entregador: pagamento + despesa do mês, sem duplicar", () => {
+  it("paga o devido, lança a despesa ligada e o segundo clique não regista nada", async () => {
+    await guardarMutaciones([
+      { t: "lead", lead },
+      // 2 unidades, taxa de zona 3 000, adicional 200: ganho = 2×1000 + 3000 + 200 = 5 200.
+      { t: "pedido", entrega: entrega({ id: "pg2", estado: "cancelada", entregador: "João" }) },
+      { t: "pedido", entrega: entrega({ id: "pg1", estado: "agendada", entregador: "João", cantidad: 2, taxa: 3000, total: 15000 }) },
+    ]);
+    await definirTaxaExtra("pg1", 200, "João", null, 50);
+    await editarEntregaDomicilio("pg1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
+    expect(await registrarPagamentoEntregadorComDespesa("João", 1000, "2026-12-15", 100)).toBe(5200);
+    // Duplo clique / repetir: devido a zero, nada novo.
+    expect(await registrarPagamentoEntregadorComDespesa("João", 1000, "2026-12-15", 101)).toBeNull();
+    expect(await leerPagamentosEntregador()).toEqual([{ entregador: "João", valor: 5200, ts: 100 }]);
+    const lanc = await leerLancamentos();
+    expect(lanc).toHaveLength(1);
+    expect(lanc[0]).toMatchObject({
+      tipo: "despesa",
+      data: "2026-12-15",
+      descricao: "Pagamento ao entregador João",
+      categoria: "Pagamento a entregadores",
+      fornecedor: "João",
+      valor: 5200,
+    });
+    expect(lanc[0].id.startsWith("desp-pag-")).toBe(true);
+    // A despesa do «Paguei» não se apaga sozinha (o pagamento continuaria registado).
+    expect(await apagarLancamento(lanc[0].id)).toBe(false);
+    expect(await leerLancamentos()).toHaveLength(1);
+    // Entrega nova depois do pagamento: só o novo devido é pago, com despesa nova.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "pg3", estado: "entregue", pagamento: "tpa", entregador: "João", cantidad: 1, taxa: 0, taxaExtra: 0, total: 6000 }) }]);
+    expect(await registrarPagamentoEntregadorComDespesa("João", 1000, "2026-12-16", 102)).toBe(1000);
+    expect((await leerLancamentos()).map((x) => x.valor).sort()).toEqual([1000, 5200]);
   });
 });
