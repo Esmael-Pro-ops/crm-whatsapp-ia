@@ -19,6 +19,10 @@ import {
   leerEntregasDomicilio,
   leerLead,
   leerPedidoActivo,
+  lembretePorResponder,
+  reclamarMensagemAutomatica,
+  registarRespostaLembrete,
+  registarResultadoAutomatica,
   reiniciarBd,
   reintentarComprasMeta,
   remarcarEntregaDomicilio,
@@ -474,5 +478,57 @@ describe("fecho pendente do TPA", () => {
     expect(await ajustarFechoPendente(9000, 9000)).toBe(9000);
     await entregaTpa("nova", 7000);
     expect((await fechoPendenteTpa()).pendente).toBe(16000);
+  });
+});
+
+describe("mensagens automáticas (follow-up e lembrete)", () => {
+  it("a chave só se reclama uma vez: enviado nunca se repete (idempotência em restart/retry)", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const m = { chave: "lembrete-e1-2026-12-07-15:00", tipo: "lembrete" as const, leadId: lead.id, entregaId: "e1" };
+    expect(await reclamarMensagemAutomatica(m, 1_000_000)).toBe(true);
+    // Outro ciclo ao mesmo tempo, ou um restart a repetir: não reclama.
+    expect(await reclamarMensagemAutomatica(m, 1_001_000)).toBe(false);
+    await registarResultadoAutomatica(m.chave, "enviado", "Texto livre", 1_002_000);
+    expect(await reclamarMensagemAutomatica(m, 9_999_999)).toBe(false);
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" }))[0].lembreteEstado).toBe("enviado");
+  });
+
+  it("«não enviado» (template por aprovar) volta a tentar mais tarde, até 3 tentativas", async () => {
+    await guardarMutaciones([{ t: "lead", lead }]);
+    const m = { chave: `followup-${lead.id}-100`, tipo: "followup" as const, leadId: lead.id };
+    const t0 = 2_000_000;
+    expect(await reclamarMensagemAutomatica(m, t0)).toBe(true);
+    await registarResultadoAutomatica(m.chave, "nao_enviado", "Template por aprovar", t0);
+    expect(await reclamarMensagemAutomatica(m, t0 + 60_000)).toBe(false); // ainda é cedo
+    expect(await reclamarMensagemAutomatica(m, t0 + 31 * 60_000)).toBe(true);
+    await registarResultadoAutomatica(m.chave, "nao_enviado", "Template por aprovar", t0 + 31 * 60_000);
+    expect(await reclamarMensagemAutomatica(m, t0 + 62 * 60_000)).toBe(true);
+    await registarResultadoAutomatica(m.chave, "nao_enviado", "Template por aprovar", t0 + 62 * 60_000);
+    expect(await reclamarMensagemAutomatica(m, t0 + 200 * 60_000)).toBe(false); // 3 tentativas, chega
+  });
+
+  it("confirmação ao lembrete regista-se uma só vez no cartão da entrega", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const chave = "lembrete-e1-2026-12-07-15:00";
+    await reclamarMensagemAutomatica({ chave, tipo: "lembrete", leadId: lead.id, entregaId: "e1" }, 1_000_000);
+    await registarResultadoAutomatica(chave, "enviado", "Texto livre", 1_000_000);
+    expect(await lembretePorResponder(lead.id)).toEqual({ chave, entregaId: "e1" });
+    expect(await registarRespostaLembrete(chave, "e1", lead.id, "confirmada", 1_100_000)).toBe(true);
+    expect(await registarRespostaLembrete(chave, "e1", lead.id, "outra", 1_200_000)).toBe(false);
+    expect(await lembretePorResponder(lead.id)).toBeNull();
+    const [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(e.confirmadoEm).toBe(1_100_000);
+    expect(e.lembreteEstado).toBe("confirmado");
+  });
+
+  it("outra resposta ao lembrete não confirma a entrega", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const chave = "lembrete-e1-2026-12-07-15:00";
+    await reclamarMensagemAutomatica({ chave, tipo: "lembrete", leadId: lead.id, entregaId: "e1" }, 1_000_000);
+    await registarResultadoAutomatica(chave, "enviado", "Texto livre", 1_000_000);
+    expect(await registarRespostaLembrete(chave, "e1", lead.id, "outra", 1_100_000)).toBe(true);
+    const [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(e.confirmadoEm).toBeNull();
+    expect(e.lembreteEstado).toBe("enviado");
   });
 });

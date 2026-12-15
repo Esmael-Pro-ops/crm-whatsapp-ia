@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLANTILLA_GENERAL } from "./configuracion";
-import { componentesParaMeta, PLANTILLA_AVISO, PLANTILLA_RETOMAR, plantillaDeBienvenida, plantillasDeLaApp, rellenar, variablesDe, type PlantillaApp } from "./plantillas";
+import { componentesParaMeta, PLANTILLA_AVISO, PLANTILLA_LEMBRETE, PLANTILLA_RETOMAR, plantillaDeBienvenida, plantillasDeLaApp, rellenar, variablesDe, type PlantillaApp } from "./plantillas";
 
 describe("plantillas de la app", () => {
   it("el aviso al comercial, palabra por palabra", () => {
@@ -14,14 +14,14 @@ describe("plantillas de la app", () => {
     });
   });
 
-  it("retomar la conversación, palabra por palabra", () => {
+  it("retomar a conversa, em português e com nome novo (não reutiliza a espanhola aprovada)", () => {
     expect(PLANTILLA_RETOMAR).toEqual({
       id: "retomar",
-      nombre: "retomar_conversacion",
-      idioma: "es_ES",
+      nombre: "retomar_conversa",
+      idioma: "pt_PT",
       categoria: "UTILITY",
-      texto: "Hola {{1}}, te escribimos de {{2}} sobre tu solicitud. ¿Seguimos por aquí? Responde a este mensaje y te atendemos.",
-      ejemplos: ["Laura", "Estudio de reformas"],
+      texto: "Olá {{1}}, escrevemos da {{2}} sobre o teu pedido. Continuamos por aqui? Responde a esta mensagem e atendemos-te.",
+      ejemplos: ["Maria", "E.I Store"],
     });
   });
 
@@ -36,16 +36,28 @@ describe("plantillas de la app", () => {
     });
   });
 
-  it("las plantillas de la app son la bienvenida, el aviso y la de retomar", () => {
+  it("lembrete de entrega, em português, com nome, produto, hora e valor", () => {
+    expect(PLANTILLA_LEMBRETE).toEqual({
+      id: "lembrete",
+      nombre: "lembrete_entrega",
+      idioma: "pt_PT",
+      categoria: "UTILITY",
+      texto: "Olá {{1}}, lembramos a tua entrega de {{2}} para hoje, {{3}}. Valor a pagar na entrega: {{4}}. Confirmas? Responde SIM para confirmar ou diz-nos se precisas de remarcar.",
+      ejemplos: ["Maria", "Sabão Preto", "às 14:00", "6.000 Kz"],
+    });
+  });
+
+  it("las plantillas de la app son la bienvenida, el aviso, la de retomar y la del lembrete", () => {
     const app = plantillasDeLaApp(PLANTILLA_GENERAL, "Clínica dental");
-    expect(app.map((p) => p.id)).toEqual(["bienvenida", "aviso", "retomar"]);
+    expect(app.map((p) => p.id)).toEqual(["bienvenida", "aviso", "retomar", "lembrete"]);
+    expect(app[3]).toEqual(PLANTILLA_LEMBRETE);
     expect(app[1]).toEqual(PLANTILLA_AVISO);
     const { ejemplos, ...resto } = app[2];
     const { ejemplos: _fijos, ...constante } = PLANTILLA_RETOMAR;
     expect(resto).toEqual(constante);
     expect(ejemplos).toEqual(["Laura", "Clínica dental"]);
     // La constante congelada no cambia.
-    expect(PLANTILLA_RETOMAR.ejemplos).toEqual(["Laura", "Estudio de reformas"]);
+    expect(PLANTILLA_RETOMAR.ejemplos).toEqual(["Maria", "E.I Store"]);
   });
 });
 

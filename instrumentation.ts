@@ -127,6 +127,13 @@ export async function register() {
     } catch (error) {
       avisoRojo(`No se ha podido programar el reintento de compras a Meta: ${error instanceof Error ? error.name : "error"}`);
     }
+    // Follow-up e lembrete de entrega: ciclo de 5 minutos, idempotente (lib/automaticas-servidor.ts).
+    try {
+      const { programarMensagensAutomaticas } = await import("./lib/automaticas-servidor");
+      programarMensagensAutomaticas();
+    } catch (error) {
+      avisoRojo(`No se ha podido programar el follow-up y el lembrete: ${error instanceof Error ? error.name : "error"}`);
+    }
     // Avisos en el móvil: al guardar un cliente, una entrega o un «precisa de ti», y el resumen de la mañana.
     try {
       const { arrancarAvisosPush } = await import("./lib/push");

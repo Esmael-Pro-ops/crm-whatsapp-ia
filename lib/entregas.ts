@@ -79,6 +79,10 @@ export interface Entrega {
   entregador?: string | null;
   /** Tasa que añade el entregador en el sitio (cliente lejos, otro sitio): ya va sumada en `total`. */
   taxaExtra?: number;
+  /** Quando o cliente confirmou a entrega ao responder ao lembrete; null/ausente = não confirmada. */
+  confirmadoEm?: number | null;
+  /** Estado do lembrete automático: enviado à espera de resposta, confirmado, ou não enviado. */
+  lembreteEstado?: "enviado" | "confirmado" | "nao_enviado" | null;
   creadoEn: number;
   actualizadoEn: number;
 }
@@ -235,8 +239,12 @@ export function nomeDoDia(dia: string): string {
   return DIAS_PT[diaDaSemana(dia)];
 }
 
-/** "" si se puede entregar ese día a esa hora (sin hora vale); si no, lo que hay que decirle al cliente. */
-export function revisarHorario(dia: string, hora: string): string {
+/**
+ * "" si se puede entregar ese día a esa hora (sin hora vale); si no, lo que hay que decirle al cliente.
+ * Con `agora` (dia e hora atuais no fuso da loja, via da IA), hoje numa hora já passada também
+ * recusa: nunca fica uma entrega marcada no passado. Sem `agora`, só dia da semana e horário.
+ */
+export function revisarHorario(dia: string, hora: string, agora?: { fecha: string; hora: string }): string {
   const texto = `trabalhamos de segunda a sábado, das ${HORARIO_ENTREGAS.desde} às ${HORARIO_ENTREGAS.hasta}`;
   if (!(HORARIO_ENTREGAS.dias as readonly number[]).includes(diaDaSemana(dia))) {
     return `${dia} é ${nomeDoDia(dia)}: não fazemos entregas nesse dia (${texto}). Não marques: diz-lho e pede outro dia.`;
@@ -244,7 +252,18 @@ export function revisarHorario(dia: string, hora: string): string {
   if (hora && (hora < HORARIO_ENTREGAS.desde || hora > HORARIO_ENTREGAS.hasta)) {
     return `Às ${hora} não fazemos entregas (${texto}). Não marques: diz-lho e pede outra hora dentro desse horário.`;
   }
+  if (agora && hora && dia === agora.fecha && hora <= agora.hora) {
+    return `Hoje às ${hora} já passou (agora são ${agora.hora}). Não marques no passado: propõe uma hora de hoje ainda dentro do horário (${texto}) ou outro dia.`;
+  }
   return "";
+}
+
+/** A próxima hora redonda de hoje ainda dentro do horário de entregas, ou null se já não há. */
+export function proximaHoraValida(agora: { fecha: string; hora: string }): string | null {
+  if (!(HORARIO_ENTREGAS.dias as readonly number[]).includes(diaDaSemana(agora.fecha))) return null;
+  if (agora.hora < HORARIO_ENTREGAS.desde) return HORARIO_ENTREGAS.desde;
+  const seguinte = `${String(Number(agora.hora.slice(0, 2)) + 1).padStart(2, "0")}:00`;
+  return seguinte <= HORARIO_ENTREGAS.hasta ? seguinte : null;
 }
 
 export function horaValida(hora: string): boolean {

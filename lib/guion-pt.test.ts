@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { controles, paseObligado, pideBorrarDatos, revisarRespuesta } from "./guion";
+import { controles, paseObligado, pideBorrarDatos, regateaPt, revisarRespuesta } from "./guion";
 import { buscarZona, CATALOGO_POR_DEFECTO, type CatalogoEntregas } from "./entregas";
 
 // Rede de segurança em português (Angola): antes só reconhecia espanhol e as frases reais dos
@@ -82,6 +82,30 @@ describe("zonas com grafia parecida", () => {
     };
     expect(buscarZona("moro no casseque", cat)).toBeNull();
     expect(buscarZona("moro no cassequel", cat)?.taxa).toBe(500);
+  });
+
+  it("regateio em português passa a pessoa; a IA não inventa desconto", () => {
+    for (const frase of [
+      "Está caro",
+      "Isso está muito caro para mim",
+      "Faz desconto?",
+      "Tem desconto se levar dois?",
+      "Baixa o preço um pouco",
+      "Qual é o último preço?",
+      "Aceita menos? Pago 5000",
+      "Consegue baixar?",
+      "Não dá mais barato?",
+    ]) {
+      expect(regateaPt(frase), frase).toBe(true);
+      expect(paseObligado(frase, "")?.motivo, frase).toContain("negociar");
+    }
+    // Negado ou conversa normal não é regateio.
+    for (const frase of ["Não está caro, quero um", "O preço está bom", "Quero 1 sabão preto para amanhã", "Quanto custa?"]) {
+      expect(regateaPt(frase), frase).toBe(false);
+      expect(paseObligado(frase, ""), frase).toBeNull();
+    }
+    // «negociar: no» explícito na configuração continua a mandar.
+    expect(paseObligado("Está caro, faz desconto", "", { negociar: "no" })).toBeNull();
   });
 
   it("local desconhecido continua desconhecido", () => {

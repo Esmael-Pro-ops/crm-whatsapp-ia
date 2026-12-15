@@ -431,6 +431,21 @@ describe("revisarSistema", () => {
     expect(revisarSistema("x")).toEqual({ error: "No hay cambios que guardar", campo: "sistema" });
   });
 
+  it("interruptores das mensagens automáticas (follow-up e lembrete)", () => {
+    expect(revisarSistema({ automaticas: { followup: false } })).toEqual({ cambios: { automaticas: { followup: false } } });
+    expect(revisarSistema({ automaticas: { lembrete: false, followup: true } })).toEqual({
+      cambios: { automaticas: { lembrete: false, followup: true } },
+    });
+    expect(revisarSistema({ automaticas: { followup: "sim" } })).toEqual({
+      error: "Tiene que ser sí o no",
+      campo: "sistema.automaticas.followup",
+    });
+    expect(revisarSistema({ automaticas: { outra: true } })).toEqual({
+      error: "No se puede cambiar «sistema.automaticas.outra» desde aquí",
+      campo: "sistema.automaticas.outra",
+    });
+  });
+
   it("todo junto", () => {
     expect(
       revisarSistema({ asistente: { modelo: null, activo: true }, avisos: { comercial: { telefono: "", detalle: "completo" } }, primerCliente: { contestado: false } }),

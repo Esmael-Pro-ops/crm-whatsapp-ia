@@ -12,6 +12,8 @@ const bd = vi.hoisted(() => ({
   leads: new Map<string, Lead>(),
   guardadas: [] as Mutacion[][],
   actividad: new Map<string, string>(),
+  lembrete: null as { chave: string; entregaId: string } | null,
+  respostasLembrete: [] as { chave: string; entregaId: string; resposta: string }[],
 }));
 
 function aplicar(m: Mutacion): void {
@@ -52,6 +54,13 @@ vi.mock("./bd", () => ({
     [...bd.leads.values()].flatMap((l) => l.mensajes.filter((m) => m.de === "cliente").map((m) => ({ telefono: l.telefono, texto: m.texto, ts: m.ts }))),
   ),
   registrarMensaje: vi.fn(async () => true),
+  lembretePorResponder: vi.fn(async () => bd.lembrete),
+  registarRespostaLembrete: vi.fn(async (chave: string, entregaId: string, _leadId: string, resposta: string) => {
+    if (!bd.lembrete || bd.lembrete.chave !== chave) return false;
+    bd.lembrete = null;
+    bd.respostasLembrete.push({ chave, entregaId, resposta });
+    return true;
+  }),
 }));
 
 vi.mock("./whatsapp", async (original) => ({
@@ -141,6 +150,8 @@ beforeEach(() => {
   bd.leads.clear();
   bd.guardadas.length = 0;
   bd.actividad.clear();
+  bd.lembrete = null;
+  bd.respostasLembrete.length = 0;
   vi.clearAllMocks();
   vi.mocked(configuracionActiva).mockImplementation(async () => configuracion());
   vi.mocked(ejecutarAgente).mockResolvedValue(respuesta("¡Hola! ¿Qué quieres reformar?"));
@@ -285,6 +296,30 @@ describe("procesarLote", () => {
     expect(avisarComercial).toHaveBeenCalledWith(expect.objectContaining({ id: LEAD_ID }), "Pide que borres sus datos", "Quiero que borréis mis datos", expect.anything());
   });
 
+  it("falha da IA: frase curta de passagem, conversa com uma pessoa e aviso (uma só vez)", async () => {
+    existente();
+    vi.mocked(ejecutarAgente).mockRejectedValue(new Error("fallo del modelo"));
+    await procesar(lote("Quero 1 sabão preto"));
+    // A frase de passagem da configuração, não a de «repete» (a IA já não volta a responder).
+    expect(enviados()).toEqual(["Entendido, te paso con un compañero del equipo, que te escribe en cuanto pueda."]);
+    expect(leadGuardado()?.estado).toBe("persona");
+    expect(mutaciones()).toContainEqual(
+      expect.objectContaining({ t: "estado", estado: "persona", motivo: "A IA falhou a responder: a conversa passou para ti" }),
+    );
+    expect(avisarComercial).toHaveBeenCalledTimes(1);
+    expect(avisarComercial).toHaveBeenCalledWith(
+      expect.objectContaining({ id: LEAD_ID }),
+      "A IA falhou a responder: a conversa passou para ti",
+      "Quero 1 sabão preto",
+      expect.anything(),
+    );
+    // A mensagem seguinte já é da pessoa: nem IA nem segundo aviso.
+    await procesar(lote("Estás aí?"));
+    expect(ejecutarAgente).toHaveBeenCalledTimes(1);
+    expect(avisarComercial).toHaveBeenCalledTimes(1);
+    expect(enviados()).toHaveLength(1);
+  });
+
   it("pide borrar sus datos y la baja: un solo mensaje y queda silenciado", async () => {
     existente();
     await procesar(lote("Dadme de baja y que borréis mis datos"));
@@ -316,21 +351,25 @@ describe("procesarLote", () => {
     expect(enviarTexto).toHaveBeenCalledTimes(2);
   });
 
-  it("si Claude falla: disculpa, historial «No se ha podido contestar» y llegada-fallida en un lead nuevo", async () => {
+  it("si Claude falla: frase de pase a una persona, historial «No se ha podido contestar» y llegada-fallida en un lead nuevo", async () => {
     vi.mocked(ejecutarAgente).mockRejectedValue(Object.assign(new Error("Overloaded"), { statusCode: 529 }));
     await procesar(lote("Hola", { recibidoEn: Date.now() }));
-    expect(enviados()).toEqual([`${PRESENTACION} Perdona, se me ha cortado. ¿Me lo repites?`]);
+    expect(enviados()).toEqual([`${PRESENTACION} Entendido, te paso con un compañero del equipo, que te escribe en cuanto pueda.`]);
+    expect(leadGuardado()?.estado).toBe("persona");
     expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "No se ha podido contestar: Claude está saturado ahora mismo" }));
     expect(eventos.avisarLlegadaFallida).toHaveBeenCalledWith({ leadId: LEAD_ID, nombre: "Laura", codigo: "claude.ocupado", texto: "Claude está saturado ahora mismo" });
 
     // La causa del AI SDK también cuenta; descartada dos veces, sin estado: «Algo ha fallado». Ya no es nuevo: sin llegada-fallida.
+    // (Se devuelve al asistente entre fallos: con una persona al mando, la IA ya no se llama.)
     vi.mocked(eventos.avisarLlegadaFallida).mockClear();
     vi.mocked(ejecutarAgente).mockRejectedValue(new Error("respuesta descartada: hora inventada"));
+    leadGuardado()!.estado = "conversacion";
     await procesar(lote("¿Hola?"));
     expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "No se ha podido contestar: Algo ha fallado" }));
     expect(eventos.avisarLlegadaFallida).not.toHaveBeenCalled();
 
     vi.mocked(ejecutarAgente).mockRejectedValue(new Error("envoltorio", { cause: { statusCode: 401, message: "invalid x-api-key" } }));
+    leadGuardado()!.estado = "conversacion";
     await procesar(lote("¿Sigues?"));
     expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "No se ha podido contestar: Esa clave no es válida" }));
   });
@@ -409,5 +448,29 @@ describe("procesarLote", () => {
     });
     await procesar(lote("Hola Estudio de reformas, quiero cita!"));
     expect(leadGuardado()?.fuente).toEqual({ tipo: "web" });
+  });
+
+  it("resposta ao lembrete: «sim» confirma, agradece e a IA não mexe", async () => {
+    existente();
+    bd.lembrete = { chave: "lembrete-e1", entregaId: "e1" };
+    await procesar(lote("Sim, confirmado"));
+    
+    expect(bd.respostasLembrete).toEqual([{ chave: "lembrete-e1", entregaId: "e1", resposta: "confirmada" }]);
+    expect(enviados()).toEqual(["Obrigado! A tua entrega fica confirmada. Até já."]);
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    expect(leadGuardado()?.estado).toBe("conversacion");
+  });
+
+  it("resposta ao lembrete: remarcar passa a pessoa com aviso e a IA não cancela nem remarca", async () => {
+    existente();
+    bd.lembrete = { chave: "lembrete-e1", entregaId: "e1" };
+    await procesar(lote("Não posso hoje, pode ser amanhã?"));
+    expect(bd.respostasLembrete).toEqual([{ chave: "lembrete-e1", entregaId: "e1", resposta: "outra" }]);
+    expect(enviados()).toEqual(["Obrigado. Vou passar a tua mensagem à equipa e já te respondemos por aqui."]);
+    expect(mutaciones()).toContainEqual(
+      expect.objectContaining({ t: "estado", estado: "persona", motivo: "Resposta ao lembrete de entrega: o cliente quer mudar ou tem uma dúvida" }),
+    );
+    expect(avisarComercial).toHaveBeenCalled();
+    expect(ejecutarAgente).not.toHaveBeenCalled();
   });
 });

@@ -3,8 +3,9 @@ import { enviarFotoProduto } from "./fotos-produtos";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { programarAnalise } from "./analise-entregas";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
+import { respostaLembrete } from "./automaticas";
 import { avisarComercial } from "./aviso";
-import { fotosDosProdutos, guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { fotosDosProdutos, guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, lembretePorResponder, mensajesDeClientesDesde, registarRespostaLembrete } from "./bd";
 import { formatoImporte } from "./regional";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
@@ -24,6 +25,8 @@ import { ErrorWhatsApp, enviarTexto, marcarLeido } from "./whatsapp";
 
 const HORA_MS = 60 * 60_000;
 const MOTIVO_BORRAR_DATOS = "Pide que borres sus datos";
+const MOTIVO_FALHA_IA = "A IA falhou a responder: a conversa passou para ti";
+const MOTIVO_RESPOSTA_LEMBRETE = "Resposta ao lembrete de entrega: o cliente quer mudar ou tem uma dúvida";
 
 /** Lo que se guarda de cada mensaje entrante. Un audio se guarda ya transcrito. */
 async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean }> {
@@ -193,6 +196,38 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       lead = { ...lead, silenciadoEn: undefined };
     }
 
+    // Primeira resposta ao lembrete de entrega: confirmação clara regista-se no cartão da entrega
+    // e a IA não mexe; remarcar/cancelar/outra coisa passa a pessoa com aviso (a IA não cancela
+    // nem remarca sozinha a partir do lembrete). Só a primeira resposta: fica registada uma vez.
+    if (textoNuevo.trim() && lead.estado !== "spam" && !pideBaja(textoNuevo)) {
+      const pendente = await lembretePorResponder(leadId).catch(() => null);
+      if (pendente) {
+        const resposta = respostaLembrete(textoNuevo);
+        const registado = await registarRespostaLembrete(pendente.chave, pendente.entregaId, leadId, resposta, Date.now());
+        if (registado) {
+          buzon.empezarEnvio(ejecucion, lote);
+          if (resposta === "confirmada") {
+            if (config.sistema.asistente.activo && !lead.silenciadoEn && lead.estado !== "persona") {
+              void marcarLeido(ultimo.wamid, false);
+              await guardarMutaciones(await enviarFija("Obrigado! A tua entrega fica confirmada. Até já."));
+            }
+            log(`Entrega confirmada pelo cliente (lembrete): ${lead.nombre}`);
+            return;
+          }
+          const mutaciones: Mutacion[] = [{ t: "estado", leadId, estado: "persona", ts: Date.now(), motivo: MOTIVO_RESPOSTA_LEMBRETE }];
+          if (config.sistema.asistente.activo && !lead.silenciadoEn && lead.estado !== "persona") {
+            void marcarLeido(ultimo.wamid, false);
+            mutaciones.push(...(await enviarFija("Obrigado. Vou passar a tua mensagem à equipa e já te respondemos por aqui.")));
+          }
+          await guardarMutaciones(mutaciones);
+          log(`${MOTIVO_RESPOSTA_LEMBRETE}: ${lead.nombre}`);
+          const actualizado = (await leerLead(leadId)) ?? lead;
+          avisarSinEsperar(actualizado, MOTIVO_RESPOSTA_LEMBRETE, textoNuevo, config);
+          return;
+        }
+      }
+    }
+
     // Un cliente cerrado que vuelve a escribir: una línea por cierre, el cierre no se toca y se le contesta como siempre.
     if (lead.cierre && lote.mensajes.some((m) => m.ts > (lead.cierreEn ?? 0))) {
       await guardarMutaciones([{ t: "actividad", leadId, id: `volvio-${leadId}-${lead.cierreEn}`, texto: "Ha vuelto a escribir", ts: Date.now() }]);
@@ -304,8 +339,17 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         } catch (error) {
           if (senal.aborted) return;
           logError(`del agente con ${lead.nombre}`, error);
-          texto = frases.fallo;
+          // Falha da IA (depois do reintento interno): o cliente lê a frase curta de passagem e a
+          // conversa fica com uma pessoa, avisada por push (mutação de estado) e pelo aviso habitual.
+          // Não se repete: quem já está com uma pessoa nem chega aqui.
+          texto = frases.pase;
           fallo = falloDeClaude(error);
+          salida = {
+            texto,
+            mutaciones: [{ t: "estado", leadId, estado: "persona", ts: Date.now(), motivo: MOTIVO_FALHA_IA }],
+            eventos: [`⚠ PASADO A PERSONA (falha da IA): ${lead.nombre}`],
+            persona: MOTIVO_FALHA_IA,
+          };
         }
       }
 
@@ -319,19 +363,6 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         return;
       }
       if (senal.aborted) return;
-
-      // Un local fuera de la tabla: no se contesta nada; pasa a una persona y se la avisa.
-      if (salida?.silencio) {
-        buzon.empezarEnvio(ejecucion, lote);
-        await guardarMutaciones(salida.mutaciones);
-        log(`Sin responder a ${lead.nombre}: ${salida.persona ?? "pasado a una persona"}`);
-        for (const evento of salida.eventos) logAviso(evento);
-        if (salida.persona) {
-          const actualizado = (await leerLead(leadId)) ?? lead;
-          avisarSinEsperar(actualizado, salida.persona, entrantes.map((e) => e.mensaje.texto).join(" "), config);
-        }
-        return;
-      }
 
       texto = presentar(texto, lead, config, negocio);
 

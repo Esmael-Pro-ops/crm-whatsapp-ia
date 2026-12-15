@@ -10,7 +10,7 @@ import { listarPlantillas, plantillasAprobadas } from "@/lib/meta";
 import { modoWhatsApp } from "@/lib/modo-prueba";
 import { NO_DISPONIBLE_EN_PRUEBA } from "@/lib/modo-prueba-reglas";
 import { esEjemplo } from "@/lib/negocio";
-import { PLANTILLA_AVISO, PLANTILLA_RETOMAR } from "@/lib/plantillas";
+import { PLANTILLA_AVISO, PLANTILLA_LEMBRETE, PLANTILLA_RETOMAR } from "@/lib/plantillas";
 import { revisarVariables, sePuedeRetomar, textoRenderizado, variablesDePlantilla } from "@/lib/retomar";
 import type { Lead, Mutacion } from "@/lib/tipos";
 import { ErrorWhatsApp, enviarPlantillaConVariables } from "@/lib/whatsapp";
@@ -23,7 +23,8 @@ import { ErrorWhatsApp, enviarPlantillaConVariables } from "@/lib/whatsapp";
 export const dynamic = "force-dynamic";
 
 /** Las que no se mandan a un cliente: las de la app (la bienvenida va aparte, es la del negocio) y la de prueba de Meta. */
-const FUERA = ["solicitud_general", "solicitud_recibida", PLANTILLA_AVISO.nombre, "hello_world"];
+// «retomar_conversacion» é a antiga em espanhol: já não se oferece para retomar.
+const FUERA = ["solicitud_general", "solicitud_recibida", PLANTILLA_AVISO.nombre, PLANTILLA_LEMBRETE.nombre, "hello_world", "retomar_conversacion"];
 const REINTENTO_MS = 500;
 
 function error(status: number, mensaje: string, extra?: { campo?: string; codigo?: CodigoError }): Response {

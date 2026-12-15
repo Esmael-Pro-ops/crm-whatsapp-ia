@@ -25,11 +25,14 @@ import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
 import { modeloDeIA } from "./proveedor-ia";
 import { sumarDias } from "./agenda";
-import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, revisarDia, revisarHorario } from "./entregas";
+import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, proximaHoraValida, revisarDia, revisarHorario } from "./entregas";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
 // Si la ejecución se cancela, no queda ningún rastro.
+
+/** O que o cliente lê quando fala um local que não está na tabela: curto, sem prometer a entrega. */
+export const FRASE_LOCAL_DESCONHECIDO = "Obrigado. Vou confirmar se fazemos entrega nesse local e já te respondo por aqui.";
 
 const MAXIMO_PASOS = 4;
 const TIEMPO_MAXIMO_MS = 20_000;
@@ -62,6 +65,8 @@ export interface EntradaAgente {
   pedidoActivo?: EntregaDomicilio | null;
   /** Las claves (nombre normalizado) de los productos que tienen foto en el catálogo. */
   fotosProdutos?: string[];
+  /** Lembrete de entrega ligado nas Definições: a IA pode dizê-lo ao cliente (o agendador envia). */
+  lembreteActivo?: boolean;
 }
 
 export interface SalidaAgente {
@@ -71,8 +76,8 @@ export interface SalidaAgente {
   eventos: string[];
   /** El motivo, si ha pasado la conversación a una persona: hay que avisar al comercial. */
   persona?: string;
-  /** Pasada a una persona sin contestar nada al cliente (un local que no está en la tabla de entregas). */
-  silencio?: boolean;
+  /** Local fora da tabela de entregas: o código corta, responde a frase curta e passa a uma pessoa. */
+  localForaDaTabela?: boolean;
   /** Los productos cuya foto hay que mandar después de la respuesta (el cliente la ha pedido). */
   fotos?: string[];
 }
@@ -106,7 +111,7 @@ function contexto(
   fichas: Ficha[],
   ahora: Date,
   recordatorio?: string,
-  entregas?: { pedido: EntregaDomicilio | null; catalogo?: CatalogoEntregas },
+  entregas?: { pedido: EntregaDomicilio | null; catalogo?: CatalogoEntregas; lembreteActivo?: boolean },
 ): string {
   const v = cfg.vocabulario;
   const cita = v.cita;
@@ -141,6 +146,9 @@ function contexto(
       "- Usa agendar_entrega antes de confirmar a entrega. Depois confirma o resumo: produto, quantidade, total, dia, hora e local.",
       "- Para mudar o dia, a hora ou o local, usa agendar_entrega outra vez. Para anular, usa cancelar_entrega.",
       "- Nunca uses o nome do perfil de WhatsApp como se fosse o nome que o cliente te disse.",
+      ...(entregas.lembreteActivo
+        ? ["- No dia da entrega, cerca de 2 horas antes da hora marcada, o cliente recebe um lembrete automático a confirmar produto, local e valor. Podes dizê-lo ao marcar a entrega."]
+        : []),
     );
     // Os textos do Catálogo escritos pelo dono chegam à conversa: sem isto a IA respondia às
     // perguntas sobre o produto só com o prompt, ou inventava. Só o que está aqui é verdade.
@@ -187,7 +195,9 @@ function contexto(
   }
   lineas.push(
     "- Solo hablas del negocio y de lo que el cliente necesita de él. Si te piden otra cosa, dilo con amabilidad en una frase y vuelve a lo vuestro.",
-    "- No prometas recordatorios ni mensajes para más adelante: nadie los enviaría. Si necesita cambiar algo, que escriba por aquí.",
+    entregas?.lembreteActivo
+      ? "- Só podes prometer o lembrete automático da entrega (cerca de 2 horas antes). Outros avisos ou mensagens para mais tarde, não: ninguém os enviaria. Se precisar de mudar algo, que escreva por aqui."
+      : "- No prometas recordatorios ni mensajes para más adelante: nadie los enviaría. Si necesita cambiar algo, que escriba por aquí.",
   );
   if (cfg.agente.trato === "usted") lineas.push("- Trata al cliente de usted, aunque más arriba diga otra cosa.");
   lineas.push(
@@ -258,7 +268,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   let spam = false;
   let notaDevuelta = false;
   let persona: string | undefined;
-  let silencio = false;
+  let localForaDaTabela = false;
   const catalogoEntregas = entrada.catalogoEntregas;
   const comFoto = new Set(entrada.fotosProdutos ?? []);
   const fotos: string[] = [];
@@ -272,25 +282,26 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
     mutaciones.push({ t: "huecos", leadId: lead.id, huecos: ofrecidos });
     return huecos;
   };
-  // Un local que no está en la tabla lo decide el código, no el modelo: no se contesta nada y pasa a una
-  // persona, que sabrá si se entrega allí (el CRM la avisa).
-  const pasarSinResponder = (local: string | undefined) => {
+  // Um local que não está na tabela decide-o o código, não o modelo: o cliente lê a frase curta
+  // (nunca silêncio, que parece abandono) e a conversa passa a uma pessoa, que sabe se entrega lá
+  // e, ao confirmar com grátis/taxa, ensina o local ao CRM (aprender-local).
+  const pasarLocalDesconhecido = (local: string | undefined) => {
     const motivo = `Local fora da tabela de entregas: «${(local ?? "").trim() || "sem local"}»`;
-    if (!silencio) {
-      silencio = true;
+    if (!localForaDaTabela) {
+      localForaDaTabela = true;
       persona = motivo;
       mutaciones.push({ t: "estado", leadId: lead.id, estado: "persona", ts: ahora.getTime(), motivo });
-      eventos.push(`⚠ PASADO A PERSONA (sin responder): ${lead.nombre}. Motivo: ${motivo}`);
+      eventos.push(`⚠ PASADO A PERSONA (local fora da tabela): ${lead.nombre}. Motivo: ${motivo}`);
     }
-    return { ok: false, motivo: "Esse local não está na tabela. Não escrevas nada ao cliente: a conversa passa a uma pessoa." };
+    return { ok: false, motivo: "Esse local não está na tabela. A conversa passa a uma pessoa, que confirma a entrega com o cliente." };
   };
   const disponibles = () => fichas.filter((f) => f.disponible).map((f) => `${f.ref} · ${f.descripcion}`);
 
   const agente = new ToolLoopAgent({
     model: entrada.modelo ?? modeloDeIA(idModelo),
-    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido, catalogo: catalogoEntregas } : undefined)}`,
-    // Un local que no está en la tabla corta aquí: el cliente no recibe nada y avisa a una persona.
-    stopWhen: [isStepCount(MAXIMO_PASOS), () => silencio],
+    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido, catalogo: catalogoEntregas, lembreteActivo: entrada.lembreteActivo } : undefined)}`,
+    // Um local fora da tabela corta aqui: sai a frase curta do código e avisa-se uma pessoa.
+    stopWhen: [isStepCount(MAXIMO_PASOS), () => localForaDaTabela],
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.
     prepareStep: ({ stepNumber }) => (stepNumber === MAXIMO_PASOS - 1 ? { toolChoice: "none" } : {}),
     toolCallConcurrency: 1,
@@ -398,7 +409,8 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
   }
   function herramientasEntregas() {
     const cat = catalogoEntregas as CatalogoEntregas;
-    const hoy = fechaEn(ahora, cfg.calendario.zona).fecha;
+    const agoraLocal = fechaEn(ahora, cfg.calendario.zona);
+    const hoy = agoraLocal.fecha;
     return {
       calcular_entrega: tool({
         description:
@@ -413,7 +425,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           importesExtra.push(...importesDeCalculo(r));
           if (r.ok) return { ok: true, produto: r.producto, quantidade: r.cantidad, preco: r.precio, subtotal: r.subtotal, zona: r.zona, taxa: r.taxa, total: r.total, local_por_confirmar: r.localPorConfirmar };
           if (r.motivo === "sin_entrega") return { ok: false, motivo: `Não entregamos em ${r.zona}. Propõe levantar numa zona grátis: ${r.zonasGratis.join(", ")}. Se não der, usa pasar_a_persona.` };
-          if (r.motivo === "zona_desconocida") return pasarSinResponder(local);
+          if (r.motivo === "zona_desconocida") return pasarLocalDesconhecido(local);
           if (r.motivo === "producto_desconocido") return { ok: false, motivo: `Esse produto não existe. Os produtos são: ${r.productos.join(", ")}.` };
           return { ok: false, motivo: "Quantidade inválida." };
         },
@@ -432,14 +444,22 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
         execute: async ({ produto, quantidade, dia, hora, local, aceitou_taxa }) => {
           const r = calcularEntrega({ producto: produto, cantidad: quantidade, local }, cat);
           importesExtra.push(...importesDeCalculo(r));
-          if (!r.ok && r.motivo === "zona_desconocida") return pasarSinResponder(local);
+          if (!r.ok && r.motivo === "zona_desconocida") return pasarLocalDesconhecido(local);
           if (!r.ok) return { ok: false, motivo: "Não é possível marcar: usa primeiro calcular_entrega e segue o que ela disser." };
           const erroDia = revisarDia(dia, hoy);
           if (erroDia) return { ok: false, motivo: `${erroDia} Hoje é ${hoy}.` };
           const h = (hora ?? "").trim();
           if (!horaValida(h)) return { ok: false, motivo: "A hora tem de ir no formato HH:MM." };
-          const foraDeHorario = revisarHorario(dia, h);
-          if (foraDeHorario) return { ok: false, motivo: foraDeHorario };
+          // A hora pedida pode ser citada na resposta («hoje às 10:00 já passou»): sem isto, a
+          // rede de segurança descartava a resposta por citar uma hora não oferecida.
+          if (h) horasExtra.push(h);
+          const foraDeHorario = revisarHorario(dia, h, agoraLocal);
+          if (foraDeHorario) {
+            // Hora já passada: a próxima hora válida vai na instrução e pode ser citada na resposta.
+            const proxima = dia === hoy && h && h <= agoraLocal.hora ? proximaHoraValida(agoraLocal) : null;
+            if (proxima) horasExtra.push(proxima);
+            return { ok: false, motivo: proxima ? `${foraDeHorario} Propõe hoje às ${proxima}.` : foraDeHorario };
+          }
           if (r.taxa > 0 && !aceitou_taxa) {
             return { ok: false, motivo: `Primeiro confirma com o cliente a taxa de entrega de ${r.taxa} (total ${r.total}). Só marca depois de ele aceitar.`, taxa: r.taxa, total: r.total };
           }
@@ -558,8 +578,8 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
 
   const uso = resultado.usage;
   const validas0 = lead.visita ? [...ofrecidos, lead.visita] : ofrecidos;
-  if (silencio) {
-    return { texto: "", mutaciones, eventos, persona, silencio: true, uso, reservo, cancelo, pasoAPersona: true, spam: false, validas: validas0, notaDevuelta, importesExtra, horasExtra };
+  if (localForaDaTabela) {
+    return { texto: FRASE_LOCAL_DESCONHECIDO, mutaciones, eventos, persona, localForaDaTabela: true, uso, reservo, cancelo, pasoAPersona: true, spam: false, validas: validas0, notaDevuelta, importesExtra, horasExtra };
   }
   if (resultado.finishReason === "content-filter") throw conUso(new Error("el modelo ha rechazado la petición"), uso);
   const texto = resultado.text.trim();
@@ -635,9 +655,9 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
   for (let vez = 0; vez < 2; vez++) {
     try {
       const salida = await intento(entrada, recordatorio);
-      if (salida.silencio) {
+      if (salida.localForaDaTabela) {
         avisarIntento(entrada, { uso: salida.uso, descartada: null });
-        return { texto: "", mutaciones: salida.mutaciones, eventos: salida.eventos, persona: salida.persona, silencio: true };
+        return { texto: salida.texto, mutaciones: salida.mutaciones, eventos: salida.eventos, persona: salida.persona, localForaDaTabela: true };
       }
       const problema =
         revisarRespuesta({
@@ -655,6 +675,7 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
           importesExtra: salida.importesExtra,
           moneda: cfg.moneda,
           vocabulario: cfg.vocabulario,
+          permiteLembrete: !!entrada.catalogoEntregas && !!entrada.lembreteActivo,
         }) ??
         (obligado && !salida.pasoAPersona && !salida.spam
           ? `${obligado.motivo}: según tus instrucciones toca pasarlo a una persona. Usa pasar_a_persona ahora, sin preguntarle, y despídete con algo como «${frasePase}».`

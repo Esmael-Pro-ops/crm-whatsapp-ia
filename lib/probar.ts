@@ -286,8 +286,7 @@ export async function probarAsistente(
   if (decision === "persona") notaAviso();
   return terminar({
     decision,
-    // Sin respuesta al cliente: en la prueba se ve una nota en su lugar, sin presentación.
-    texto: salida?.silencio ? `(Sem resposta ao cliente: a conversa passa para ti. ${salida.persona ?? ""})`.replace(" )", ")") : conPresentarse(texto),
+    texto: conPresentarse(texto),
     mutaciones: [...mutaciones, ...delModelo],
     eventos: salida?.eventos ?? [],
     ...(salida?.persona !== undefined ? { persona: salida.persona } : {}),

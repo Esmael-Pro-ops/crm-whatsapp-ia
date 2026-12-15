@@ -8,7 +8,7 @@ import type { EstadoLlegada } from "@/lib/api-tipos";
 import { momentoDeHueco } from "@/lib/agenda";
 import { explicar } from "@/lib/errores";
 import { textoFuente, vinoDeLaWeb } from "@/lib/fuente";
-import { asistenteCallado, contadorPorResponder, esperaDesde, sinResponder, ultimoMensaje } from "@/lib/hilo";
+import { asistenteCallado, avisoJanela24h, contadorPorResponder, esperaDesde, sinResponder, ultimoMensaje } from "@/lib/hilo";
 import { duracion } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
 import type { Bd, EstadoLead, Lead, Mensaje } from "@/lib/tipos";
@@ -376,6 +376,8 @@ function Tarjeta(p: {
   novo?: boolean;
   /** Mensagens sem resposta da equipa, nas colunas «Por responder» e «Local por confirmar»: o círculo. */
   porResponder?: number;
+  /** Selo da janela de 24h do WhatsApp a fechar/fechada, nas mesmas colunas. Só visual. */
+  janela?: ReturnType<typeof avisoJanela24h>;
 }) {
   const { id, lead, entrada, ahora, resalte, escribiendo, pausadoEn, abrir, negocio } = p;
   const { cfg, formato } = negocio;
@@ -438,6 +440,22 @@ function Tarjeta(p: {
                     style={{ background: "var(--color-atencion)" }}
                   >
                     {p.porResponder}
+                  </span>
+                )}
+                {p.janela?.tipo === "a-fechar" && (
+                  <span
+                    title="A janela de 24h do WhatsApp está a fechar: responde antes de fechar para escrever sem mensagem aprovada"
+                    className="rounded-full bg-atencion/15 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-atencion-texto"
+                  >
+                    Janela a fechar · {p.janela.horas}h
+                  </span>
+                )}
+                {p.janela?.tipo === "fechada" && (
+                  <span
+                    title="A janela de 24h do WhatsApp já fechou: só com mensagem aprovada (Retomar a conversa)"
+                    className="rounded-full bg-error/12 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-error-texto"
+                  >
+                    Janela fechada
                   </span>
                 )}
                 {p.novo && <span className="rounded-full bg-marca/12 px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-marca-texto">Novo</span>}
@@ -550,6 +568,7 @@ export function VistaLeads(
         id={id}
         novo={lead ? columna === "conversa" && lead.estado === "nuevo" : !!entrada}
         porResponder={lead && (columna === "precisa" || columna === "local") ? contadorPorResponder(lead) : 0}
+        janela={lead && (columna === "precisa" || columna === "local") ? avisoJanela24h(lead, ahora.getTime()) : null}
         fixada={!!fixadas[id]}
         lead={lead}
         entrada={entrada}
