@@ -3,13 +3,16 @@
 import type { IdPlantillaApp } from "./api-tipos";
 import type { Plantilla } from "./configuracion";
 
-export interface PlantillaApp { id: IdPlantillaApp; nombre: string; idioma: "es_ES"; categoria: "UTILITY"; texto: string; ejemplos: string[] }
+export interface PlantillaApp { id: IdPlantillaApp; nombre: string; idioma: "es_ES" | "pt_PT"; categoria: "UTILITY"; texto: string; ejemplos: string[] }
 export const PLANTILLA_AVISO: PlantillaApp = { id: "aviso", nombre: "aviso_comercial", idioma: "es_ES", categoria: "UTILITY",
   texto: "Aviso del CRM: {{1}} necesita hablar contigo ({{2}}). Su teléfono es {{3}}. Tienes la conversación en el panel.",
   ejemplos: ["Laura", "Pide hablar con una persona", "+34 612 345 678"] };
-export const PLANTILLA_RETOMAR: PlantillaApp = { id: "retomar", nombre: "retomar_conversacion", idioma: "es_ES", categoria: "UTILITY",
-  texto: "Hola {{1}}, te escribimos de {{2}} sobre tu solicitud. ¿Seguimos por aquí? Responde a este mensaje y te atendemos.",
-  ejemplos: ["Laura", "Estudio de reformas"] };
+// Retomar em português, com nome novo: a antiga «retomar_conversacion» (es_ES) pode estar aprovada
+// na Meta e o envio usa o texto aprovado por nome+idioma; reutilizar o nome mandava o espanhol.
+// Com nome novo, o painel sugere criá-la e a Meta aprova este texto antes de se poder usar.
+export const PLANTILLA_RETOMAR: PlantillaApp = { id: "retomar", nombre: "retomar_conversa", idioma: "pt_PT", categoria: "UTILITY",
+  texto: "Olá {{1}}, escrevemos da {{2}} sobre o teu pedido. Continuamos por aqui? Responde a esta mensagem e atendemos-te.",
+  ejemplos: ["Maria", "E.I Store"] };
 
 /** El mensaje de bienvenida del negocio como plantilla de la app (siempre en es_ES). */
 export function plantillaDeBienvenida(p: Plantilla, negocio: string): PlantillaApp {

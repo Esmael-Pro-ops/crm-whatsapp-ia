@@ -167,8 +167,26 @@ export function pideBorrarDatos(texto: string): boolean {
 const REGATEA =
   /\b(rebaj\w*|negoci\w*|[uú]ltimo precio|precio final|aceptar[ií]a(n)? menos|bajar(lo)? el precio|bajar(lo)? un poco|me lo (dej|pon|hac)\w* (en|por)|(ofrezco|ofrecer[ií]a|pagar[ií]a) \d)/i;
 
+// Regateio em português: «está caro», «faz desconto», «baixa o preço»… A IA nunca inventa
+// desconto: isto passa a conversa a uma pessoa (salvo «negociar: no» explícito na configuração).
+const REGATEA_PT =
+  /(?<![\p{L}\p{N}])((est[aá]|t[aá]|fica|ficou|muito|bem) caro|faz(er)?( um| algum)? desconto|tem desconto|desconto\?|baixa(r)? (o |um pouco o )?pre[cç]o|baixar um pouco|[uú]ltimo pre[cç]o|pre[cç]o final|aceita(s)? menos|consegue(s)? baixar|d[aá] para baixar|reduz(ir)? (o )?pre[cç]o|mais barato|ofere[cç]o \d|pago \d)/giu;
+
+/** Se o cliente regateia em português, sem contar o negado («não está caro» não é regateio). */
+export function regateaPt(texto: string): boolean {
+  for (const m of texto.matchAll(REGATEA_PT)) {
+    // Só o «caro» negado não é regateio («não está caro»); «não dá mais barato?» é um pedido.
+    if (/caro/i.test(m[0])) {
+      const antes = texto.slice(0, m.index).split(/[.,;:!?¿¡]/).pop() ?? "";
+      if (/\b(n[aã]o|nem|nunca)\b(\s+\S+){0,2}\s*$/i.test(antes)) continue;
+    }
+    return true;
+  }
+  return false;
+}
+
 function seccionPersona(instrucciones: string): string {
-  return instrucciones.match(/^##\s*pasar a una persona[^\n]*\n([\s\S]*?)(?=^##\s|$(?![\s\S]))/im)?.[1] ?? "";
+  return instrucciones.match(/^##\s*(?:pasar a una persona|passar a uma pessoa)[^\n]*\n([\s\S]*?)(?=^##\s|$(?![\s\S]))/im)?.[1] ?? "";
 }
 
 export interface OpcionesPase { negociar?: TriEstado; pasarSiempre?: ReglaPase[]; excepciones?: string[]; moneda?: Moneda; vocabulario?: Vocabulario }
@@ -194,7 +212,7 @@ function apareceSinNegar(texto: string, frase: string): boolean {
 function regatea(textoCliente: string, instrucciones: string, moneda?: Moneda): boolean {
   const precios = new Set(importesCitados(instrucciones, moneda));
   const otraCifra = importesCitados(textoCliente, moneda).some((i) => !precios.has(i));
-  return REGATEA.test(textoCliente) || (otraCifra && /\b(por|en|pago|pagar\w*|ofrezco|ofrec\w*)\b/i.test(textoCliente));
+  return REGATEA.test(textoCliente) || regateaPt(textoCliente) || (otraCifra && /\b(por|en|pago|pagar\w*|ofrezco|ofrec\w*|ofere[cç]o)\b/i.test(textoCliente));
 }
 
 /**
@@ -222,6 +240,7 @@ export function paseObligado(texto: string, instrucciones: string, o: OpcionesPa
     }
   }
   const negociar = o.negociar ?? "auto";
+  if (negociar !== "no" && regateaPt(texto)) return { motivo: "Quer negociar o preço (regateio)" };
   const toca = negociar === "si" || (negociar === "auto" && /negoci/i.test(seccionPersona(instrucciones)));
   if (toca && regatea(texto, instrucciones, o.moneda)) return { motivo: "Quiere negociar el precio" };
   return null;

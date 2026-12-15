@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   agruparMensajes,
   asistenteCallado,
+  avisoJanela24h,
   contadorDerivado,
   contadorPorResponder,
   esperaDesde,
@@ -151,6 +152,15 @@ describe("ventana24h", () => {
 
   it("sin mensajes del cliente", () => {
     expect(ventana24h(lead({ mensajes: [m("agente", T)] }), T)).toEqual({ abierta: false, hasta: null });
+  });
+
+  it("avisoJanela24h: selo só nas últimas 3h e depois de fechar", () => {
+    const H = 3_600_000;
+    expect(avisoJanela24h(l, T + 10 * H)).toBeNull();
+    expect(avisoJanela24h(l, T + 21 * H)).toEqual({ tipo: "a-fechar", horas: 3 });
+    expect(avisoJanela24h(l, T + 22.5 * H)).toEqual({ tipo: "a-fechar", horas: 2 });
+    expect(avisoJanela24h(l, T + DIA)).toEqual({ tipo: "fechada" });
+    expect(avisoJanela24h(lead({ mensajes: [m("agente", T)] }), T)).toBeNull();
   });
 });
 

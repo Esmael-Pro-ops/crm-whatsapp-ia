@@ -14,14 +14,14 @@ describe("plantillas de la app", () => {
     });
   });
 
-  it("retomar la conversación, palabra por palabra", () => {
+  it("retomar a conversa, em português e com nome novo (não reutiliza a espanhola aprovada)", () => {
     expect(PLANTILLA_RETOMAR).toEqual({
       id: "retomar",
-      nombre: "retomar_conversacion",
-      idioma: "es_ES",
+      nombre: "retomar_conversa",
+      idioma: "pt_PT",
       categoria: "UTILITY",
-      texto: "Hola {{1}}, te escribimos de {{2}} sobre tu solicitud. ¿Seguimos por aquí? Responde a este mensaje y te atendemos.",
-      ejemplos: ["Laura", "Estudio de reformas"],
+      texto: "Olá {{1}}, escrevemos da {{2}} sobre o teu pedido. Continuamos por aqui? Responde a esta mensagem e atendemos-te.",
+      ejemplos: ["Maria", "E.I Store"],
     });
   });
 
@@ -45,7 +45,7 @@ describe("plantillas de la app", () => {
     expect(resto).toEqual(constante);
     expect(ejemplos).toEqual(["Laura", "Clínica dental"]);
     // La constante congelada no cambia.
-    expect(PLANTILLA_RETOMAR.ejemplos).toEqual(["Laura", "Estudio de reformas"]);
+    expect(PLANTILLA_RETOMAR.ejemplos).toEqual(["Maria", "E.I Store"]);
   });
 });
 

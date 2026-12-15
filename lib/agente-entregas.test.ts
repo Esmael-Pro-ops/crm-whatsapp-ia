@@ -1,6 +1,6 @@
 import { MockLanguageModelV4, mockValues } from "ai/test";
 import { describe, expect, it } from "vitest";
-import { ejecutarAgente } from "./agente";
+import { ejecutarAgente, FRASE_LOCAL_DESCONHECIDO } from "./agente";
 import { CONFIG_AGENTE_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import { CATALOGO_POR_DEFECTO, type Entrega } from "./entregas";
 import { crearLead } from "./negocio";
@@ -55,7 +55,7 @@ const entrada = (l: Lead, m: MockLanguageModelV4, pedidoActivo: Entrega | null =
 });
 
 describe("entregas a domicilio", () => {
-  it("un local que no está en la tabla: no contesta nada y pasa a una persona", async () => {
+  it("um local que não está na tabela: frase curta ao cliente e passa a uma pessoa (sem silêncio)", async () => {
     const salida = await ejecutarAgente(
       entrada(
         lead("Quero 1 sabão preto, entrega no Huambo"),
@@ -65,8 +65,9 @@ describe("entregas a domicilio", () => {
         ),
       ),
     );
-    expect(salida.silencio).toBe(true);
-    expect(salida.texto).toBe("");
+    expect(salida.localForaDaTabela).toBe(true);
+    expect(salida.texto).toBe(FRASE_LOCAL_DESCONHECIDO);
+    expect(salida.texto).toContain("confirmar se fazemos entrega nesse local");
     expect(salida.persona).toContain("Huambo");
     expect(salida.mutaciones).toEqual([expect.objectContaining({ t: "estado", estado: "persona" })]);
   });
@@ -78,7 +79,7 @@ describe("entregas a domicilio", () => {
         modelo(herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-07", hora: "15:00", local: "Huambo", aceitou_taxa: true }), texto("Marcado.")),
       ),
     );
-    expect(salida).toMatchObject({ silencio: true, texto: "" });
+    expect(salida).toMatchObject({ localForaDaTabela: true, texto: FRASE_LOCAL_DESCONHECIDO });
     expect(salida.mutaciones.some((x) => x.t === "pedido")).toBe(false);
   });
 
@@ -186,6 +187,34 @@ describe("entregas a domicilio", () => {
     const salida = await ejecutarAgente(entrada(lead("Quero para dia 1"), m));
     expect(salida.mutaciones.some((x) => x.t === "pedido")).toBe(false);
     expect(JSON.stringify(llamadas[1])).toContain("ya ha pasado");
+  });
+
+  it("hoje numa hora já passada: não marca e diz para propor outra hora ou dia", async () => {
+    const llamadas: unknown[] = [];
+    const m = new MockLanguageModelV4({
+      doGenerate: async (o) => {
+        llamadas.push(o.prompt.at(-1));
+        return llamadas.length === 1
+          ? herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-05", hora: "10:00", local: "Benguela", aceitou_taxa: true })
+          : texto("Hoje às 10:00 já passou. Pode ser hoje às 12:00 ou outro dia?");
+      },
+    });
+    const salida = await ejecutarAgente(entrada(lead("Quero para hoje às 10h"), m));
+    expect(salida.mutaciones.some((x) => x.t === "pedido")).toBe(false);
+    expect(JSON.stringify(llamadas[1])).toContain("já passou");
+  });
+
+  it("hoje numa hora ainda por vir marca normalmente", async () => {
+    const salida = await ejecutarAgente(
+      entrada(
+        lead("Quero para hoje às 12h em Benguela"),
+        modelo(
+          herramienta("agendar_entrega", { produto: "sabão preto", quantidade: 1, dia: "2026-12-05", hora: "12:00", local: "Benguela", aceitou_taxa: true }),
+          texto("Marcado para hoje às 12:00. Total 6.000 Kz."),
+        ),
+      ),
+    );
+    expect(salida.mutaciones.find((x) => x.t === "pedido")).toMatchObject({ entrega: { dia: "2026-12-05", hora: "12:00" } });
   });
 
   it("cancelar_entrega anula la que tenía", async () => {

@@ -71,7 +71,7 @@ describe("revisarVariables", () => {
 describe("textoRenderizado", () => {
   it("rellena cada {{n}}", () => {
     expect(textoRenderizado(RETOMAR, ["Laura", "Estudio de reformas"])).toBe(
-      "Hola Laura, te escribimos de Estudio de reformas sobre tu solicitud. ¿Seguimos por aquí? Responde a este mensaje y te atendemos.",
+      "Olá Laura, escrevemos da Estudio de reformas sobre o teu pedido. Continuamos por aqui? Responde a esta mensagem e atendemos-te.",
     );
     expect(textoRenderizado(SEGUIMIENTO, ["Laura", "Estudio de reformas", "la reforma del baño"])).toBe(
       "Hola Laura, soy de Estudio de reformas. Te escribo por la reforma del baño. ¿Te viene bien que lo hablemos?",
