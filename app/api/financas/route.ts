@@ -25,6 +25,7 @@ import {
   cambioDoPagamento,
   custoDosAnuncios,
   despesasFixasPendentes,
+  estadosDespesasFixas,
   faturamentoPorDia,
   faturamentoPorProduto,
   ganhosDosEntregadores,
@@ -119,6 +120,8 @@ export async function GET(request: Request) {
       ultimosFechosTpa: fechoTpa.ultimosFechos,
       dinheiroLivre,
       despesasFixasPendentes: pendentesFixas,
+      // Todas as fixas com as datas para mostrar: a pagar desde, paga em e quando volta.
+      despesasFixas: estadosDespesasFixas(config.despesasFixas, lancamentos, hoy, custo.cambioAtual || cambioDoDia(config.cambio, hoy), new Set(config.fixasApagadas)),
       entregadores: ganhos,
       lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
       // Um produto que já não se vende (fora do catálogo) e sem stock não aparece.

@@ -662,6 +662,75 @@ export function despesasFixasPendentes(fixas: DespesaFixa[], lancamentos: Lancam
   return pendentes.sort((a, b) => a.dataDevida.localeCompare(b.dataDevida) || a.descricao.localeCompare(b.descricao));
 }
 
+/** Data AAAA-MM-DD como dd/mm/aaaa, para o dono ler o dia completo sem adivinhar o ano. */
+export function dataCompleta(data: string): string {
+  return /^\d{4}-\d{2}-\d{2}$/.test(data) ? `${data.slice(8, 10)}/${data.slice(5, 7)}/${data.slice(0, 4)}` : data;
+}
+
+/**
+ * O estado de uma despesa fixa para mostrar no Dashboard, com as datas que existem de verdade:
+ * a pagar desde quando, ou paga em que dia e quando volta. Nos lançamentos antigos (antes do
+ * botão «Paguei») só se sabe o mês do ciclo — ultimoPagamentoDia fica null e mostra-se o mês,
+ * sem inventar um dia de pagamento que o registo não tem.
+ */
+export interface DespesaFixaEstado {
+  id: string;
+  descricao: string;
+  categoria: string;
+  moeda: "KZ" | "USD";
+  valorKzEstimado: number;
+  usdCentimos: number;
+  /** AAAA-MM-DD em que o ciclo atual ficou (ou fica) a pagar. */
+  dataDevida: string;
+  ciclo: string;
+  estado: "a_pagar" | "paga" | "aguarda";
+  /** AAAA-MM-DD do último pagamento, quando o dia real está registado. */
+  ultimoPagamentoDia: string | null;
+  /** AAAA-MM do último pagamento antigo, quando só o mês se sabe. */
+  ultimoPagamentoMes: string | null;
+}
+
+export function estadosDespesasFixas(fixas: DespesaFixa[], lancamentos: Lancamento[], hoy: string, cambioEstimado = 0, apagadas: Set<string> = new Set()): DespesaFixaEstado[] {
+  const pendentes = new Map(despesasFixasPendentes(fixas, lancamentos, hoy, cambioEstimado, apagadas).map((p) => [p.id, p]));
+  const estados: DespesaFixaEstado[] = [];
+  for (const f of fixas) {
+    const pendente = pendentes.get(f.id);
+    const dataDevida = pendente?.dataDevida ?? dataDevidaDespesaFixa(f, lancamentos, hoy, apagadas);
+    const pagamentos = [...(f.pagamentos ?? [])].filter((p) => /^\d{4}-\d{2}-\d{2}$/.test(p.dia)).sort((a, b) => a.dia.localeCompare(b.dia));
+    const ultimoPagamento = pagamentos.at(-1) ?? null;
+    // Lançamentos antigos «fixa-…» sem pagamento registado: provam o mês pago, não o dia.
+    const lancamentosAntigos = lancamentos
+      .filter((l) => l.tipo === "despesa" && l.id.startsWith(`fixa-${f.id}-`) && !pagamentos.some((p) => l.id === `fixa-${f.id}-${p.ciclo}`))
+      .sort((a, b) => a.data.localeCompare(b.data));
+    const ultimoAntigo = lancamentosAntigos.at(-1) ?? null;
+    const mesAntigo = ultimoAntigo ? (/^\d{4}-\d{2}$/.test(ultimoAntigo.id.slice(`fixa-${f.id}-`.length)) ? ultimoAntigo.id.slice(`fixa-${f.id}-`.length) : ultimoAntigo.data.slice(0, 7)) : null;
+    // Paga à espera do regresso: ou o último pagamento + 25 cai na data devida, ou foi o
+    // lançamento antigo que empurrou o ciclo seguinte para 25 dias depois dele.
+    const pagaAEspera =
+      !pendente &&
+      dataDevida > hoy &&
+      ((ultimoPagamento !== null && somarDias(ultimoPagamento.dia, 25) === dataDevida) || (ultimoAntigo !== null && somarDias(ultimoAntigo.data, 25) === dataDevida));
+    const cicloJaPago = !pendente && dataDevida <= hoy && (pagamentos.some((p) => p.ciclo === dataDevida) || lancamentos.some((l) => l.id === `fixa-${f.id}-${dataDevida}`));
+    const moeda = f.moeda === "USD" ? "USD" : "KZ";
+    const usdCentimos = moeda === "USD" ? Math.max(0, Math.round(f.valorUsdCentimos ?? 0)) : 0;
+    estados.push({
+      id: f.id,
+      descricao: f.descricao,
+      categoria: f.categoria || "Outras",
+      moeda,
+      valorKzEstimado: pendente?.valorKzEstimado ?? (moeda === "USD" ? Math.round((usdCentimos / 100) * Math.max(0, cambioEstimado)) : Math.max(0, Math.round(f.valor))),
+      usdCentimos,
+      dataDevida,
+      ciclo: dataDevida,
+      estado: pendente ? "a_pagar" : pagaAEspera || cicloJaPago ? "paga" : "aguarda",
+      ultimoPagamentoDia: ultimoPagamento?.dia ?? null,
+      ultimoPagamentoMes: ultimoPagamento ? null : mesAntigo,
+    });
+  }
+  const ordem = { a_pagar: 0, paga: 1, aguarda: 2 } as const;
+  return estados.sort((a, b) => ordem[a.estado] - ordem[b.estado] || a.dataDevida.localeCompare(b.dataDevida) || a.descricao.localeCompare(b.descricao));
+}
+
 export interface DinheiroLivre {
   valor: number;
   saldoCaixa: number;

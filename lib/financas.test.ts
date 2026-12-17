@@ -8,7 +8,9 @@ import {
   calcularDashboard,
   calcularStock,
   calcularDinheiroLivre,
+  dataCompleta,
   despesasFixasPendentes,
+  estadosDespesasFixas,
   ganhosDosEntregadores,
   gastoEmKz,
   type Lancamento,
@@ -16,6 +18,7 @@ import {
   repartirSaldo,
   resumirFinancas,
   saldoDeCaixa,
+  somarDias,
 } from "./financas";
 
 const l = (x: Partial<Lancamento>): Lancamento => ({ id: "x", tipo: "despesa", data: "2026-12-05", descricao: "d", categoria: "Outras", fornecedor: "", produto: "", quantidade: 0, valor: 0, criadoEm: 1, ...x });
@@ -132,6 +135,32 @@ describe("dashboard", () => {
     expect(despesasFixasPendentes(fixas, [], "2026-12-30", 0, new Set(["fixa-net-2026-12"])).map((x) => x.ciclo)).toEqual(["2026-12-30"]);
     // Antes do primeiro dia, ainda não aparece.
     expect(despesasFixasPendentes([{ ...fixas[0], desde: "2027-01" }], [], "2026-12-09")).toEqual([]);
+  });
+
+  it("datas completas das fixas: a pagar desde, paga em e volta 25 dias depois", () => {
+    expect(dataCompleta("2026-12-17")).toBe("17/12/2026");
+    expect(dataCompleta(somarDias("2026-12-17", 25))).toBe("11/01/2027");
+    const base = { id: "net", descricao: "Internet", categoria: "Internet e telefone", valor: 10000, dia: 5, desde: "2026-11" };
+    // Nunca paga: a pagar desde a data devida completa, sem pagamento inventado.
+    expect(estadosDespesasFixas([base], [], "2026-12-17")).toMatchObject([
+      { estado: "a_pagar", dataDevida: "2026-12-05", ultimoPagamentoDia: null, ultimoPagamentoMes: null },
+    ]);
+    // Paga pelo «Paguei» a 17/12/2026: paga nesse dia e volta a 11/01/2027.
+    const paga = [{ ...base, proximaData: "2027-01-11", pagamentos: [{ id: "p1", ciclo: "2026-12-05", mes: "2026-12", dia: "2026-12-17", valorKz: 10000 }] }];
+    expect(estadosDespesasFixas(paga, [], "2026-12-17")).toMatchObject([
+      { estado: "paga", dataDevida: "2027-01-11", ultimoPagamentoDia: "2026-12-17", ultimoPagamentoMes: null },
+    ]);
+    // No dia do regresso volta a ficar a pagar, guardando o último pagamento.
+    expect(estadosDespesasFixas(paga, [], "2027-01-11")).toMatchObject([
+      { estado: "a_pagar", dataDevida: "2027-01-11", ultimoPagamentoDia: "2026-12-17" },
+    ]);
+    // Lançamento antigo: só o mês se sabe, o dia do pagamento não se inventa.
+    const antiga = [l({ id: "fixa-net-2026-12", data: "2026-12-05", valor: 10000 })];
+    expect(estadosDespesasFixas([base], antiga, "2026-12-17")).toMatchObject([
+      { estado: "paga", dataDevida: "2026-12-30", ultimoPagamentoDia: null, ultimoPagamentoMes: "2026-12" },
+    ]);
+    // Ainda por começar: fica a pagar na primeira data devida.
+    expect(estadosDespesasFixas([{ ...base, desde: "2027-01" }], [], "2026-12-17")).toMatchObject([{ estado: "aguarda", dataDevida: "2027-01-05" }]);
   });
 
   it("despesa fixa em USD estima-se ao câmbio para reservar", () => {
