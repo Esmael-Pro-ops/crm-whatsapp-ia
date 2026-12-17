@@ -1550,8 +1550,9 @@ export type EstadoAutomatica = "pendente" | "enviado" | "nao_enviado" | "falhado
 
 /**
  * Reclama a chave antes de enviar: só um ciclo envia, mesmo com restart/retry. Uma linha
- * «pendente» velha (restart a meio) ou «nao_enviado»/«falhado» antiga pode ser reclamada outra
- * vez, até ao máximo de tentativas; «enviado» nunca se repete.
+ * «pendente» velha (restart a meio) ou «falhado» antiga pode ser reclamada outra vez, até ao
+ * máximo de tentativas; «nao_enviado» (template por aprovar) nunca esgota tentativas — espera
+ * a aprovação; «enviado» nunca se repete.
  */
 export async function reclamarMensagemAutomatica(
   m: { chave: string; tipo: TipoAutomatica; leadId: string; entregaId?: string | null },
@@ -1565,7 +1566,9 @@ export async function reclamarMensagemAutomatica(
      VALUES ($1, $2, $3, $4, 'pendente', 1, $5, $5)
      ON CONFLICT (chave) DO UPDATE SET estado = 'pendente', tentativas = mensagens_automaticas.tentativas + 1, atualizado_em = $5
      WHERE (mensagens_automaticas.estado = 'pendente' AND mensagens_automaticas.atualizado_em < $5::bigint - 600000)
-        OR (mensagens_automaticas.estado IN ('nao_enviado', 'falhado')
+        OR (mensagens_automaticas.estado = 'nao_enviado'
+            AND mensagens_automaticas.atualizado_em < $5::bigint - $6::bigint)
+        OR (mensagens_automaticas.estado = 'falhado'
             AND mensagens_automaticas.atualizado_em < $5::bigint - $6::bigint
             AND mensagens_automaticas.tentativas < $7)
      RETURNING chave`,
@@ -1588,14 +1591,39 @@ export async function registarResultadoAutomatica(
   avisarCambio("leads");
 }
 
-/** O lembrete enviado a este cliente ainda sem resposta, com a entrega ainda agendada. */
-export async function lembretePorResponder(leadId: string): Promise<{ chave: string; entregaId: string } | null> {
+/**
+ * Liberta uma reclamação que afinal não vai enviar (o estado mudou entre reclamar e enviar:
+ * cliente respondeu, cancelou, interruptor desligado…). Não queima a tentativa: a linha some
+ * (primeira vez) ou volta a «nao_enviado» com uma tentativa a menos e sem espera.
+ */
+export async function libertarMensagemAutomatica(chave: string): Promise<void> {
+  await ejecutar(
+    `DELETE FROM mensagens_automaticas WHERE chave = $1 AND estado = 'pendente' AND tentativas <= 1`,
+    [chave],
+  );
+  await ejecutar(
+    `UPDATE mensagens_automaticas SET estado = 'nao_enviado', tentativas = tentativas - 1,
+       detalhe = 'Não enviado: o estado mudou antes do envio', atualizado_em = 0
+     WHERE chave = $1 AND estado = 'pendente'`,
+    [chave],
+  );
+}
+
+/** Prazo curto para responder ao lembrete: passado isto, um «sim» já não confirma esta entrega. */
+export const PRAZO_RESPOSTA_LEMBRETE_MS = 6 * 3_600_000;
+
+/** O lembrete enviado a este cliente ainda sem resposta e dentro do prazo, entrega agendada. */
+export async function lembretePorResponder(
+  leadId: string,
+  agora = Date.now(),
+): Promise<{ chave: string; entregaId: string } | null> {
   const [f] = await filas<{ chave: string; entrega_id: string }>(
     `SELECT m.chave, m.entrega_id FROM mensagens_automaticas m
      JOIN entregas_domicilio e ON e.id = m.entrega_id
-     WHERE m.lead_id = $1 AND m.tipo = 'lembrete' AND m.estado = 'enviado' AND m.resposta IS NULL AND e.estado = 'agendada'
+     WHERE m.lead_id = $1 AND m.tipo = 'lembrete' AND m.estado = 'enviado' AND m.resposta IS NULL
+       AND e.estado = 'agendada' AND m.enviado_em IS NOT NULL AND m.enviado_em >= $2::bigint - $3::bigint
      ORDER BY m.enviado_em DESC LIMIT 1`,
-    [leadId],
+    [leadId, agora, PRAZO_RESPOSTA_LEMBRETE_MS],
   );
   return f ? { chave: f.chave, entregaId: f.entrega_id } : null;
 }
@@ -1615,8 +1643,10 @@ export async function registarRespostaLembrete(
   let registado = false;
   await transaccion(async (c) => {
     const n = await c.ejecutar(
-      "UPDATE mensagens_automaticas SET resposta = $1, respondido_em = $2, atualizado_em = $2 WHERE chave = $3 AND resposta IS NULL",
-      [resposta, ts, chave],
+      `UPDATE mensagens_automaticas SET resposta = $1, respondido_em = $2, atualizado_em = $2
+       WHERE chave = $3 AND resposta IS NULL AND estado = 'enviado'
+         AND enviado_em IS NOT NULL AND enviado_em >= $2::bigint - $4::bigint`,
+      [resposta, ts, chave, PRAZO_RESPOSTA_LEMBRETE_MS],
     );
     if (n === 0) return;
     registado = true;
@@ -2242,18 +2272,26 @@ export async function dinheiroDoEntregador(nome: string): Promise<DinheiroEntreg
  * El dueño ha recibido todo lo que traía el entregador: queda a cero. El valor se calcula en la misma
  * sentencia, para que una entrega cobrada a la vez no se pierda. Devuelve lo recibido (0 si no traía nada).
  */
-export async function zerarDinheiroEntregador(nome: string, ts = Date.now()): Promise<number> {
+export async function zerarDinheiroEntregador(
+  nome: string,
+  ts = Date.now(),
+  esperado?: number,
+): Promise<number | null> {
+  // Com valor confirmado no ecrã, regista exatamente esse: se o em mão baixou entretanto,
+  // recusa (null) em vez de registar outro valor; se subiu, o resto fica em mão.
+  if (esperado !== undefined && (!Number.isFinite(esperado) || esperado <= 0)) return null;
   const id = `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
-     SELECT $1, $2, s.v, $3 FROM (
+     SELECT $1, $2, COALESCE($4::integer, s.v), $3 FROM (
        SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
             - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
-     ) s WHERE s.v > 0
+     ) s WHERE s.v > 0 AND ($4::integer IS NULL OR $4::integer <= s.v)
      RETURNING valor`,
-    [id, nome, ts],
+    [id, nome, ts, esperado === undefined ? null : Math.round(esperado)],
   );
-  return r.length ? Number(r[0].valor) : 0;
+  if (r.length) return Number(r[0].valor);
+  return esperado === undefined ? 0 : null;
 }
 
 /**
@@ -2327,15 +2365,20 @@ export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
  * Calculado na mesma sentença, como o acerto do entregador: um segundo clique com em mão já a
  * zero não regista nada. Devolve o depositado (0 se não havia nada em mão).
  */
-export async function registarDeposito(ts = Date.now()): Promise<number> {
+export async function registarDeposito(ts = Date.now(), esperado?: number): Promise<number | null> {
+  // Com valor confirmado no ecrã («Sim, depositei X»), deposita exatamente X: se o em mão
+  // baixou entretanto, recusa (null) em vez de depositar outro valor; se subiu, o resto fica.
+  if (esperado !== undefined && (!Number.isFinite(esperado) || esperado <= 0)) return null;
   const id = `deposito-${ts}-${Math.random().toString(36).slice(2, 8)}`;
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO depositos_banco (id, valor, criado_em)
-     SELECT $1, s.v, $2 FROM (SELECT (${SQL_EM_MAO_EMPRESA}) AS v) s WHERE s.v > 0
+     SELECT $1, COALESCE($3::integer, s.v), $2 FROM (SELECT (${SQL_EM_MAO_EMPRESA}) AS v) s
+     WHERE s.v > 0 AND ($3::integer IS NULL OR $3::integer <= s.v)
      RETURNING valor`,
-    [id, ts],
+    [id, ts, esperado === undefined ? null : Math.round(esperado)],
   );
-  return r.length ? Number(r[0].valor) : 0;
+  if (r.length) return Number(r[0].valor);
+  return esperado === undefined ? 0 : null;
 }
 
 // ---- Fecho pendente do TPA ----
@@ -2400,19 +2443,36 @@ export async function fechoPendenteTpa(): Promise<FechoPendenteTpa> {
  * entra em «Na conta bancária» (a repartição trata disso). Só regista se for positivo e não
  * passar do pendente calculado na mesma sentença; devolve o registado, ou null se não serve.
  */
-export async function registarFechoTpa(valorBruto: number, ts = Date.now()): Promise<number | null> {
+export async function registarFechoTpa(
+  valorBruto: number,
+  ts = Date.now(),
+  chaveIdempotencia?: string,
+): Promise<number | null> {
   const valor = Math.round(valorBruto);
   if (!Number.isFinite(valor) || valor <= 0) return null;
   await garantirLinhaFechoPendente();
-  const id = `fecho-tpa-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  // Idempotente em duplo clique/retry: a mesma chave regista uma só vez; repetir com o mesmo
+  // valor devolve o já registado, com valor diferente recusa.
+  const chave = (chaveIdempotencia ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 80);
+  const id = chave ? `fecho-tpa-${chave}` : `fecho-tpa-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  if (chave) {
+    const [existente] = await filas<{ valor: string | number }>("SELECT valor FROM fechos_tpa WHERE id = $1", [id]);
+    if (existente) return Number(existente.valor) === valor ? valor : null;
+  }
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO fechos_tpa (id, valor, criado_em)
      SELECT $1, $3::integer, $2 FROM (SELECT ${SQL_FECHO_PENDENTE} AS v) s
      WHERE $3::integer > 0 AND $3::integer <= s.v
+     ON CONFLICT (id) DO NOTHING
      RETURNING valor`,
     [id, ts, valor],
   );
-  return r.length ? Number(r[0].valor) : null;
+  if (r.length) return Number(r[0].valor);
+  if (chave) {
+    const [existente] = await filas<{ valor: string | number }>("SELECT valor FROM fechos_tpa WHERE id = $1", [id]);
+    if (existente) return Number(existente.valor) === valor ? valor : null;
+  }
+  return null;
 }
 
 /**
@@ -2423,7 +2483,9 @@ export async function registarFechoTpa(valorBruto: number, ts = Date.now()): Pro
  */
 export async function ajustarFechoPendente(valorBruto: number, maximo: number, ts = Date.now()): Promise<number | null> {
   const valor = Math.round(valorBruto);
-  if (!Number.isFinite(valor) || valor < 0 || !Number.isFinite(maximo) || valor > maximo) return null;
+  // Pendente negativo (correção pós-fecho) com a conta a zero: ajustar para 0 tem de funcionar,
+  // por isso o teto nunca é negativo.
+  if (!Number.isFinite(valor) || valor < 0 || !Number.isFinite(maximo) || valor > Math.max(0, maximo)) return null;
   await garantirLinhaFechoPendente();
   const r = await filas<{ pendente: string | number }>(
     `UPDATE fecho_pendente SET ajuste = ajuste + ($1::integer - ${SQL_FECHO_PENDENTE})
@@ -2839,7 +2901,11 @@ export async function registrarPagamentoEntregadorComDespesa(
   base: number,
   data: string,
   ts = Date.now(),
+  esperado?: number,
 ): Promise<number | null> {
+  // Com valor confirmado no ecrã («Sim, paguei X»), paga exatamente X: se o devido baixou
+  // entretanto, recusa (null) em vez de pagar outro valor; se subiu, o resto fica a dever.
+  if (esperado !== undefined && (!Number.isFinite(esperado) || esperado <= 0)) return null;
   const sufixo = `${ts}-${Math.random().toString(36).slice(2, 8)}`;
   const r = await filas<{ valor: string | number }>(
     `WITH devido AS (
@@ -2849,7 +2915,8 @@ export async function registrarPagamentoEntregadorComDespesa(
             - COALESCE((SELECT SUM(valor) FROM pagamentos_entregador WHERE entregador = $2), 0) AS v
      ), pag AS (
        INSERT INTO pagamentos_entregador (id, entregador, valor, criado_em)
-       SELECT $1, $2, v, $3 FROM devido WHERE v > 0
+       SELECT $1, $2, COALESCE($9::integer, v), $3 FROM devido
+       WHERE v > 0 AND ($9::integer IS NULL OR $9::integer <= v)
        RETURNING valor
      ), desp AS (
        INSERT INTO lancamentos (id, tipo, data, descricao, categoria, fornecedor, produto, quantidade, valor, criado_em)
@@ -2857,7 +2924,17 @@ export async function registrarPagamentoEntregadorComDespesa(
        RETURNING valor
      )
      SELECT valor FROM pag`,
-    [`pag-${sufixo}`, entregador, ts, data, base, `desp-pag-${sufixo}`, `Pagamento ao entregador ${entregador}`, CATEGORIA_PAGAMENTO_ENTREGADOR],
+    [
+      `pag-${sufixo}`,
+      entregador,
+      ts,
+      data,
+      base,
+      `desp-pag-${sufixo}`,
+      `Pagamento ao entregador ${entregador}`,
+      CATEGORIA_PAGAMENTO_ENTREGADOR,
+      esperado === undefined ? null : Math.round(esperado),
+    ],
   );
   if (!r.length) return null;
   avisarCambio("leads");

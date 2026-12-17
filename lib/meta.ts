@@ -525,17 +525,25 @@ export async function crearPlantilla(p: PlantillaApp): Promise<EstadoPlantilla> 
   }
 }
 
-/** Las plantillas aprobadas de la cuenta, con su texto y sus variables. */
-export async function plantillasAprobadas(): Promise<PlantillaAprobada[]> {
+/**
+ * Las plantillas aprobadas, o null si no se ha podido saber (sin claves o error al listar):
+ * quien envía no debe tratar un error de lectura como «template por aprovar» quemando intentos.
+ */
+export async function plantillasAprobadasOuErro(): Promise<PlantillaAprobada[] | null> {
   try {
     const lista = await listarPlantillas();
-    if (!lista) return [];
+    if (!lista) return null;
     return lista
       .filter((p): p is PlantillaMeta & { cuerpo: string } => p.estado === "APPROVED" && p.cuerpo !== null)
       .map((p) => ({ nombre: p.nombre, idioma: p.idioma, categoria: p.categoria, texto: p.cuerpo, variables: variablesDe(p.cuerpo) }));
   } catch {
-    return [];
+    return null;
   }
+}
+
+/** Las plantillas aprobadas de la cuenta, con su texto y sus variables. */
+export async function plantillasAprobadas(): Promise<PlantillaAprobada[]> {
+  return (await plantillasAprobadasOuErro()) ?? [];
 }
 
 // ---- Estado guardado (nunca espera a la red ni lanza) ----

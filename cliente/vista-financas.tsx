@@ -118,18 +118,18 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
     }
   };
 
-  const pagar = async (nome: string) => {
+  const pagar = async (nome: string, valorEsperado: number) => {
     try {
-      await pedir("/api/financas/pagar", { method: "POST", body: JSON.stringify({ entregador: nome }) });
+      await pedir("/api/financas/pagar", { method: "POST", body: JSON.stringify({ entregador: nome, valorEsperado }) });
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
     }
   };
 
-  const depositar = async () => {
+  const depositar = async (valorEsperado: number) => {
     try {
-      await pedir("/api/financas/deposito", { method: "POST", body: "{}" });
+      await pedir("/api/financas/deposito", { method: "POST", body: JSON.stringify({ valorEsperado }) });
       await carregar();
     } catch (e) {
       setErro(e instanceof Error ? e.message : String(e));
@@ -226,7 +226,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       disabled={d.reparticao.emMaoComigo <= 0}
                       texto="Depositei"
                       confirmar={`Sim, depositei ${kz(d.reparticao.emMaoComigo)}`}
-                      acao={depositar}
+                      acao={() => depositar(d.reparticao?.emMaoComigo ?? 0)}
                     />
                     {d.ultimosDepositos?.[0] && (
                       <span className="text-[13px] text-secundario tabular-nums">
@@ -349,7 +349,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       </p>
                     </div>
                     <p className="text-[16px] font-semibold tabular-nums">{kz(g.aReceber)}</p>
-                    <BotaoConfirmar disabled={g.aReceber <= 0} texto="Paguei" confirmar={`Sim, paguei ${kz(g.aReceber)}`} acao={() => pagar(g.entregador)} />
+                    <BotaoConfirmar disabled={g.aReceber <= 0} texto="Paguei" confirmar={`Sim, paguei ${kz(g.aReceber)}`} acao={() => pagar(g.entregador, g.aReceber)} />
                   </li>
                 ))}
               </ul>
@@ -1317,8 +1317,9 @@ function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number
   const [valor, setValor] = useState("");
   const [erro, setErro] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
-  const fechar = () => { setModo(null); setValor(""); setErro(""); };
-  const abrir = (m: "fecho" | "ajuste") => { setModo(m); setValor(m === "fecho" ? String(Math.max(0, pendente)) : String(Math.max(0, pendente))); setErro(""); };
+  const [chaveFecho, setChaveFecho] = useState("");
+  const fechar = () => { setModo(null); setValor(""); setErro(""); setChaveFecho(""); };
+  const abrir = (m: "fecho" | "ajuste") => { setModo(m); setValor(String(Math.max(0, pendente))); setErro(""); setChaveFecho(crypto.randomUUID()); };
   const confirmar = async () => {
     const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
     if (modo === "fecho") {
@@ -1328,7 +1329,7 @@ function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number
     setAGuardar(true);
     setErro("");
     try {
-      await pedir("/api/financas/fecho-tpa", { method: "POST", body: JSON.stringify(modo === "fecho" ? { valor: n } : { ajustePendente: n }) });
+      await pedir("/api/financas/fecho-tpa", { method: "POST", body: JSON.stringify(modo === "fecho" ? { valor: n, chaveIdempotencia: chaveFecho } : { ajustePendente: n }) });
       fechar();
       await feito();
     } catch (e) {

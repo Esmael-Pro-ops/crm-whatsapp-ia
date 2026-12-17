@@ -25,6 +25,7 @@ import {
   leerLead,
   leerPedidoActivo,
   lembretePorResponder,
+  libertarMensagemAutomatica,
   reclamarMensagemAutomatica,
   registarRespostaLembrete,
   registarResultadoAutomatica,
@@ -498,7 +499,7 @@ describe("mensagens automáticas (follow-up e lembrete)", () => {
     expect((await leerEntregasDomicilio({ dia: "2026-12-07" }))[0].lembreteEstado).toBe("enviado");
   });
 
-  it("«não enviado» (template por aprovar) volta a tentar mais tarde, até 3 tentativas", async () => {
+  it("«não enviado» (template por aprovar) volta a tentar mais tarde e nunca esgota tentativas", async () => {
     await guardarMutaciones([{ t: "lead", lead }]);
     const m = { chave: `followup-${lead.id}-100`, tipo: "followup" as const, leadId: lead.id };
     const t0 = 2_000_000;
@@ -509,7 +510,8 @@ describe("mensagens automáticas (follow-up e lembrete)", () => {
     await registarResultadoAutomatica(m.chave, "nao_enviado", "Template por aprovar", t0 + 31 * 60_000);
     expect(await reclamarMensagemAutomatica(m, t0 + 62 * 60_000)).toBe(true);
     await registarResultadoAutomatica(m.chave, "nao_enviado", "Template por aprovar", t0 + 62 * 60_000);
-    expect(await reclamarMensagemAutomatica(m, t0 + 200 * 60_000)).toBe(false); // 3 tentativas, chega
+    // Template por aprovar não queima tentativas: quando a Meta aprovar, ainda sai.
+    expect(await reclamarMensagemAutomatica(m, t0 + 200 * 60_000)).toBe(true);
   });
 
   it("confirmação ao lembrete regista-se uma só vez no cartão da entrega", async () => {
@@ -517,10 +519,10 @@ describe("mensagens automáticas (follow-up e lembrete)", () => {
     const chave = "lembrete-e1-2026-12-07-15:00";
     await reclamarMensagemAutomatica({ chave, tipo: "lembrete", leadId: lead.id, entregaId: "e1" }, 1_000_000);
     await registarResultadoAutomatica(chave, "enviado", "Texto livre", 1_000_000);
-    expect(await lembretePorResponder(lead.id)).toEqual({ chave, entregaId: "e1" });
+    expect(await lembretePorResponder(lead.id, 1_100_000)).toEqual({ chave, entregaId: "e1" });
     expect(await registarRespostaLembrete(chave, "e1", lead.id, "confirmada", 1_100_000)).toBe(true);
     expect(await registarRespostaLembrete(chave, "e1", lead.id, "outra", 1_200_000)).toBe(false);
-    expect(await lembretePorResponder(lead.id)).toBeNull();
+    expect(await lembretePorResponder(lead.id, 1_200_000)).toBeNull();
     const [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
     expect(e.confirmadoEm).toBe(1_100_000);
     expect(e.lembreteEstado).toBe("confirmado");
@@ -570,5 +572,64 @@ describe("«Paguei» ao entregador: pagamento + despesa do mês, sem duplicar", 
     await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "pg3", estado: "entregue", pagamento: "tpa", entregador: "João", cantidad: 1, taxa: 0, taxaExtra: 0, total: 6000 }) }]);
     expect(await registrarPagamentoEntregadorComDespesa("João", 1000, "2026-12-16", 102)).toBe(1000);
     expect((await leerLancamentos()).map((x) => x.valor).sort()).toEqual([1000, 5200]);
+  });
+});
+
+describe("correções urgentes da auditoria de 2026-12-17", () => {
+  it("resposta ao lembrete expira: um «sim» dias depois não confirma a entrega", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const chave = "lembrete-e1-2026-12-07-15:00";
+    await reclamarMensagemAutomatica({ chave, tipo: "lembrete", leadId: lead.id, entregaId: "e1" }, 1_000_000);
+    await registarResultadoAutomatica(chave, "enviado", "Texto livre", 1_000_000);
+    const doisDiasDepois = 1_000_000 + 48 * 3_600_000;
+    expect(await lembretePorResponder(lead.id, doisDiasDepois)).toBeNull();
+    expect(await registarRespostaLembrete(chave, "e1", lead.id, "confirmada", doisDiasDepois)).toBe(false);
+    const [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(e.confirmadoEm).toBeNull();
+  });
+
+  it("libertar a reclamação não queima a tentativa: pode reclamar logo outra vez", async () => {
+    await guardarMutaciones([{ t: "lead", lead }]);
+    const m = { chave: `followup-${lead.id}-200`, tipo: "followup" as const, leadId: lead.id };
+    expect(await reclamarMensagemAutomatica(m, 3_000_000)).toBe(true);
+    await libertarMensagemAutomatica(m.chave);
+    expect(await reclamarMensagemAutomatica(m, 3_001_000)).toBe(true);
+  });
+
+  it("Zerar/Depositei/Paguei movem exatamente o valor confirmado ou recusam", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "x1", total: 20000 }) }]);
+    await editarEntregaDomicilio("x1", { estado: "entregue", pagamento: "dinheiro", entregador: "João" });
+    // Confirmou 25 000 mas só há 20 000 em mão: recusa, nada registado.
+    expect(await zerarDinheiroEntregador("João", 100, 25000)).toBeNull();
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(20000);
+    // Confirmou 12 000: regista 12 000 e ficam 8 000 em mão.
+    expect(await zerarDinheiroEntregador("João", 101, 12000)).toBe(12000);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(8000);
+    // Depositei confirmado acima do em mão da empresa recusa; o exato deposita.
+    expect(await registarDeposito(200, 99999)).toBeNull();
+    expect(await registarDeposito(201, 12000)).toBe(12000);
+    expect((await dinheiroDaEmpresa()).emMao).toBe(0);
+    // Paguei: devido = base 1000 + taxa 3000 = 4 000; confirmado a mais recusa.
+    await editarEntregaDomicilio("x1", { entregador: "Manuel" });
+    expect(await registrarPagamentoEntregadorComDespesa("Manuel", 1000, "2026-12-17", 300, 9999)).toBeNull();
+    expect(await registrarPagamentoEntregadorComDespesa("Manuel", 1000, "2026-12-17", 301, 4000)).toBe(4000);
+  });
+
+  it("Fecho realizado é idempotente com a mesma chave; ajuste destrava pendente negativo com conta a zero", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "f1", total: 13000, taxa: 0 }) }]);
+    await editarEntregaDomicilio("f1", { estado: "entregue", pagamento: "tpa", entregador: "João" });
+    expect(await registarFechoTpa(7000, 100, "chave-1")).toBe(7000);
+    // Duplo clique/retry com a mesma chave e valor: não regista outra vez.
+    expect(await registarFechoTpa(7000, 101, "chave-1")).toBe(7000);
+    expect(await fechoPendenteTpa()).toMatchObject({ pendente: 6000, fechos: 7000 });
+    // Mesma chave com valor diferente recusa.
+    expect(await registarFechoTpa(6000, 102, "chave-1")).toBeNull();
+    expect((await fechoPendenteTpa()).pendente).toBe(6000);
+    // Fecho total e correção pós-fecho: pendente negativo; ajustar para 0 com teto negativo funciona.
+    expect(await registarFechoTpa(6000, 103, "chave-2")).toBe(6000);
+    await editarEntregaDomicilio("f1", { estado: "cancelada", pagamento: null, motivo: "engano" });
+    expect((await fechoPendenteTpa()).pendente).toBe(-13000);
+    expect(await ajustarFechoPendente(0, -13000)).toBe(0);
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
   });
 });

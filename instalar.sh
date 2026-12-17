@@ -1,7 +1,7 @@
 #!/bin/bash
 # Instala o actualiza el CRM con una sola línea, y lo abre en el navegador.
 #
-#   curl -fsSL https://raw.githubusercontent.com/cuentas-Ailink/crm-whatsapp-ia/main/instalar.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/Esmael-Pro-ops/crm-whatsapp-ia/main/instalar.sh | bash
 #   bash instalar.sh                  dentro de una copia del CRM: la prepara ahí mismo
 #   bash instalar.sh --sin-arrancar   lo deja todo listo sin abrirlo (para las pruebas y GitHub)
 #   … | sudo bash -s -- --servidor crm.tunegocio.com   en un VPS con Ubuntu 24.04 (ver DESPLEGAR.md)
@@ -18,7 +18,11 @@
 
 set -u
 
-URL_TARBALL="https://codeload.github.com/cuentas-Ailink/crm-whatsapp-ia/tar.gz/refs/heads/main"
+URL_TARBALL="https://codeload.github.com/Esmael-Pro-ops/crm-whatsapp-ia/tar.gz/refs/heads/main"
+# A única origem remota aceite: o repositório da E.I Store. CRM_TARBALL pode apontar para um
+# arquivo local (testes/cópia manual), mas nunca para outro repositório remoto — uma origem
+# inesperada substituiria o CRM personalizado por outro código.
+ORIGEM_ATUALIZACAO=""
 CARPETA=""
 MODO=""
 ARRANCAR=1
@@ -49,6 +53,18 @@ volver_fin() {
   else
     printf '%s.' "$(volver)"
   fi
+}
+
+# Recusa qualquer origem remota que não seja exatamente a esperada, antes de descarregar ou
+# parar o serviço. Um arquivo local é aceite e fica registado como origem.
+validar_origem() {
+  case "$1" in
+    "$URL_TARBALL") ;;
+    http://* | https://*)
+      fallar "Origem de atualização inesperada: $1. Esperava $URL_TARBALL. Não atualizei nada."
+      ;;
+  esac
+  ORIGEM_ATUALIZACAO="$1"
 }
 
 limpiar() {
@@ -120,6 +136,7 @@ descargar_en() {
   local destino="$1"
   local origen="${CRM_TARBALL:-$URL_TARBALL}"
   local archivo relativo linea
+  validar_origem "$origen"
   TEMPORAL="$(mktemp -d)" || fallar "No se ha podido descargar el CRM. Comprueba la conexión a internet y $(volver_fin)"
   mkdir -p "$TEMPORAL/codigo"
   case "$origen" in
@@ -156,6 +173,7 @@ descargar_en() {
   fi
   cp "$TEMPORAL/nuevos" "$destino/.crm-archivos"
   limpiar
+  ok "Origem da atualização: $origen"
 }
 
 preparar() {
@@ -202,7 +220,7 @@ ARQUITECTURA=""
 CASA_CRM="/var/lib/crm"
 URL_NODE="https://nodejs.org/dist/latest-v24.x"
 SERVICIO="/etc/systemd/system/crm-whatsapp.service"
-INSTALADOR_URL="https://raw.githubusercontent.com/cuentas-Ailink/crm-whatsapp-ia/main/instalar.sh"
+INSTALADOR_URL="https://raw.githubusercontent.com/Esmael-Pro-ops/crm-whatsapp-ia/main/instalar.sh"
 
 aviso() {
   printf '\033[33m! %s\033[0m\n' "$1"
@@ -434,6 +452,7 @@ preparar_usuario() {
 descargar_servidor() {
   local fuente="${CRM_TARBALL:-$URL_TARBALL}"
   local funciones
+  validar_origem "$fuente"
   if ! simulando && [ -f "$SERVICIO" ]; then
     SERVICIO_EXISTIA=1
   fi
@@ -459,7 +478,7 @@ descargar_servidor() {
     como_crm "descargar_en $CARPETA  (bajaría $fuente y lo copiaría archivo a archivo sin tocar .env, .env.local, agente.md, datos/, copias/, logs/ ni tus archivos de negocios/)"
     return 0
   fi
-  funciones="$(declare -f ok fallar volver volver_fin limpiar protegido descargar_en)"
+  funciones="$(declare -f ok fallar volver volver_fin validar_origem limpiar protegido descargar_en)"
   como_crm env MODO=descarga URL_TARBALL="$URL_TARBALL" CRM_TARBALL="$fuente" \
     bash -c "set -u; TEMPORAL=''; $funciones"'
 trap limpiar EXIT; descargar_en "$1"' descargar_en "$CARPETA" || fallar_paso "descargar el CRM"
@@ -623,6 +642,7 @@ esperar_crm() {
 servidor() {
   set -o pipefail
   leer_opciones_servidor "$@"
+  validar_origem "${CRM_TARBALL:-$URL_TARBALL}"
   elegir_carpeta_servidor
   export DEBIAN_FRONTEND=noninteractive
   if simulando; then
@@ -652,6 +672,7 @@ servidor() {
   abrir_cortafuegos
   ok "HTTPS y cortafuegos listos"
   esperar_crm
+  [ -n "$ORIGEM_ATUALIZACAO" ] && ok "Origem da atualização: $ORIGEM_ATUALIZACAO"
   if [ "$PRIMERA_VEZ" = "1" ]; then
     printf 'Listo: abre https://%s/entrar y usa el código de alta %s\n' "$DOMINIO" "$CODIGO"
   else
@@ -688,6 +709,7 @@ main() {
   ok "Node.js listo"
   preparar
   ok "Aplicación preparada"
+  [ -n "$ORIGEM_ATUALIZACAO" ] && ok "Origem da atualização: $ORIGEM_ATUALIZACAO"
   escribir_lanzador
   [ "$ARRANCAR" = "1" ] || exit 0
   printf 'Abriendo tu CRM en el navegador… Deja esta ventana abierta; para pararlo, Ctrl+C\n'
