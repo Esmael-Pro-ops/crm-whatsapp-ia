@@ -9,6 +9,9 @@ import {
   dinheiroDosEntregadores,
   registarAcertoParcial,
   apagarLancamento,
+  guardarConfigFinancas,
+  leerConfigFinancas,
+  pagarDespesaFixa,
   leerLancamentos,
   leerPagamentosEntregador,
   registrarPagamentoEntregadorComDespesa,
@@ -661,5 +664,44 @@ describe("correções urgentes da auditoria de 2026-12-17", () => {
     expect((await fechoPendenteTpa()).pendente).toBe(-13000);
     expect(await ajustarFechoPendente(0, -13000)).toBe(0);
     expect((await fechoPendenteTpa()).pendente).toBe(0);
+  });
+});
+
+describe("despesa fixa a pagar: «Paguei» idempotente e ciclo de 25 dias", () => {
+  it("paga uma só vez, lança a despesa do mês e o seguinte só volta 25 dias depois", async () => {
+    await guardarConfigFinancas({
+      despesasFixas: [{ id: "net", descricao: "Internet", categoria: "Internet e telefone", valor: 10000, dia: 5, desde: "2026-12", moeda: "KZ", proximaData: "2026-12-05" }],
+    });
+    const r = await pagarDespesaFixa({ id: "net", ciclo: "2026-12-05", mes: "2026-12", valorKz: 9500, chaveIdempotencia: "chave-1" }, "2026-12-09", 100);
+    expect(r).toEqual({ estado: "pago", valorKz: 9500, proximaData: "2027-01-03" });
+    const lanc = (await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net-"));
+    expect(lanc).toHaveLength(1);
+    expect(lanc[0]).toMatchObject({ tipo: "despesa", data: "2026-12-09", valor: 9500, categoria: "Internet e telefone" });
+    // Retry com a mesma chave e clique novo com outra chave: nada duplica.
+    expect((await pagarDespesaFixa({ id: "net", ciclo: "2026-12-05", mes: "2026-12", valorKz: 9500, chaveIdempotencia: "chave-1" }, "2026-12-09", 101)).estado).toBe("ja_registado");
+    expect((await pagarDespesaFixa({ id: "net", ciclo: "2026-12-05", mes: "2026-12", valorKz: 9500, chaveIdempotencia: "chave-2" }, "2026-12-10", 102)).estado).toBe("ja_registado");
+    expect((await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net-"))).toHaveLength(1);
+    const config = await leerConfigFinancas();
+    expect(config.despesasFixas[0].proximaData).toBe("2027-01-03");
+    expect(config.despesasFixas[0].pagamentos).toHaveLength(1);
+    // Antes dos 25 dias não está a pagar; no dia certo, paga o ciclo novo.
+    expect((await pagarDespesaFixa({ id: "net", ciclo: "2027-01-03", mes: "2027-01", valorKz: 10000, chaveIdempotencia: "chave-3" }, "2027-01-02", 103)).estado).toBe("nao_pendente");
+    expect((await pagarDespesaFixa({ id: "net", ciclo: "2027-01-03", mes: "2027-01", valorKz: 10000, chaveIdempotencia: "chave-3" }, "2027-01-03", 104)).estado).toBe("pago");
+    expect((await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net-"))).toHaveLength(2);
+  });
+
+  it("em USD guarda dólares, câmbio e Kz final", async () => {
+    await guardarConfigFinancas({
+      despesasFixas: [{ id: "srv", descricao: "Servidor", categoria: "Outras", valor: 0, dia: 1, desde: "2026-12", moeda: "USD", valorUsdCentimos: 2000, proximaData: "2026-12-01" }],
+    });
+    const r = await pagarDespesaFixa(
+      { id: "srv", ciclo: "2026-12-01", mes: "2026-12", valorKz: 28000, usdCentimos: 2000, cambio: 1400, chaveIdempotencia: "chave-usd" },
+      "2026-12-09",
+      100,
+    );
+    expect(r.estado).toBe("pago");
+    const config = await leerConfigFinancas();
+    expect(config.despesasFixas[0].pagamentos?.[0]).toMatchObject({ valorKz: 28000, usdCentimos: 2000, cambio: 1400, mes: "2026-12" });
+    expect((await leerLancamentos()).find((l) => l.id === "fixa-srv-2026-12-01")?.valor).toBe(28000);
   });
 });

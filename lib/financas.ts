@@ -26,15 +26,42 @@ export const CATEGORIA_STOCK_INICIAL = "Stock inicial";
 /** Lo que cobra un entregador por entrega entregada, antes de la tasa de la zona y la adicional. */
 export const PAGAMENTO_BASE_ENTREGADOR = 1000;
 
+/** Um pagamento já feito de uma despesa fixa: fica no histórico com USD/câmbio quando houve. */
+export interface PagamentoDespesaFixa {
+  id: string;
+  /** Data devida do ciclo pago (AAAA-MM-DD): é a chave do ciclo, para não pagar duas vezes. */
+  ciclo: string;
+  /** AAAA-MM confirmado pelo dono: o mês em que a despesa paga entra. */
+  mes: string;
+  /** AAAA-MM-DD em que pagou de verdade. */
+  dia: string;
+  valorKz: number;
+  usdCentimos?: number;
+  /** Kz por 1 USD usados neste pagamento. */
+  cambio?: number;
+  chaveIdempotencia?: string;
+}
+
 export interface DespesaFixa {
   id: string;
   descricao: string;
   categoria: string;
+  /** Valor em Kz (despesas em Kz). Nas em USD é só uma estimativa antiga; manda valorUsdCentimos. */
   valor: number;
   /** Día del mes en que se apunta (1-28). */
   dia: number;
   /** AAAA-MM: desde qué mes. */
   desde: string;
+  moeda?: "KZ" | "USD";
+  /** Valor em USD, em cêntimos, quando moeda é USD. */
+  valorUsdCentimos?: number;
+  /**
+   * AAAA-MM-DD em que o ciclo atual fica a pagar. Depois de pagar passa a dia do pagamento + 25:
+   * antes dessa data não aparece nem reserva no «Dinheiro livre». Ausente nas antigas: deriva-se
+   * do dia/desde e dos lançamentos «fixa-…» já existentes (que ficam como despesa paga).
+   */
+  proximaData?: string;
+  pagamentos?: PagamentoDespesaFixa[];
 }
 
 /** Un pago a Meta: los dólares que se compraron ese día y lo que costaron en Kz. */
@@ -545,27 +572,138 @@ export function ganhosDosEntregadores(
     .sort((a, b) => b.aReceber - a.aReceber || a.entregador.localeCompare(b.entregador));
 }
 
+/** Soma dias a uma data AAAA-MM-DD (em UTC, sem fuso a baralhar). */
+export function somarDias(data: string, dias: number): string {
+  const t = Date.parse(`${data}T00:00:00Z`);
+  return new Date(t + dias * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Uma despesa fixa por pagar agora: ainda não é despesa nem saiu da caixa. */
+export interface DespesaFixaPendente {
+  id: string;
+  descricao: string;
+  categoria: string;
+  moeda: "KZ" | "USD";
+  /** Estimativa em Kz para reservar no «Dinheiro livre» (USD ao câmbio de referência). */
+  valorKzEstimado: number;
+  usdCentimos: number;
+  /** AAAA-MM-DD em que este ciclo ficou a pagar; também é a chave do ciclo. */
+  dataDevida: string;
+  ciclo: string;
+  /** AAAA-MM do ciclo. */
+  mes: string;
+}
+
 /**
- * Los gastos fijos que tocan y aún no están apuntados: uno por gasto y mes, desde su mes hasta hoy (el
- * del mes actual, solo si ya llegó su día). Ids fijos: apuntarlos dos veces no los duplica.
+ * A data em que o ciclo atual de uma despesa fixa fica a pagar. Com proximaData guardada manda ela
+ * (pagamento + 25 dias). Nas antigas, sem ela: se já há lançamento «fixa-…» do ciclo mensal mais
+ * recente, esse ciclo conta como pago (como era antes) e o seguinte só volta 25 dias depois da
+ * data desse lançamento; se falta o lançamento do ciclo, está a pagar desde o dia dele. Um só
+ * ciclo por despesa: meses em falta antigos não empilham pendentes.
  */
-export function despesasFixasEmFalta(fixas: DespesaFixa[], existentes: Set<string>, hoy: string, agora: number): Lancamento[] {
-  const novos: Lancamento[] = [];
-  const mesHoje = hoy.slice(0, 7);
-  for (const f of fixas) {
-    let mes = f.desde;
-    for (let i = 0; i < 120 && mes <= mesHoje; i++) {
-      const dia = String(Math.min(Math.max(1, f.dia), 28)).padStart(2, "0");
-      const data = `${mes}-${dia}`;
-      const id = `fixa-${f.id}-${mes}`;
-      if (data <= hoy && !existentes.has(id)) {
-        novos.push({ id, tipo: "despesa", data, descricao: f.descricao, categoria: f.categoria || "Outras", fornecedor: "", produto: "", quantidade: 0, valor: f.valor, criadoEm: agora });
-      }
-      const [a, m] = mes.split("-").map(Number);
-      mes = new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7);
+export function dataDevidaDespesaFixa(f: DespesaFixa, lancamentos: Lancamento[], hoy: string, apagadas: Set<string> = new Set()): string {
+  if (f.proximaData && /^\d{4}-\d{2}-\d{2}$/.test(f.proximaData)) return f.proximaData;
+  const dia = String(Math.min(Math.max(1, f.dia || 1), 28)).padStart(2, "0");
+  let mes = /^\d{4}-\d{2}$/.test(f.desde) ? f.desde : hoy.slice(0, 7);
+  let ultimaDevida: string | null = null;
+  let proximaMensal = `${mes}-${dia}`;
+  for (let i = 0; i < 240; i++) {
+    const data = `${mes}-${dia}`;
+    if (data > hoy) {
+      proximaMensal = data;
+      break;
     }
+    ultimaDevida = data;
+    const [a, m] = mes.split("-").map(Number);
+    mes = new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7);
+    proximaMensal = `${mes}-${dia}`;
   }
-  return novos;
+  if (!ultimaDevida) return proximaMensal;
+  // Ciclo apagado à mão no sistema antigo («fixa-…-AAAA-MM» em fixasApagadas): salta-se esse
+  // ciclo e o seguinte só volta 25 dias depois da data devida apagada.
+  if (apagadas.has(`fixa-${f.id}-${ultimaDevida.slice(0, 7)}`) || apagadas.has(`fixa-${f.id}-${ultimaDevida}`)) return somarDias(ultimaDevida, 25);
+  const pagos = lancamentos
+    .filter((l) => l.tipo === "despesa" && l.id.startsWith(`fixa-${f.id}-`))
+    .map((l) => l.data)
+    .sort();
+  const ultimoPago = pagos.at(-1);
+  // Lançamento antigo do ciclo atual (ou posterior): pago; volta 25 dias depois dele.
+  if (ultimoPago && ultimoPago >= ultimaDevida) return somarDias(ultimoPago, 25);
+  return ultimaDevida;
+}
+
+/**
+ * As despesas fixas a pagar hoje. Pendente não entra nas despesas nem sai da caixa: só quando o
+ * dono clica «Paguei» nasce o lançamento pago. Antes da data devida (ex.: nos 25 dias depois de
+ * pagar) não aparece. USD estima-se ao câmbio dado (0: sem estimativa, reserva 0 e vê-se o USD).
+ */
+export function despesasFixasPendentes(fixas: DespesaFixa[], lancamentos: Lancamento[], hoy: string, cambioEstimado = 0, apagadas: Set<string> = new Set()): DespesaFixaPendente[] {
+  const pendentes: DespesaFixaPendente[] = [];
+  for (const f of fixas) {
+    const dataDevida = dataDevidaDespesaFixa(f, lancamentos, hoy, apagadas);
+    if (dataDevida > hoy) continue;
+    if ((f.pagamentos ?? []).some((p) => p.ciclo === dataDevida)) continue;
+    // Lançamento já existente deste ciclo (ex.: criado antes de a config guardar o pagamento).
+    if (lancamentos.some((l) => l.id === `fixa-${f.id}-${dataDevida}`)) continue;
+    const moeda = f.moeda === "USD" ? "USD" : "KZ";
+    const usdCentimos = moeda === "USD" ? Math.max(0, Math.round(f.valorUsdCentimos ?? 0)) : 0;
+    pendentes.push({
+      id: f.id,
+      descricao: f.descricao,
+      categoria: f.categoria || "Outras",
+      moeda,
+      valorKzEstimado: moeda === "USD" ? Math.round((usdCentimos / 100) * Math.max(0, cambioEstimado)) : Math.max(0, Math.round(f.valor)),
+      usdCentimos,
+      dataDevida,
+      ciclo: dataDevida,
+      mes: dataDevida.slice(0, 7),
+    });
+  }
+  return pendentes.sort((a, b) => a.dataDevida.localeCompare(b.dataDevida) || a.descricao.localeCompare(b.descricao));
+}
+
+export interface DinheiroLivre {
+  valor: number;
+  saldoCaixa: number;
+  /** Devido aos entregadores ainda por pagar (só saldos positivos, por pessoa). */
+  entregadores: number;
+  /** Custo dos produtos vendidos no mês corrente: envelope para repor stock. */
+  custoProdutos: number;
+  /** Anúncios ainda por pagar à Meta (o já pago já saiu da caixa; não se reserva outra vez). */
+  anunciosPorPagar: number;
+  /** Despesas fixas a pagar (estimativa em Kz). */
+  despesasFixasPorPagar: number;
+}
+
+/**
+ * «Dinheiro livre»: o que se pode gastar sem preocupação. É uma reserva sobre o saldo de caixa,
+ * não muda caixa nem lucro. Sem dupla contagem: da caixa já saíram compras, despesas pagas,
+ * pagamentos aos entregadores feitos e anúncios pagos — por isso reserva-se só o devido aos
+ * entregadores, o custo do vendido do mês corrente para repor (meses anteriores já se refletiram
+ * nas compras/caixa; acumular para sempre contaria a reposição outra vez), os anúncios ainda por
+ * pagar e as fixas pendentes. Ao pagar uma reserva, caixa e reserva baixam juntas e o livre só
+ * mexe na diferença entre estimativa e valor real.
+ */
+export function calcularDinheiroLivre(d: {
+  saldoCaixa: number;
+  devidoEntregadores: number;
+  custoProdutosMes: number;
+  anunciosPorPagar: number;
+  despesasFixasPorPagar: number;
+}): DinheiroLivre {
+  const entregadores = Math.max(0, Math.round(d.devidoEntregadores));
+  const custoProdutos = Math.max(0, Math.round(d.custoProdutosMes));
+  const anunciosPorPagar = Math.max(0, Math.round(d.anunciosPorPagar));
+  const despesasFixasPorPagar = Math.max(0, Math.round(d.despesasFixasPorPagar));
+  const saldoCaixa = Math.round(d.saldoCaixa * 100) / 100;
+  return {
+    valor: Math.round((saldoCaixa - entregadores - custoProdutos - anunciosPorPagar - despesasFixasPorPagar) * 100) / 100,
+    saldoCaixa,
+    entregadores,
+    custoProdutos,
+    anunciosPorPagar,
+    despesasFixasPorPagar,
+  };
 }
 
 // ---- Los gráficos del dashboard: meta diaria, producto con el entregador, facturación por producto ----

@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { CATEGORIA_PAGAMENTO_ENTREGADOR, CONFIG_FINANCAS, type ConfigFinancas, type Lancamento } from "./financas";
+import {
+  CATEGORIA_PAGAMENTO_ENTREGADOR,
+  CONFIG_FINANCAS,
+  despesasFixasPendentes,
+  somarDias,
+  type ConfigFinancas,
+  type Lancamento,
+  type PagamentoDespesaFixa,
+} from "./financas";
 import type { DatosDeCliente } from "./api-tipos";
 import {
   type ConfiguracionGuardada,
@@ -2920,6 +2928,93 @@ export async function guardarConfigFinancas(cambios: Partial<ConfigFinancas>): P
   await ejecutar("INSERT INTO financas_config (id, dados) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET dados = EXCLUDED.dados", [json(nova)]);
   avisarCambio("leads");
   return nova;
+}
+
+export interface ResultadoPagamentoDespesaFixa {
+  estado: "pago" | "ja_registado" | "nao_pendente" | "conflito";
+  valorKz?: number;
+  proximaData?: string;
+}
+
+/**
+ * «Paguei» de uma despesa fixa, numa só transação: nasce o lançamento de despesa paga do mês
+ * confirmado (só aí sai da caixa e entra no lucro), guarda-se o pagamento (USD/câmbio quando
+ * houve) e o ciclo seguinte só volta a ficar a pagar 25 dias depois. Idempotente duas vezes:
+ * a mesma chave devolve o já registado sem duplicar, e o mesmo ciclo com outra chave também
+ * não paga outra vez (o lançamento tem id fixo por ciclo). Cancelar no ecrã não chama isto.
+ */
+export async function pagarDespesaFixa(
+  entrada: {
+    id: string;
+    ciclo: string;
+    /** AAAA-MM confirmado. */
+    mes: string;
+    valorKz: number;
+    usdCentimos?: number;
+    cambio?: number;
+    chaveIdempotencia?: string;
+  },
+  hoy: string,
+  ts = Date.now(),
+): Promise<ResultadoPagamentoDespesaFixa> {
+  const valorKz = Math.round(entrada.valorKz);
+  if (!entrada.id || !/^\d{4}-\d{2}-\d{2}$/.test(entrada.ciclo) || !/^\d{4}-\d{2}$/.test(entrada.mes) || !(valorKz > 0)) return { estado: "conflito" };
+  const chave = limparChave(entrada.chaveIdempotencia);
+  let resultado: ResultadoPagamentoDespesaFixa = { estado: "nao_pendente" };
+  await transaccion(async (c) => {
+    // Linha da config bloqueada: dois cliques ao mesmo tempo esperam um pelo outro.
+    await c.ejecutar("INSERT INTO financas_config (id, dados) VALUES (1, $1) ON CONFLICT (id) DO NOTHING", [json(CONFIG_FINANCAS)]);
+    const [f] = await c.filas<{ dados: Partial<ConfigFinancas> }>("SELECT dados FROM financas_config WHERE id = 1 FOR UPDATE");
+    const config: ConfigFinancas = { ...CONFIG_FINANCAS, ...(f?.dados ?? {}) };
+    const fixa = config.despesasFixas.find((x) => x.id === entrada.id);
+    if (!fixa) return;
+    const pagamentos = fixa.pagamentos ?? [];
+    if (chave) {
+      const ja = pagamentos.find((p) => p.chaveIdempotencia === chave);
+      if (ja) {
+        resultado =
+          ja.ciclo === entrada.ciclo && ja.valorKz === valorKz
+            ? { estado: "ja_registado", valorKz: ja.valorKz, proximaData: fixa.proximaData }
+            : { estado: "conflito" };
+        return;
+      }
+    }
+    if (pagamentos.some((p) => p.ciclo === entrada.ciclo)) {
+      resultado = { estado: "ja_registado", proximaData: fixa.proximaData };
+      return;
+    }
+    const lancamentos = (await c.filas<FilaLancamento>("SELECT * FROM lancamentos WHERE id LIKE $1", [`fixa-${fixa.id}-%`])).map(aLancamento);
+    const pendente = despesasFixasPendentes([fixa], lancamentos, hoy, 0, new Set(config.fixasApagadas)).find((p) => p.ciclo === entrada.ciclo);
+    if (!pendente) return;
+    const proximaData = somarDias(hoy, 25);
+    const pagamento: PagamentoDespesaFixa = {
+      id: `fixa-pag-${fixa.id}-${entrada.ciclo}`,
+      ciclo: entrada.ciclo,
+      mes: entrada.mes,
+      dia: hoy,
+      valorKz,
+      ...(entrada.usdCentimos && entrada.usdCentimos > 0 ? { usdCentimos: Math.round(entrada.usdCentimos) } : {}),
+      ...(entrada.cambio && entrada.cambio > 0 ? { cambio: Math.round(entrada.cambio * 100) / 100 } : {}),
+      ...(chave ? { chaveIdempotencia: chave } : {}),
+    };
+    // O lançamento entra no mês confirmado; se é o mês corrente, com a data de hoje.
+    const dataLancamento = entrada.mes === hoy.slice(0, 7) ? hoy : `${entrada.mes}-01`;
+    await c.ejecutar(
+      `INSERT INTO lancamentos (id, tipo, data, descricao, categoria, fornecedor, produto, quantidade, valor, criado_em)
+       VALUES ($1, 'despesa', $2, $3, $4, '', '', 0, $5, $6) ON CONFLICT (id) DO NOTHING`,
+      [`fixa-${fixa.id}-${entrada.ciclo}`, dataLancamento, fixa.descricao, fixa.categoria || "Outras", valorKz, ts],
+    );
+    const nova: ConfigFinancas = {
+      ...config,
+      despesasFixas: config.despesasFixas.map((x) =>
+        x.id === fixa.id ? { ...x, proximaData, pagamentos: [...pagamentos, pagamento].slice(-500) } : x,
+      ),
+    };
+    await c.ejecutar("UPDATE financas_config SET dados = $1::text::jsonb WHERE id = 1", [json(nova)]);
+    resultado = { estado: "pago", valorKz, proximaData };
+  });
+  if (resultado.estado === "pago") avisarCambio("leads");
+  return resultado;
 }
 
 // ---- Pagos a los entregadores ----
