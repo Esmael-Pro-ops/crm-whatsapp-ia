@@ -160,6 +160,8 @@ export function VistaVendas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
   const [lista, setLista] = useState<DinheiroEntregador[] | null>(null);
   const [confirmar, setConfirmar] = useState<string | null>(null);
+  const [valor, setValor] = useState("");
+  const [chave, setChave] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
   const [aviso, setAviso] = useState("");
 
@@ -174,16 +176,24 @@ function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
     };
   }, [bd]);
 
-  async function zerar(nome: string, valorEsperado: number) {
+  // Valor real inserido (total ou parcial): o resto fica em mão dele e continua visível.
+  // A chave nasce ao abrir o formulário: duplo clique/retry não regista duas vezes.
+  async function zerar(nome: string, emMao: number) {
+    const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) { setAviso("Põe quanto já recebeste (maior que zero)"); return; }
+    if (n > emMao) { setAviso(`Ele só tem ${kz(emMao)} em mão`); return; }
     setAGuardar(true);
     setAviso("");
     try {
-      const r = await fetch("/api/vendas/dinheiro", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entregador: nome, valorEsperado }) });
+      const r = await fetch("/api/vendas/dinheiro", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entregador: nome, valorEsperado: Math.round(n), chaveIdempotencia: chave }) });
       const c = (await r.json()) as { ok?: boolean; recebido?: number; entregadores?: DinheiroEntregador[]; error?: string };
-      if (!r.ok || !c.ok) throw new Error(c.error ?? "Não foi possível zerar");
+      if (!r.ok || !c.ok) throw new Error(c.error ?? "Não foi possível registar");
       setLista(c.entregadores ?? []);
-      setAviso(`Registado: recebeste ${kz(c.recebido ?? 0)} de ${nome}.`);
+      const resto = Math.max(0, (c.entregadores ?? []).find((d) => d.entregador === nome)?.emMao ?? 0);
+      setAviso(`Registado: recebeste ${kz(c.recebido ?? 0)} de ${nome}.${resto > 0 ? ` Ficam ${kz(resto)} em mão dele.` : ""}`);
       setConfirmar(null);
+      setValor("");
+      setChave("");
     } catch (e) {
       setAviso(e instanceof Error ? e.message : String(e));
     } finally {
@@ -212,24 +222,28 @@ function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
               </div>
               <p className={`text-[16px] font-medium tabular-nums ${d.emMao > 0 ? "" : "text-secundario"}`}>{kz(d.emMao)}</p>
               {confirmar === d.entregador ? (
-                <span className="flex gap-1.5">
-                  <button
-                    type="button"
-                    disabled={aGuardar}
-                    onClick={() => void zerar(d.entregador, d.emMao)}
-                    className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50"
-                  >
-                    {aGuardar ? "A guardar…" : `Sim, recebi ${kz(d.emMao)}`}
-                  </button>
-                  <button type="button" onClick={() => setConfirmar(null)} className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px]">
-                    Cancelar
-                  </button>
+                <span className="flex w-full flex-col gap-1.5">
+                  <span className="text-[13px] text-secundario">Quanto já recebeste de {d.entregador}? <span className="tabular-nums">(em mão {kz(d.emMao)})</span></span>
+                  <span className="flex flex-wrap gap-1.5">
+                    <input autoFocus inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} aria-label={`Quanto já recebeste de ${d.entregador}`} className="w-28 rounded-[8px] border border-linea bg-white px-2.5 py-1.5 text-[14px] font-semibold tabular-nums" />
+                    <button
+                      type="button"
+                      disabled={aGuardar || valor.trim() === ""}
+                      onClick={() => void zerar(d.entregador, d.emMao)}
+                      className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50"
+                    >
+                      {aGuardar ? "A guardar…" : "Confirmar"}
+                    </button>
+                    <button type="button" onClick={() => { setConfirmar(null); setValor(""); setChave(""); }} className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px]">
+                      Cancelar
+                    </button>
+                  </span>
                 </span>
               ) : (
                 <button
                   type="button"
                   disabled={d.emMao <= 0}
-                  onClick={() => setConfirmar(d.entregador)}
+                  onClick={() => { setConfirmar(d.entregador); setValor(String(Math.max(0, Math.round(d.emMao)))); setChave(crypto.randomUUID()); setAviso(""); }}
                   className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px] hover:bg-fondo disabled:cursor-default disabled:opacity-40"
                 >
                   Zerar

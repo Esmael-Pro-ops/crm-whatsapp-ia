@@ -118,22 +118,16 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
     }
   };
 
-  const pagar = async (nome: string, valorEsperado: number) => {
-    try {
-      await pedir("/api/financas/pagar", { method: "POST", body: JSON.stringify({ entregador: nome, valorEsperado }) });
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
-    }
+  // Valor real inserido (total ou parcial): o servidor regista exatamente esse e o resto
+  // fica a dever/em mão. A chave nasce ao abrir o formulário: duplo clique/retry não duplica.
+  const pagar = async (nome: string, valorEsperado: number, chaveIdempotencia: string) => {
+    await pedir("/api/financas/pagar", { method: "POST", body: JSON.stringify({ entregador: nome, valorEsperado, chaveIdempotencia }) });
+    await carregar();
   };
 
-  const depositar = async (valorEsperado: number) => {
-    try {
-      await pedir("/api/financas/deposito", { method: "POST", body: JSON.stringify({ valorEsperado }) });
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof Error ? e.message : String(e));
-    }
+  const depositar = async (valorEsperado: number, chaveIdempotencia: string) => {
+    await pedir("/api/financas/deposito", { method: "POST", body: JSON.stringify({ valorEsperado, chaveIdempotencia }) });
+    await carregar();
   };
 
   const [a, m] = mes.split("-").map(Number);
@@ -222,11 +216,14 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                   </p>
                   {!empresaMinimizado && (
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <BotaoConfirmar
+                    <BotaoValorReal
                       disabled={d.reparticao.emMaoComigo <= 0}
                       texto="Depositei"
-                      confirmar={`Sim, depositei ${kz(d.reparticao.emMaoComigo)}`}
-                      acao={() => depositar(d.reparticao?.emMaoComigo ?? 0)}
+                      pergunta="Quanto depositei?"
+                      rotulo="Quanto depositei"
+                      total={d.reparticao.emMaoComigo}
+                      kz={kz}
+                      acao={(valor, chave) => depositar(valor, chave)}
                     />
                     {d.ultimosDepositos?.[0] && (
                       <span className="text-[13px] text-secundario tabular-nums">
@@ -349,7 +346,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       </p>
                     </div>
                     <p className="text-[16px] font-semibold tabular-nums">{kz(g.aReceber)}</p>
-                    <BotaoConfirmar disabled={g.aReceber <= 0} texto="Paguei" confirmar={`Sim, paguei ${kz(g.aReceber)}`} acao={() => pagar(g.entregador, g.aReceber)} />
+                    <BotaoValorReal disabled={g.aReceber <= 0} texto="Paguei" pergunta={`Quanto já paguei a ${g.entregador}?`} rotulo={`Quanto já paguei a ${g.entregador}`} total={g.aReceber} kz={kz} acao={(valor, chave) => pagar(g.entregador, valor, chave)} />
                   </li>
                 ))}
               </ul>
@@ -521,6 +518,65 @@ function BotaoConfirmar({ texto, confirmar, acao, disabled, claro = false }: { t
       <button type="button" onClick={() => setAberto(false)} className={`cursor-pointer rounded-[8px] border px-3 py-1.5 text-[13px] ${claro ? "border-white/35 text-white hover:bg-white/10" : "border-linea"}`}>
         Cancelar
       </button>
+    </span>
+  );
+}
+
+/**
+ * Botão com valor real editável: abre pré-preenchido com o total, mas o dono põe quanto
+ * pagou/depositou de verdade (parcial deixa o resto visível). Cancelar não guarda nada;
+ * a chave de idempotência nasce ao abrir, por isso duplo clique/retry não regista duas vezes.
+ */
+function BotaoValorReal({ texto, pergunta, rotulo, total, kz, acao, disabled }: {
+  texto: string;
+  pergunta: string;
+  rotulo: string;
+  total: number;
+  kz: (n: number) => string;
+  acao: (valor: number, chaveIdempotencia: string) => Promise<void>;
+  disabled?: boolean;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [valor, setValor] = useState("");
+  const [erro, setErro] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  const [chave, setChave] = useState("");
+  const fechar = () => { setAberto(false); setValor(""); setErro(""); setChave(""); };
+  const confirmar = async () => {
+    const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+    if (!Number.isFinite(n) || n <= 0) { setErro("Põe um valor maior que zero"); return; }
+    if (n > total) { setErro(`O máximo agora é ${kz(total)}`); return; }
+    setAGuardar(true);
+    setErro("");
+    try {
+      await acao(Math.round(n), chave);
+      fechar();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  if (!aberto) {
+    return (
+      <button type="button" disabled={disabled} onClick={() => { setAberto(true); setValor(String(Math.max(0, Math.round(total)))); setErro(""); setChave(crypto.randomUUID()); }} className="cursor-pointer rounded-[8px] border border-linea bg-white px-3 py-1.5 text-[13px] font-semibold hover:bg-fondo disabled:cursor-default disabled:opacity-40">
+        {texto}
+      </button>
+    );
+  }
+  return (
+    <span className="flex w-full flex-col gap-1.5">
+      <span className="text-[13px] text-secundario">{pergunta} <span className="tabular-nums">(total {kz(total)})</span></span>
+      <span className="flex flex-wrap gap-1.5">
+        <input autoFocus inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} aria-label={rotulo} className="w-28 rounded-[8px] border border-linea bg-white px-2.5 py-1.5 text-[14px] font-semibold tabular-nums" />
+        <button type="button" disabled={aGuardar || valor.trim() === ""} onClick={() => void confirmar()} className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50">
+          {aGuardar ? "A guardar…" : "Confirmar"}
+        </button>
+        <button type="button" onClick={fechar} className="cursor-pointer rounded-[8px] border border-linea bg-white px-3 py-1.5 text-[13px] hover:bg-fondo">
+          Cancelar
+        </button>
+      </span>
+      {erro && <span role="alert" className="text-[13px] text-error-texto">{erro}</span>}
     </span>
   );
 }
@@ -1233,6 +1289,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
   const [valor, setValor] = useState("");
   const [erro, setErro] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
+  const [chave, setChave] = useState("");
   const [minimizado, setMinimizado] = useState(false);
   useEffect(() => {
     let vivo = true;
@@ -1241,7 +1298,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
       .catch(() => {});
     return () => { vivo = false; };
   }, [bd, total]);
-  const fechar = () => { setAberto(null); setValor(""); setErro(""); };
+  const fechar = () => { setAberto(null); setValor(""); setErro(""); setChave(""); };
   const confirmar = async (nome: string, emMao: number) => {
     const n = Number(valor.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
     if (!Number.isFinite(n) || n <= 0) { setErro("Põe um valor maior que zero"); return; }
@@ -1249,7 +1306,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
     setAGuardar(true);
     setErro("");
     try {
-      const c = await pedir<{ entregadores: DinheiroEntregadorUi[] }>("/api/vendas/dinheiro", { method: "POST", body: JSON.stringify({ entregador: nome, valor: n }) });
+      const c = await pedir<{ entregadores: DinheiroEntregadorUi[] }>("/api/vendas/dinheiro", { method: "POST", body: JSON.stringify({ entregador: nome, valor: n, chaveIdempotencia: chave }) });
       setLista(c.entregadores.filter((e) => e.emMao > 0));
       fechar();
       await feito();
@@ -1278,7 +1335,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium">{e.entregador} · <span className="font-bold tabular-nums">{kz(e.emMao)}</span></span>
                 {aberto !== e.entregador && (
-                  <button type="button" onClick={() => { setAberto(e.entregador); setValor(""); setErro(""); }} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-lienzo">
+                  <button type="button" onClick={() => { setAberto(e.entregador); setValor(""); setErro(""); setChave(crypto.randomUUID()); }} className="cursor-pointer rounded-full border border-linea bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-lienzo">
                     Ele deu-me
                   </button>
                 )}
