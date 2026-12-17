@@ -18,14 +18,17 @@ const SEM_CACHE = { headers: { "Cache-Control": "no-store" } };
 
 /**
  * Fecho pendente do TPA, dois gestos do dono:
- * - { valor }: «Fecho realizado» — fez o fecho do terminal e este valor caiu na conta; sai do
- *   pendente para «Na conta bancária». Tem de ser positivo e não passar do pendente.
+ * - { valor, chaveIdempotencia }: «Fecho realizado» — fez o fecho do terminal e este valor
+ *   caiu na conta; sai do pendente para «Na conta bancária». Positivo, sem passar do pendente,
+ *   e idempotente em duplo clique/retry com a mesma chave.
  * - { ajustePendente }: diz quanto do caixa está pendente agora (acerto manual, ex.: TPA de
  *   antes desta função). Só reclassifica entre conta e pendente, sem inventar dinheiro: o
  *   máximo é o pendente atual mais o que está na conta.
  */
 export async function POST(request: Request) {
-  const corpo = (await request.json().catch(() => null)) as { valor?: unknown; ajustePendente?: unknown } | null;
+  const corpo = (await request.json().catch(() => null)) as
+    | { valor?: unknown; ajustePendente?: unknown; chaveIdempotencia?: unknown }
+    | null;
 
   if (corpo && "ajustePendente" in corpo) {
     const valor = Number(corpo.ajustePendente);
@@ -50,7 +53,8 @@ export async function POST(request: Request) {
       depositos: empresa.depositos,
       fechoPendente: fechoTpa.pendente,
     });
-    const maximo = fechoTpa.pendente + Math.max(0, reparticao.naConta);
+    // Pendente negativo pós-fecho com a conta a zero: ajustar para 0 tem de ser possível.
+    const maximo = Math.max(0, fechoTpa.pendente + Math.max(0, reparticao.naConta));
     const pendente = await ajustarFechoPendente(valor, maximo);
     if (pendente === null) {
       return Response.json(
@@ -65,7 +69,8 @@ export async function POST(request: Request) {
   if (!Number.isFinite(valor) || valor <= 0) {
     return Response.json({ ok: false, error: "Põe quanto caiu na conta no fecho do TPA" }, { status: 400, ...SEM_CACHE });
   }
-  const registado = await registarFechoTpa(valor);
+  const chave = typeof corpo?.chaveIdempotencia === "string" ? corpo.chaveIdempotencia : undefined;
+  const registado = await registarFechoTpa(valor, Date.now(), chave);
   if (registado === null) {
     const { pendente } = await fechoPendenteTpa();
     return Response.json(

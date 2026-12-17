@@ -15,7 +15,7 @@ Funciona con la API oficial de WhatsApp de Meta, sin intermediarios. Tu web tien
 Pega esto en la app Terminal de tu Mac:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cuentas-Ailink/crm-whatsapp-ia/main/instalar.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Esmael-Pro-ops/crm-whatsapp-ia/main/instalar.sh | bash
 ```
 
 Funciona en un Mac con Node.js 22.13 o superior: si no lo tienes, el instalador te da el enlace.

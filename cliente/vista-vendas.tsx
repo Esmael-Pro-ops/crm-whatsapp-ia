@@ -174,11 +174,11 @@ function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
     };
   }, [bd]);
 
-  async function zerar(nome: string) {
+  async function zerar(nome: string, valorEsperado: number) {
     setAGuardar(true);
     setAviso("");
     try {
-      const r = await fetch("/api/vendas/dinheiro", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entregador: nome }) });
+      const r = await fetch("/api/vendas/dinheiro", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ entregador: nome, valorEsperado }) });
       const c = (await r.json()) as { ok?: boolean; recebido?: number; entregadores?: DinheiroEntregador[]; error?: string };
       if (!r.ok || !c.ok) throw new Error(c.error ?? "Não foi possível zerar");
       setLista(c.entregadores ?? []);
@@ -216,7 +216,7 @@ function DinheiroEmMao({ bd, kz }: { bd: Bd; kz: (n: number) => string }) {
                   <button
                     type="button"
                     disabled={aGuardar}
-                    onClick={() => void zerar(d.entregador)}
+                    onClick={() => void zerar(d.entregador, d.emMao)}
                     className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50"
                   >
                     {aGuardar ? "A guardar…" : `Sim, recebi ${kz(d.emMao)}`}
