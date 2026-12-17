@@ -206,7 +206,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               {saldoAberto && (
                 <>
                   <AcertarCaixa feito={carregar} />
-                  <div className="relative mt-4 grid gap-3 text-[#14213d] sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="zona-clara relative mt-4 grid gap-3 text-tinta sm:grid-cols-2 lg:grid-cols-3">
                     <CartaoEntregadores total={d.comEntregadores} kz={kz} feito={carregar} bd={bd} />
                     {d.reparticao && (
                       <>
@@ -215,7 +215,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                   <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
                     <Building2 className="size-4" aria-hidden />
                   </span>
-                  <p className="text-[13px] text-secundario">Com a empresa</p>
+                  <p className="text-[13px] font-semibold text-tinta">Com a empresa</p>
                   <BotaoMinimizar titulo="Com a empresa" minimizado={empresaMinimizado} alternar={() => setEmpresaMinimizado(!empresaMinimizado)} />
                 </div>
                 <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
@@ -242,7 +242,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 )}
               </div>
                       <CartaoFechoPendente pendente={d.reparticao.fechoPendente} ultimo={d.ultimosFechosTpa?.[0]} kz={kz} feito={carregar} />
-                      <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel />
+                      <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel tituloForte />
                       </>
                     )}
                     {d.dinheiroLivre && <CartaoDinheiroLivre livre={d.dinheiroLivre} kz={kz} />}
@@ -1328,7 +1328,7 @@ function CartaoDinheiroLivre({ livre, kz }: { livre: DinheiroLivre; kz: (n: numb
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
           <Sparkles className="size-4" aria-hidden />
         </span>
-        <p className="text-[13px] text-secundario">Dinheiro livre</p>
+        <p className="text-[13px] font-semibold text-tinta">Dinheiro livre</p>
         <BotaoMinimizar titulo="Dinheiro livre" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
       </div>
       <p className={`mt-2 text-[22px] leading-7 font-bold tabular-nums ${livre.valor < 0 ? "text-error-texto" : ""}`}>
@@ -1522,7 +1522,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d97706 16%, transparent)", color: "#d97706" }}>
           <Bike className="size-4" aria-hidden />
         </span>
-        <p className="text-[13px] text-secundario">Com os entregadores</p>
+        <p className="text-[13px] font-semibold text-tinta">Com os entregadores</p>
         <BotaoMinimizar titulo="Com os entregadores" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
       </div>
       <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
@@ -1601,7 +1601,7 @@ function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #7c5cbf 16%, transparent)", color: "#7c5cbf" }}>
           <CreditCard className="size-4" aria-hidden />
         </span>
-        <p className="text-[13px] text-secundario">Fecho pendente</p>
+        <p className="text-[13px] font-semibold text-tinta">Fecho pendente</p>
         <BotaoMinimizar titulo="Fecho pendente" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
       </div>
       <p className={`mt-2 text-[22px] leading-7 font-bold tabular-nums ${pendente < 0 ? "text-error-texto" : ""}`}>

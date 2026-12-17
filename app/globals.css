@@ -237,6 +237,20 @@ html.escuro .zona-escura {
   --color-white: #ffffff;
   --color-tinta: #141414;
 }
+/* Fragmentos dentro do cartão escuro do Saldo de caixa: cartões sempre claros, com tinta
+   escura forte. Sem isto, no tema escuro o bg-white escurece e o texto herdado desaparece. */
+.zona-clara {
+  color-scheme: light;
+  --color-white: #ffffff;
+  --color-tinta: #14213d;
+  --color-secundario: #526078;
+  --color-fondo: #e9edf3;
+  --color-lienzo: #f3f5f8;
+  --color-linea: #d8dee8;
+  --color-ok-texto: #23794f;
+  --color-atencion-texto: #a8661a;
+  --color-error-texto: #c23d30;
+}
 html.escuro .hover\:bg-black:hover {
   background-color: #ffffff;
 }

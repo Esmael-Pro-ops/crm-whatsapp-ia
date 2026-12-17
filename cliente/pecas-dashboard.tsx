@@ -42,6 +42,7 @@ export function Kpi({
   atraso = 0,
   destaque,
   minimizavel = false,
+  tituloForte = false,
 }: {
   icone: LucideIcon;
   titulo: string;
@@ -52,6 +53,8 @@ export function Kpi({
   destaque?: "ok" | "mal";
   /** Cartões do dinheiro: setinha para minimizar (fica nome + valor). Só visual. */
   minimizavel?: boolean;
+  /** Fragmentos do Saldo de caixa: título forte e legível nos dois temas. */
+  tituloForte?: boolean;
 }) {
   const [minimizado, setMinimizado] = useState(false);
   return (
@@ -63,7 +66,7 @@ export function Kpi({
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: `color-mix(in oklab, ${cor} 16%, transparent)`, color: cor }}>
           <Icone className="size-4" aria-hidden />
         </span>
-        <p className="text-[13px] text-secundario">{titulo}</p>
+        <p className={`text-[13px] ${tituloForte ? "font-semibold text-tinta" : "text-secundario"}`}>{titulo}</p>
         {minimizavel && (
           <button
             type="button"
