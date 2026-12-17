@@ -78,19 +78,35 @@ export async function POST(request: Request) {
   if (typeof c.apagarCarga === "string") cambios.cargasEntregador = atual.cargasEntregador.filter((x) => x.id !== c.apagarCarga);
   if (typeof c.apagarPagamentoMeta === "string") cambios.pagamentosMeta = atual.pagamentosMeta.filter((p) => p.id !== c.apagarPagamentoMeta);
   if (c.despesaFixa !== undefined) {
-    const f = c.despesaFixa as Partial<DespesaFixa>;
+    const f = c.despesaFixa as Partial<DespesaFixa> & { valorUsd?: unknown };
     const descricao = typeof f?.descricao === "string" ? f.descricao.trim().slice(0, 120) : "";
     if (!descricao) return erro("Escreve o nome da despesa fixa");
-    if (typeof f.valor !== "number" || !(f.valor > 0 && f.valor <= 1_000_000_000)) return erro("Escreve o valor em Kz");
+    const moeda = f.moeda === "USD" ? "USD" : "KZ";
+    // Em USD guarda-se o valor em dólares (cêntimos); o Kz só se sabe ao pagar, com o câmbio.
+    const usdCentimos =
+      typeof f.valorUsdCentimos === "number"
+        ? Math.round(f.valorUsdCentimos)
+        : typeof f.valorUsd === "number"
+          ? Math.round(f.valorUsd * 100)
+          : 0;
+    if (moeda === "USD" && !(usdCentimos > 0 && usdCentimos <= 100_000_000)) return erro("Escreve o valor em dólares");
+    if (moeda === "KZ" && (typeof f.valor !== "number" || !(f.valor > 0 && f.valor <= 1_000_000_000))) return erro("Escreve o valor em Kz");
     if (typeof f.dia !== "number" || !Number.isInteger(f.dia) || f.dia < 1 || f.dia > 28) return erro("O dia do mês vai de 1 a 28");
     if (typeof f.desde !== "string" || !MES.test(f.desde)) return erro("Escolhe a partir de que mês");
+    const id = typeof f.id === "string" && /^[a-z0-9]{1,20}$/.test(f.id) ? f.id : Math.random().toString(36).slice(2, 10);
+    const existente = atual.despesasFixas.find((x) => x.id === id);
     const nova: DespesaFixa = {
-      id: typeof f.id === "string" && /^[a-z0-9]{1,20}$/.test(f.id) ? f.id : Math.random().toString(36).slice(2, 10),
+      id,
       descricao,
       categoria: typeof f.categoria === "string" ? f.categoria.slice(0, 60) : "Outras",
-      valor: Math.round(f.valor),
+      valor: moeda === "KZ" ? Math.round(f.valor as number) : (existente?.valor ?? 0),
       dia: f.dia,
       desde: f.desde,
+      moeda,
+      ...(moeda === "USD" ? { valorUsdCentimos: usdCentimos } : {}),
+      // Editar não apaga o histórico nem o próximo ciclo; uma nova fica a pagar no seu dia.
+      proximaData: existente?.proximaData ?? `${f.desde}-${String(f.dia).padStart(2, "0")}`,
+      ...(existente?.pagamentos ? { pagamentos: existente.pagamentos } : {}),
     };
     cambios.despesasFixas = [...atual.despesasFixas.filter((x) => x.id !== nova.id), nova];
   }

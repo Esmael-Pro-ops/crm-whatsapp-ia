@@ -19,10 +19,12 @@ import { configuracionActiva } from "@/lib/configuracion-servidor";
 import {
   caixa,
   calcularDashboard,
+  calcularDinheiroLivre,
   calcularStock,
+  cambioDoDia,
   cambioDoPagamento,
   custoDosAnuncios,
-  despesasFixasEmFalta,
+  despesasFixasPendentes,
   faturamentoPorDia,
   faturamentoPorProduto,
   ganhosDosEntregadores,
@@ -62,9 +64,8 @@ export async function GET(request: Request) {
   const hasta = dia ?? ultimoDia(mes);
 
   const config = await leerConfigFinancas();
-  // Los gastos fijos que ya tocan se apuntan solos; el gasto en anuncios se copia de Meta cada media hora.
-  const ja = await leerLancamentos();
-  for (const l of despesasFixasEmFalta(config.despesasFixas, new Set([...ja.map((x) => x.id), ...config.fixasApagadas]), hoy, Date.now())) await guardarLancamento(l);
+  // As despesas fixas já não se lançam sozinhas: ficam a pagar até o dono clicar «Paguei»
+  // (os lançamentos antigos ficam como despesa paga). O gasto em anúncios copia-se da Meta.
   await sincronizarSeFaltar(hoy);
 
   const [lancamentos, entregas, catalogo, dinheiro, empresa, fechoTpa, gastoAnuncios, pagamentos, entregadores] = await Promise.all([
@@ -82,6 +83,19 @@ export async function GET(request: Request) {
   const saldoCaixa = caixa({ ...base, pagamentos });
   const comEntregadores = dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0);
   const custo = custoDosAnuncios(gastoAnuncios, config, hoy);
+  const ganhos = ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy));
+  // «Dinheiro livre» é sempre de agora, mesmo a ver outro mês: custo do vendido do mês corrente,
+  // devido aos entregadores, anúncios ainda por pagar e despesas fixas a pagar.
+  const mesAtual = hoy.slice(0, 7);
+  const custoProdutosMes = calcularDashboard(base, `${mesAtual}-01`, ultimoDia(mesAtual), hoy).custoProdutos;
+  const pendentesFixas = despesasFixasPendentes(config.despesasFixas, lancamentos, hoy, custo.cambioAtual || cambioDoDia(config.cambio, hoy), new Set(config.fixasApagadas));
+  const dinheiroLivre = calcularDinheiroLivre({
+    saldoCaixa,
+    devidoEntregadores: ganhos.reduce((s, g) => s + Math.max(0, g.aReceber), 0),
+    custoProdutosMes,
+    anunciosPorPagar: custo.porPagar?.kz ?? 0,
+    despesasFixasPorPagar: pendentesFixas.reduce((s, p) => s + p.valorKzEstimado, 0),
+  });
   return Response.json(
     {
       ok: true,
@@ -103,7 +117,9 @@ export async function GET(request: Request) {
       }),
       ultimosDepositos: empresa.ultimosDepositos,
       ultimosFechosTpa: fechoTpa.ultimosFechos,
-      entregadores: ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy)),
+      dinheiroLivre,
+      despesasFixasPendentes: pendentesFixas,
+      entregadores: ganhos,
       lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
       // Um produto que já não se vende (fora do catálogo) e sem stock não aparece.
       stock: calcularStock(lancamentos, entregas, catalogo.productos.map((p) => p.nombre)).filter(

@@ -17,6 +17,7 @@ import {
   Pencil,
   Receipt,
   ShoppingCart,
+  Sparkles,
   Trash2,
   TrendingUp,
   Wallet,
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
@@ -42,6 +43,8 @@ interface Dados {
   reparticao?: { comEntregadores: number; emMaoComigo: number; fechoPendente: number; naConta: number };
   ultimosDepositos?: { valor: number; ts: number }[];
   ultimosFechosTpa?: { valor: number; ts: number }[];
+  dinheiroLivre?: DinheiroLivre;
+  despesasFixasPendentes?: DespesaFixaPendente[];
   entregadores: GanhosEntregador[];
   lancamentos: Lancamento[];
   stock: LinhaStock[];
@@ -92,7 +95,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const [dia, setDia] = useState<string | null>(null);
   const [escolherDia, setEscolherDia] = useState(false);
   const [d, setD] = useState<Dados | null>(null);
-  const [saldoMinimizado, setSaldoMinimizado] = useState(false);
+  const [saldoAberto, setSaldoAberto] = useState(false);
   const [empresaMinimizado, setEmpresaMinimizado] = useState(false);
   const [erro, setErro] = useState("");
 
@@ -184,60 +187,72 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
       {d && r && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="dash-entra relative col-span-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#14213d] to-[#0b1324] px-5 py-5 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.25)] lg:col-span-1">
+            <div className={`dash-entra relative col-span-2 overflow-hidden rounded-[16px] bg-gradient-to-br from-[#14213d] to-[#0b1324] px-5 py-5 text-[#ffffff] shadow-[0_8px_24px_rgba(11,19,36,0.25)] ${saldoAberto ? "lg:col-span-4" : "lg:col-span-1"}`}>
               <div aria-hidden className="absolute -top-10 -right-10 size-32 rounded-full bg-[#f97316]/25 blur-2xl" />
-              <div className="flex items-center gap-2 pr-8">
-                <p className="flex items-center gap-2 text-[15px] font-semibold text-white">
-                  <Wallet className="size-5" aria-hidden /> Saldo de caixa
-                </p>
-                <BotaoMinimizar titulo="Saldo de caixa" minimizado={saldoMinimizado} alternar={() => setSaldoMinimizado(!saldoMinimizado)} claro />
+              <div className="relative flex items-center gap-2 pr-8">
+                <button type="button" aria-expanded={saldoAberto} onClick={() => setSaldoAberto(!saldoAberto)} className="flex cursor-pointer items-center gap-2 text-left">
+                  <span className="flex items-center gap-2 text-[15px] font-semibold text-white">
+                    <Wallet className="size-5" aria-hidden /> Saldo de caixa
+                  </span>
+                </button>
+                <BotaoMinimizar titulo="Saldo de caixa" minimizado={!saldoAberto} alternar={() => setSaldoAberto(!saldoAberto)} claro />
               </div>
-              <p className="mt-1 text-[32px] leading-9 font-bold tabular-nums">
-                <Contador valor={d.saldoCaixa} formato={kz} />
-              </p>
-              {!saldoMinimizado && <AcertarCaixa feito={carregar} />}
+              <button type="button" aria-expanded={saldoAberto} onClick={() => setSaldoAberto(!saldoAberto)} className="relative mt-1 block cursor-pointer text-left">
+                <span className="block text-[32px] leading-9 font-bold tabular-nums">
+                  <Contador valor={d.saldoCaixa} formato={kz} />
+                </span>
+                {!saldoAberto && <span className="mt-1 block text-[13px] text-white/70">Toca para ver onde está e o Dinheiro livre</span>}
+              </button>
+              {saldoAberto && (
+                <>
+                  <AcertarCaixa feito={carregar} />
+                  <div className="relative mt-4 grid gap-3 text-[#14213d] sm:grid-cols-2 lg:grid-cols-3">
+                    <CartaoEntregadores total={d.comEntregadores} kz={kz} feito={carregar} bd={bd} />
+                    {d.reparticao && (
+                      <>
+              <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "270ms" }}>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
+                    <Building2 className="size-4" aria-hidden />
+                  </span>
+                  <p className="text-[13px] text-secundario">Com a empresa</p>
+                  <BotaoMinimizar titulo="Com a empresa" minimizado={empresaMinimizado} alternar={() => setEmpresaMinimizado(!empresaMinimizado)} />
+                </div>
+                <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
+                  <Contador valor={d.reparticao.emMaoComigo} formato={kz} />
+                </p>
+                {!empresaMinimizado && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <BotaoValorReal
+                    disabled={d.reparticao.emMaoComigo <= 0}
+                    texto="Depositei"
+                    pergunta="Quanto depositei?"
+                    rotulo="Quanto depositei"
+                    total={d.reparticao.emMaoComigo}
+                    kz={kz}
+                    acao={(valor, chave) => depositar(valor, chave)}
+                  />
+                  {d.ultimosDepositos?.[0] && (
+                    <span className="text-[13px] text-secundario tabular-nums">
+                      Último depósito: {kz(d.ultimosDepositos[0].valor)} ·{" "}
+                      {new Date(d.ultimosDepositos[0].ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })}
+                    </span>
+                  )}
+                </div>
+                )}
+              </div>
+                      <CartaoFechoPendente pendente={d.reparticao.fechoPendente} ultimo={d.ultimosFechosTpa?.[0]} kz={kz} feito={carregar} />
+                      <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel />
+                      </>
+                    )}
+                    {d.dinheiroLivre && <CartaoDinheiroLivre livre={d.dinheiroLivre} kz={kz} />}
+                  </div>
+                </>
+              )}
             </div>
             <Kpi icone={TrendingUp} titulo="Faturamento" valor={r.faturamento} kz={kz} cor="#f97316" atraso={60} />
             <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
             <Kpi icone={Package} titulo="Entregas" valor={r.entregasEntregues} cor="#3b82c4" atraso={180} />
-            <CartaoEntregadores total={d.comEntregadores} kz={kz} feito={carregar} bd={bd} />
-            {d.reparticao && (
-              <>
-                <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "270ms" }}>
-                  <div className="flex items-center gap-2">
-                    <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
-                      <Building2 className="size-4" aria-hidden />
-                    </span>
-                    <p className="text-[13px] text-secundario">Com a empresa</p>
-                    <BotaoMinimizar titulo="Com a empresa" minimizado={empresaMinimizado} alternar={() => setEmpresaMinimizado(!empresaMinimizado)} />
-                  </div>
-                  <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
-                    <Contador valor={d.reparticao.emMaoComigo} formato={kz} />
-                  </p>
-                  {!empresaMinimizado && (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <BotaoValorReal
-                      disabled={d.reparticao.emMaoComigo <= 0}
-                      texto="Depositei"
-                      pergunta="Quanto depositei?"
-                      rotulo="Quanto depositei"
-                      total={d.reparticao.emMaoComigo}
-                      kz={kz}
-                      acao={(valor, chave) => depositar(valor, chave)}
-                    />
-                    {d.ultimosDepositos?.[0] && (
-                      <span className="text-[13px] text-secundario tabular-nums">
-                        Último depósito: {kz(d.ultimosDepositos[0].valor)} ·{" "}
-                        {new Date(d.ultimosDepositos[0].ts).toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })}
-                      </span>
-                    )}
-                  </div>
-                  )}
-                </div>
-                <CartaoFechoPendente pendente={d.reparticao.fechoPendente} ultimo={d.ultimosFechosTpa?.[0]} kz={kz} feito={carregar} />
-                <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel />
-              </>
-            )}
             <Kpi icone={Megaphone} titulo="Anúncios" valor={r.anuncios} kz={kz} cor="#3b82c4" atraso={300} />
             <Kpi icone={Receipt} titulo="Despesas" valor={r.despesas} kz={kz} cor="#a3a9b5" atraso={360} />
             {d.meta?.porPagar && d.meta.porPagar.kz > 0 ? (
@@ -352,6 +367,20 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               </ul>
             )}
           </Painel>
+
+          {(d.despesasFixasPendentes?.length || d.config.despesasFixas.length) ? (
+            <Painel titulo="Despesas fixas a pagar">
+              {!d.despesasFixasPendentes?.length ? (
+                <p className="text-[13px] text-secundario">Nada a pagar agora. Depois de pagares uma, ela volta a aparecer 25 dias depois.</p>
+              ) : (
+                <ul className="flex flex-col">
+                  {d.despesasFixasPendentes.map((p) => (
+                    <LinhaDespesaFixaPendente key={`${p.id}-${p.ciclo}`} pendente={p} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />
+                  ))}
+                </ul>
+              )}
+            </Painel>
+          ) : null}
 
           {/* Em baixo: o que se regista. Abre e fecha como nas Entregas. */}
           <Recolhivel id="lancar" titulo="Registar compra, despesa ou entrada">
@@ -586,7 +615,7 @@ function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinanc
   const [base, setBase] = useState(String(config.pagamentoBaseEntregador));
   const [taxa, setTaxa] = useState("");
   const [desde, setDesde] = useState(hoje);
-  const [fixa, setFixa] = useState({ descricao: "", categoria: "Internet e telefone", valor: "", dia: "1" });
+  const [fixa, setFixa] = useState({ descricao: "", categoria: "Internet e telefone", valor: "", dia: "1", moeda: "KZ" as "KZ" | "USD" });
   const [msg, setMsg] = useState("");
   const campo = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
   const enviar = async (corpo: unknown, ok: string) => {
@@ -639,14 +668,14 @@ function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinanc
         </div>
 
         <div className="flex flex-col gap-2">
-          <p className="text-[13px] font-medium">Despesas fixas (entram sozinhas todos os meses)</p>
+          <p className="text-[13px] font-medium">Despesas fixas (ficam a pagar até clicares «Paguei»)</p>
           {config.despesasFixas.map((f) => (
             <p key={f.id} className="flex items-center justify-between gap-2 text-[13px]">
               <span>
                 {f.descricao} · dia {f.dia} · {f.categoria}
               </span>
               <span className="flex items-center gap-2 tabular-nums">
-                {kz(f.valor)}
+                {f.moeda === "USD" ? dolarTexto(f.valorUsdCentimos ?? 0) : kz(f.valor)}
                 <button type="button" onClick={() => void enviar({ apagarDespesaFixa: f.id }, "Apagada.")} className="cursor-pointer text-error-texto" aria-label="Apagar">
                   ×
                 </button>
@@ -660,14 +689,18 @@ function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinanc
                 <option key={c}>{c}</option>
               ))}
             </select>
-            <input inputMode="numeric" value={fixa.valor} onChange={(e) => setFixa({ ...fixa, valor: e.target.value })} placeholder="Valor (Kz)" className={campo} />
+            <select value={fixa.moeda} onChange={(e) => setFixa({ ...fixa, moeda: e.target.value as "KZ" | "USD" })} className={campo} aria-label="Moeda da despesa fixa">
+              <option value="KZ">Kz</option>
+              <option value="USD">USD</option>
+            </select>
+            <input inputMode="decimal" value={fixa.valor} onChange={(e) => setFixa({ ...fixa, valor: e.target.value })} placeholder={fixa.moeda === "USD" ? "Valor (USD)" : "Valor (Kz)"} className={campo} />
             <input inputMode="numeric" value={fixa.dia} onChange={(e) => setFixa({ ...fixa, dia: e.target.value })} placeholder="Dia (1-28)" className={campo} />
           </div>
           <button
             type="button"
             onClick={() =>
               void enviar(
-                { despesaFixa: { descricao: fixa.descricao, categoria: fixa.categoria, valor: Number(fixa.valor.replace(/\D/g, "")), dia: Number(fixa.dia), desde: hoje.slice(0, 7) } },
+                { despesaFixa: { descricao: fixa.descricao, categoria: fixa.categoria, moeda: fixa.moeda, valor: fixa.moeda === "KZ" ? Number(fixa.valor.replace(/\D/g, "")) : 0, valorUsd: fixa.moeda === "USD" ? numero(fixa.valor) : undefined, dia: Number(fixa.dia), desde: hoje.slice(0, 7) } },
                 "Despesa fixa guardada.",
               )
             }
@@ -1274,6 +1307,173 @@ function ImportarPlanilha({ feito, kz }: { feito: () => Promise<void>; kz: (n: n
       )}
       {msg && <p className="text-[13px]">{msg}</p>}
     </div>
+  );
+}
+
+/**
+ * «Dinheiro livre»: saldo de caixa menos as reservas (entregadores, custo dos produtos vendidos
+ * do mês para repor, anúncios por pagar e despesas fixas a pagar), com a conta à vista.
+ */
+function CartaoDinheiroLivre({ livre, kz }: { livre: DinheiroLivre; kz: (n: number) => string }) {
+  const [minimizado, setMinimizado] = useState(false);
+  const linha = (nome: string, valor: number, sinal: string) => (
+    <p className="flex justify-between gap-3 text-[13px] tabular-nums">
+      <span className="text-secundario">{nome}</span>
+      <span className="font-medium">{sinal}{kz(valor)}</span>
+    </p>
+  );
+  return (
+    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "330ms" }}>
+      <div className="flex items-center gap-2">
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
+          <Sparkles className="size-4" aria-hidden />
+        </span>
+        <p className="text-[13px] text-secundario">Dinheiro livre</p>
+        <BotaoMinimizar titulo="Dinheiro livre" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
+      </div>
+      <p className={`mt-2 text-[22px] leading-7 font-bold tabular-nums ${livre.valor < 0 ? "text-error-texto" : ""}`}>
+        <Contador valor={livre.valor} formato={kz} />
+      </p>
+      {!minimizado && (
+        <div className="mt-2 flex flex-col gap-1 border-t border-linea pt-2">
+          {linha("Saldo de caixa", livre.saldoCaixa, "")}
+          {linha("Entregadores a pagar", livre.entregadores, "−")}
+          {linha("Custo dos produtos vendidos (mês)", livre.custoProdutos, "−")}
+          {linha("Anúncios a pagar", livre.anunciosPorPagar, "−")}
+          {linha("Despesas fixas a pagar", livre.despesasFixasPorPagar, "−")}
+          <p className="pt-1 text-[12px] leading-4 text-secundario">O que podes gastar sem preocupação: o resto já tem destino.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const numero = (s: string) => Number(s.replace(/\s/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
+const dolarTexto = (centimos: number) => `${(centimos / 100).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+
+/**
+ * Uma despesa fixa a pagar: «Paguei» confirma o mês e o valor real (em USD, os dólares e o
+ * câmbio); só aí ela entra nas despesas pagas e sai da caixa. Cancelar não guarda nada.
+ */
+function LinhaDespesaFixaPendente({ pendente: p, hoje, cambioHoje, kz, feito }: {
+  pendente: DespesaFixaPendente;
+  hoje: string;
+  cambioHoje: number;
+  kz: (n: number) => string;
+  feito: () => Promise<void>;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [mes, setMes] = useState(hoje.slice(0, 7));
+  const [valor, setValor] = useState("");
+  const [emUsd, setEmUsd] = useState(p.moeda === "USD");
+  const [usd, setUsd] = useState("");
+  const [cambio, setCambio] = useState("");
+  const [erro, setErro] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  const [chave, setChave] = useState("");
+  const campo = "rounded-[8px] border border-linea bg-white px-2.5 py-1.5 text-[14px] font-semibold tabular-nums";
+  const abrir = () => {
+    setAberto(true);
+    setMes(hoje.slice(0, 7));
+    setValor(p.valorKzEstimado > 0 ? String(p.valorKzEstimado) : "");
+    setEmUsd(p.moeda === "USD");
+    setUsd(p.usdCentimos > 0 ? String(p.usdCentimos / 100).replace(".", ",") : "");
+    setCambio(cambioHoje > 0 ? String(Math.round(cambioHoje * 100) / 100).replace(".", ",") : "");
+    setErro("");
+    setChave(crypto.randomUUID());
+  };
+  const fechar = () => { setAberto(false); setErro(""); setChave(""); };
+  const usdN = numero(usd);
+  const cambioN = numero(cambio);
+  const calculado = emUsd && usdN > 0 && cambioN > 0 ? Math.round(usdN * cambioN) : 0;
+  const confirmar = async () => {
+    if (!/^\d{4}-\d{2}$/.test(mes)) { setErro("Confirma o mês da despesa"); return; }
+    const valorKz = emUsd ? calculado : Math.round(numero(valor));
+    if (!(valorKz > 0)) { setErro(emUsd ? "Põe os dólares e o câmbio a que pagaste" : "Põe quanto pagaste de verdade"); return; }
+    setAGuardar(true);
+    setErro("");
+    try {
+      await pedir("/api/financas/despesa-fixa", {
+        method: "POST",
+        body: JSON.stringify({
+          id: p.id,
+          ciclo: p.ciclo,
+          mes,
+          valorKz,
+          ...(emUsd ? { usdCentimos: Math.round(usdN * 100), cambio: cambioN } : {}),
+          chaveIdempotencia: chave,
+        }),
+      });
+      fechar();
+      await feito();
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  return (
+    <li className="border-t border-linea py-2.5 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lienzo">
+          <Receipt className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-medium">{p.descricao}</p>
+          <p className="text-[12px] text-secundario tabular-nums">
+            A pagar desde {p.dataDevida.slice(8, 10)}/{p.dataDevida.slice(5, 7)} · {p.categoria}
+          </p>
+        </div>
+        <p className="text-[16px] font-semibold tabular-nums">
+          {p.moeda === "USD" ? dolarTexto(p.usdCentimos) : kz(p.valorKzEstimado)}
+          {p.moeda === "USD" && p.valorKzEstimado > 0 && <span className="block text-right text-[12px] font-normal text-secundario">≈ {kz(p.valorKzEstimado)}</span>}
+        </p>
+        {!aberto && (
+          <button type="button" onClick={abrir} className="cursor-pointer rounded-[8px] border border-linea bg-white px-3 py-1.5 text-[13px] font-semibold hover:bg-fondo">
+            Paguei
+          </button>
+        )}
+      </div>
+      {aberto && (
+        <div className="mt-2 flex flex-col gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-[12px] text-secundario">
+              Mês da despesa
+              <input type="month" value={mes} max={hoje.slice(0, 7)} onChange={(e) => setMes(e.target.value)} className={campo} />
+            </label>
+            {emUsd ? (
+              <>
+                <label className="flex flex-col gap-1 text-[12px] text-secundario">
+                  Dólares pagos
+                  <input autoFocus inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} placeholder="20" className={`${campo} w-28`} />
+                </label>
+                <label className="flex flex-col gap-1 text-[12px] text-secundario">
+                  Câmbio (Kz por 1 USD)
+                  <input inputMode="decimal" value={cambio} onChange={(e) => setCambio(e.target.value)} placeholder="1400" className={`${campo} w-32`} />
+                </label>
+                <p className="pb-2 text-[14px] font-semibold tabular-nums">{calculado > 0 ? `= ${kz(calculado)}` : ""}</p>
+              </>
+            ) : (
+              <label className="flex flex-col gap-1 text-[12px] text-secundario">
+                Quanto paguei (Kz)
+                <input autoFocus inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className={`${campo} w-32`} />
+              </label>
+            )}
+            <button type="button" disabled={aGuardar} onClick={() => void confirmar()} className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] text-white disabled:opacity-50">
+              {aGuardar ? "A guardar…" : "Confirmar"}
+            </button>
+            <button type="button" onClick={fechar} className="cursor-pointer rounded-[8px] border border-linea bg-white px-3 py-1.5 text-[13px] hover:bg-fondo">
+              Cancelar
+            </button>
+          </div>
+          <label className="flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={emUsd} onChange={(e) => setEmUsd(e.target.checked)} className="size-4" />
+            Paguei em dólares (guardo dólares, câmbio e Kz)
+          </label>
+          {erro && <p role="alert" className="text-[13px] text-error-texto">{erro}</p>}
+        </div>
+      )}
+    </li>
   );
 }
 

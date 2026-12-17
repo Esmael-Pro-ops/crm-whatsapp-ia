@@ -7,7 +7,8 @@ import {
   caixa,
   calcularDashboard,
   calcularStock,
-  despesasFixasEmFalta,
+  calcularDinheiroLivre,
+  despesasFixasPendentes,
   ganhosDosEntregadores,
   gastoEmKz,
   type Lancamento,
@@ -109,11 +110,39 @@ describe("dashboard", () => {
     expect(ganhosDosEntregadores(ents, [{ entregador: "João", valor: 5200, ts: 5 }], ["João"], 1000, ["2026-12-01", "2026-12-07"])[0].aReceber).toBe(0);
   });
 
-  it("o câmbio de cada dia e as despesas fixas", () => {
+  it("o câmbio de cada dia", () => {
     expect(gastoEmKz({ dia: "2026-12-11", centimos: 250, moeda: "USD" }, config.cambio)).toBe(2750);
+  });
+
+  it("despesa fixa fica a pagar (não é despesa) e só volta 25 dias depois de paga", () => {
     const fixas = [{ id: "net", descricao: "Internet", categoria: "Internet e telefone", valor: 10000, dia: 5, desde: "2026-11" }];
-    expect(despesasFixasEmFalta(fixas, new Set(["fixa-net-2026-11"]), "2026-12-09", 1).map((x) => x.id)).toEqual(["fixa-net-2026-12"]);
-    expect(despesasFixasEmFalta(fixas, new Set(), "2026-12-03", 1).map((x) => x.id)).toEqual(["fixa-net-2026-11"]);
+    // Sem lançamento do ciclo: a pagar desde o dia 5, um só ciclo (novembro não empilha).
+    expect(despesasFixasPendentes(fixas, [], "2026-12-09")).toMatchObject([{ id: "net", valorKzEstimado: 10000, dataDevida: "2026-12-05", ciclo: "2026-12-05" }]);
+    expect(despesasFixasPendentes(fixas, [], "2026-12-03").map((x) => x.dataDevida)).toEqual(["2026-11-05"]);
+    // Lançamento antigo do ciclo atual conta como pago: volta 25 dias depois dele.
+    const antiga = [l({ id: "fixa-net-2026-12", data: "2026-12-05", valor: 10000 })];
+    expect(despesasFixasPendentes(fixas, antiga, "2026-12-29")).toEqual([]);
+    expect(despesasFixasPendentes(fixas, antiga, "2026-12-30").map((x) => x.ciclo)).toEqual(["2026-12-30"]);
+    // Depois de pagar pelo «Paguei» (proximaData = pagamento + 25), escondida até lá.
+    const paga = [{ ...fixas[0], proximaData: "2027-01-03", pagamentos: [{ id: "p1", ciclo: "2026-12-05", mes: "2026-12", dia: "2026-12-09", valorKz: 10000 }] }];
+    expect(despesasFixasPendentes(paga, [], "2027-01-02")).toEqual([]);
+    expect(despesasFixasPendentes(paga, [], "2027-01-03").map((x) => x.ciclo)).toEqual(["2027-01-03"]);
+    // Ciclo apagado à mão no sistema antigo não volta como pendente; salta para +25 dias.
+    expect(despesasFixasPendentes(fixas, [], "2026-12-09", 0, new Set(["fixa-net-2026-12"]))).toEqual([]);
+    expect(despesasFixasPendentes(fixas, [], "2026-12-30", 0, new Set(["fixa-net-2026-12"])).map((x) => x.ciclo)).toEqual(["2026-12-30"]);
+    // Antes do primeiro dia, ainda não aparece.
+    expect(despesasFixasPendentes([{ ...fixas[0], desde: "2027-01" }], [], "2026-12-09")).toEqual([]);
+  });
+
+  it("despesa fixa em USD estima-se ao câmbio para reservar", () => {
+    const fixas = [{ id: "srv", descricao: "Servidor", categoria: "Outras", valor: 0, dia: 1, desde: "2026-12", moeda: "USD" as const, valorUsdCentimos: 2000 }];
+    expect(despesasFixasPendentes(fixas, [], "2026-12-09", 1400)).toMatchObject([{ moeda: "USD", usdCentimos: 2000, valorKzEstimado: 28000 }]);
+    expect(despesasFixasPendentes(fixas, [], "2026-12-09", 0)[0].valorKzEstimado).toBe(0);
+  });
+
+  it("«Dinheiro livre»: caixa menos reservas, negativo à vista e reservas nunca negativas", () => {
+    expect(calcularDinheiroLivre({ saldoCaixa: 100000, devidoEntregadores: 15000, custoProdutosMes: 30000, anunciosPorPagar: 28000, despesasFixasPorPagar: 20000 })).toMatchObject({ valor: 7000 });
+    expect(calcularDinheiroLivre({ saldoCaixa: 10000, devidoEntregadores: -500, custoProdutosMes: 30000, anunciosPorPagar: 0, despesasFixasPorPagar: 0 })).toMatchObject({ valor: -20000, entregadores: 0 });
   });
 });
 
