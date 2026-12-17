@@ -615,6 +615,36 @@ describe("correções urgentes da auditoria de 2026-12-17", () => {
     expect(await registrarPagamentoEntregadorComDespesa("Manuel", 1000, "2026-12-17", 301, 4000)).toBe(4000);
   });
 
+  it("Parciais com valor real: resto fica visível e duplo clique não duplica", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "p1", total: 20000 }) }]);
+    await editarEntregaDomicilio("p1", { estado: "entregue", pagamento: "dinheiro", entregador: "Júnior" });
+    // Zerar parcial: tinha 20 000 em mão, deu 12 000 → ficam 8 000. Retry com a mesma
+    // chave não regista outra vez; mesma chave com outro valor recusa; zero/negativo recusa.
+    expect(await zerarDinheiroEntregador("Júnior", 100, 12000, "chave-z1")).toBe(12000);
+    expect(await zerarDinheiroEntregador("Júnior", 101, 12000, "chave-z1")).toBe(12000);
+    expect(await zerarDinheiroEntregador("Júnior", 102, 8000, "chave-z1")).toBeNull();
+    expect(await zerarDinheiroEntregador("Júnior", 103, 0, "chave-z2")).toBeNull();
+    expect(await zerarDinheiroEntregador("Júnior", 104, -500, "chave-z3")).toBeNull();
+    expect((await dinheiroDoEntregador("Júnior")).emMao).toBe(8000);
+    // Depositei parcial: 12 000 com a empresa, depositou 5 000 → ficam 7 000 com a empresa.
+    expect(await registarDeposito(200, 5000, "chave-d1")).toBe(5000);
+    expect(await registarDeposito(201, 5000, "chave-d1")).toBe(5000);
+    expect(await registarDeposito(202, 7000, "chave-d1")).toBeNull();
+    expect((await dinheiroDaEmpresa()).emMao).toBe(7000);
+    // Paguei parcial: devido = base 1000 + taxa 3000 = 4 000; pagou 1 500 → ficam 2 500 a
+    // dever e a despesa nasce só com os 1 500 reais, uma só vez mesmo com retry.
+    expect(await registrarPagamentoEntregadorComDespesa("Júnior", 1000, "2026-12-17", 300, 1500, "chave-p1")).toBe(1500);
+    expect(await registrarPagamentoEntregadorComDespesa("Júnior", 1000, "2026-12-17", 301, 1500, "chave-p1")).toBe(1500);
+    expect(await registrarPagamentoEntregadorComDespesa("Júnior", 1000, "2026-12-17", 302, 2500, "chave-p1")).toBeNull();
+    expect(await registrarPagamentoEntregadorComDespesa("Júnior", 1000, "2026-12-17", 303, 9999, "chave-p2")).toBeNull();
+    const pagos = (await leerPagamentosEntregador()).filter((x) => x.entregador === "Júnior");
+    expect(pagos).toHaveLength(1);
+    expect(pagos[0].valor).toBe(1500);
+    const despesas = (await leerLancamentos()).filter((l) => l.categoria === "Pagamento a entregadores" && l.fornecedor === "Júnior");
+    expect(despesas).toHaveLength(1);
+    expect(despesas[0].valor).toBe(1500);
+  });
+
   it("Fecho realizado é idempotente com a mesma chave; ajuste destrava pendente negativo com conta a zero", async () => {
     await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "f1", total: 13000, taxa: 0 }) }]);
     await editarEntregaDomicilio("f1", { estado: "entregue", pagamento: "tpa", entregador: "João" });

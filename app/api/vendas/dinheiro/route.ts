@@ -13,13 +13,15 @@ export async function GET() {
 }
 
 /**
- * {entregador, valorEsperado}: «Zerar» — regista exatamente o valor confirmado no ecrã; se o
- * em mão baixou entretanto, recusa em vez de registar outro valor.
- * {entregador, valor}: recebeu só parte; desconta do em mão dele e soma a «Com a empresa».
+ * {entregador, valorEsperado, chaveIdempotencia}: «Zerar» — regista exatamente o valor real
+ * inserido (total ou parcial; o resto fica em mão dele); se o em mão baixou entretanto,
+ * recusa em vez de registar outro valor. Idempotente com a mesma chave.
+ * {entregador, valor, chaveIdempotencia}: «Ele deu-me» parte; desconta do em mão dele e soma
+ * a «Com a empresa». Também idempotente com a mesma chave.
  */
 export async function POST(request: Request) {
   const cuerpo = (await request.json().catch(() => null)) as
-    | { entregador?: unknown; valor?: unknown; valorEsperado?: unknown }
+    | { entregador?: unknown; valor?: unknown; valorEsperado?: unknown; chaveIdempotencia?: unknown }
     | null;
   const nome = typeof cuerpo?.entregador === "string" ? cuerpo.entregador.trim() : "";
   if (!nome || nome.length > 80) return Response.json({ ok: false, error: "Falta o entregador" }, { status: 400, ...SEM_CACHE });
@@ -27,18 +29,18 @@ export async function POST(request: Request) {
   if (cuerpo?.valor !== undefined) {
     const parcial = typeof cuerpo.valor === "number" ? cuerpo.valor : NaN;
     if (!Number.isFinite(parcial) || parcial <= 0) return Response.json({ ok: false, error: "Põe um valor maior que zero" }, { status: 400, ...SEM_CACHE });
-    const registado = await registarAcertoParcial(nome, parcial);
+    const registado = await registarAcertoParcial(nome, parcial, Date.now(), typeof cuerpo?.chaveIdempotencia === "string" ? cuerpo.chaveIdempotencia : undefined);
     if (registado === null) return Response.json({ ok: false, error: "Esse valor é maior do que ele tem em mão" }, { status: 400, ...SEM_CACHE });
     valor = registado;
   } else {
     const esperado = Number(cuerpo?.valorEsperado);
     if (!Number.isFinite(esperado) || esperado <= 0) {
-      return Response.json({ ok: false, error: "Confirma o valor recebido no ecrã" }, { status: 400, ...SEM_CACHE });
+      return Response.json({ ok: false, error: "Põe quanto já recebeste (maior que zero)" }, { status: 400, ...SEM_CACHE });
     }
-    const registado = await zerarDinheiroEntregador(nome, Date.now(), esperado);
+    const registado = await zerarDinheiroEntregador(nome, Date.now(), esperado, typeof cuerpo?.chaveIdempotencia === "string" ? cuerpo.chaveIdempotencia : undefined);
     if (registado === null) {
       return Response.json(
-        { ok: false, error: "O valor em mão mudou entretanto. Atualiza o ecrã e confirma outra vez." },
+        { ok: false, error: "Esse valor é maior do que ele tem em mão agora. Atualiza o ecrã e confirma outra vez." },
         { status: 409, ...SEM_CACHE },
       );
     }

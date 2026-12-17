@@ -2272,25 +2272,45 @@ export async function dinheiroDoEntregador(nome: string): Promise<DinheiroEntreg
  * El dueño ha recibido todo lo que traía el entregador: queda a cero. El valor se calcula en la misma
  * sentencia, para que una entrega cobrada a la vez no se pierda. Devuelve lo recibido (0 si no traía nada).
  */
+/** Chave de idempotência limpa (duplo clique/retry do mesmo formulário regista uma só vez). */
+function limparChave(chaveIdempotencia?: string): string {
+  return (chaveIdempotencia ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 80);
+}
+
 export async function zerarDinheiroEntregador(
   nome: string,
   ts = Date.now(),
   esperado?: number,
+  chaveIdempotencia?: string,
 ): Promise<number | null> {
-  // Com valor confirmado no ecrã, regista exatamente esse: se o em mão baixou entretanto,
-  // recusa (null) em vez de registar outro valor; se subiu, o resto fica em mão.
+  // Com valor real inserido no ecrã (total ou parcial), regista exatamente esse: se o em mão
+  // baixou entretanto, recusa (null) em vez de registar outro valor; se subiu, o resto fica.
   if (esperado !== undefined && (!Number.isFinite(esperado) || esperado <= 0)) return null;
-  const id = `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const chave = limparChave(chaveIdempotencia);
+  const id = chave ? `acerto-${chave}` : `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const jaRegistado = async (): Promise<number | null | undefined> => {
+    if (!chave) return undefined;
+    const [e] = await filas<{ entregador: string; valor: string | number }>(
+      "SELECT entregador, valor FROM acertos_entregador WHERE id = $1", [id]);
+    if (!e) return undefined;
+    return e.entregador === nome && (esperado === undefined || Number(e.valor) === Math.round(esperado))
+      ? Number(e.valor) : null;
+  };
+  const antes = await jaRegistado();
+  if (antes !== undefined) return antes;
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
      SELECT $1, $2, COALESCE($4::integer, s.v), $3 FROM (
        SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
             - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
      ) s WHERE s.v > 0 AND ($4::integer IS NULL OR $4::integer <= s.v)
+     ON CONFLICT (id) DO NOTHING
      RETURNING valor`,
     [id, nome, ts, esperado === undefined ? null : Math.round(esperado)],
   );
   if (r.length) return Number(r[0].valor);
+  const depois = await jaRegistado();
+  if (depois !== undefined) return depois;
   return esperado === undefined ? 0 : null;
 }
 
@@ -2300,19 +2320,32 @@ export async function zerarDinheiroEntregador(
  * devolve o registado, ou null se o valor não serve. O resto segue para «Com a empresa»
  * porque o em mão da empresa soma os acertos.
  */
-export async function registarAcertoParcial(nome: string, valor: number, ts = Date.now()): Promise<number | null> {
+export async function registarAcertoParcial(nome: string, valor: number, ts = Date.now(), chaveIdempotencia?: string): Promise<number | null> {
   if (!Number.isFinite(valor) || valor <= 0) return null;
-  const id = `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const chave = limparChave(chaveIdempotencia);
+  const id = chave ? `acerto-${chave}` : `acerto-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const jaRegistado = async (): Promise<number | null | undefined> => {
+    if (!chave) return undefined;
+    const [e] = await filas<{ entregador: string; valor: string | number }>(
+      "SELECT entregador, valor FROM acertos_entregador WHERE id = $1", [id]);
+    if (!e) return undefined;
+    return e.entregador === nome && Number(e.valor) === Math.round(valor) ? Number(e.valor) : null;
+  };
+  const antes = await jaRegistado();
+  if (antes !== undefined) return antes;
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
      SELECT $1, $2, $4, $3 FROM (
        SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
             - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
      ) s WHERE $4 > 0 AND $4 <= s.v
+     ON CONFLICT (id) DO NOTHING
      RETURNING valor`,
-    [id, nome, ts, valor],
+    [id, nome, ts, Math.round(valor)],
   );
-  return r.length ? Number(r[0].valor) : null;
+  if (r.length) return Number(r[0].valor);
+  const depois = await jaRegistado();
+  return depois !== undefined ? depois : null;
 }
 
 // ---- Dinheiro em mão da empresa e depósitos no banco ----
@@ -2365,19 +2398,32 @@ export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
  * Calculado na mesma sentença, como o acerto do entregador: um segundo clique com em mão já a
  * zero não regista nada. Devolve o depositado (0 se não havia nada em mão).
  */
-export async function registarDeposito(ts = Date.now(), esperado?: number): Promise<number | null> {
-  // Com valor confirmado no ecrã («Sim, depositei X»), deposita exatamente X: se o em mão
-  // baixou entretanto, recusa (null) em vez de depositar outro valor; se subiu, o resto fica.
+export async function registarDeposito(ts = Date.now(), esperado?: number, chaveIdempotencia?: string): Promise<number | null> {
+  // Com valor real inserido no ecrã (total ou parcial), deposita exatamente esse: se o em mão
+  // baixou entretanto, recusa (null) em vez de depositar outro valor; se subiu, o resto fica
+  // «Com a empresa». Idempotente com a mesma chave (duplo clique/retry não deposita duas vezes).
   if (esperado !== undefined && (!Number.isFinite(esperado) || esperado <= 0)) return null;
-  const id = `deposito-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const chave = limparChave(chaveIdempotencia);
+  const id = chave ? `deposito-${chave}` : `deposito-${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const jaRegistado = async (): Promise<number | null | undefined> => {
+    if (!chave) return undefined;
+    const [e] = await filas<{ valor: string | number }>("SELECT valor FROM depositos_banco WHERE id = $1", [id]);
+    if (!e) return undefined;
+    return esperado === undefined || Number(e.valor) === Math.round(esperado) ? Number(e.valor) : null;
+  };
+  const antes = await jaRegistado();
+  if (antes !== undefined) return antes;
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO depositos_banco (id, valor, criado_em)
      SELECT $1, COALESCE($3::integer, s.v), $2 FROM (SELECT (${SQL_EM_MAO_EMPRESA}) AS v) s
      WHERE s.v > 0 AND ($3::integer IS NULL OR $3::integer <= s.v)
+     ON CONFLICT (id) DO NOTHING
      RETURNING valor`,
     [id, ts, esperado === undefined ? null : Math.round(esperado)],
   );
   if (r.length) return Number(r[0].valor);
+  const depois = await jaRegistado();
+  if (depois !== undefined) return depois;
   return esperado === undefined ? 0 : null;
 }
 
@@ -2453,7 +2499,7 @@ export async function registarFechoTpa(
   await garantirLinhaFechoPendente();
   // Idempotente em duplo clique/retry: a mesma chave regista uma só vez; repetir com o mesmo
   // valor devolve o já registado, com valor diferente recusa.
-  const chave = (chaveIdempotencia ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 80);
+  const chave = limparChave(chaveIdempotencia);
   const id = chave ? `fecho-tpa-${chave}` : `fecho-tpa-${ts}-${Math.random().toString(36).slice(2, 8)}`;
   if (chave) {
     const [existente] = await filas<{ valor: string | number }>("SELECT valor FROM fechos_tpa WHERE id = $1", [id]);
@@ -2902,11 +2948,25 @@ export async function registrarPagamentoEntregadorComDespesa(
   data: string,
   ts = Date.now(),
   esperado?: number,
+  chaveIdempotencia?: string,
 ): Promise<number | null> {
-  // Com valor confirmado no ecrã («Sim, paguei X»), paga exatamente X: se o devido baixou
-  // entretanto, recusa (null) em vez de pagar outro valor; se subiu, o resto fica a dever.
+  // Com valor real inserido no ecrã (total ou parcial), paga exatamente esse e a despesa nasce
+  // só com esse valor: se o devido baixou entretanto, recusa (null) em vez de pagar outro
+  // valor; se subiu, o resto fica a dever. Idempotente com a mesma chave: duplo clique/retry
+  // de um parcial não paga nem lança a despesa duas vezes.
   if (esperado !== undefined && (!Number.isFinite(esperado) || esperado <= 0)) return null;
-  const sufixo = `${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const chave = limparChave(chaveIdempotencia);
+  const sufixo = chave || `${ts}-${Math.random().toString(36).slice(2, 8)}`;
+  const jaRegistado = async (): Promise<number | null | undefined> => {
+    if (!chave) return undefined;
+    const [e] = await filas<{ entregador: string; valor: string | number }>(
+      "SELECT entregador, valor FROM pagamentos_entregador WHERE id = $1", [`pag-${sufixo}`]);
+    if (!e) return undefined;
+    return e.entregador === entregador && (esperado === undefined || Number(e.valor) === Math.round(esperado))
+      ? Number(e.valor) : null;
+  };
+  const antes = await jaRegistado();
+  if (antes !== undefined) return antes;
   const r = await filas<{ valor: string | number }>(
     `WITH devido AS (
        SELECT COALESCE((SELECT SUM($5 * GREATEST(1, cantidad) + taxa + taxa_extra)
@@ -2917,6 +2977,7 @@ export async function registrarPagamentoEntregadorComDespesa(
        INSERT INTO pagamentos_entregador (id, entregador, valor, criado_em)
        SELECT $1, $2, COALESCE($9::integer, v), $3 FROM devido
        WHERE v > 0 AND ($9::integer IS NULL OR $9::integer <= v)
+       ON CONFLICT (id) DO NOTHING
        RETURNING valor
      ), desp AS (
        INSERT INTO lancamentos (id, tipo, data, descricao, categoria, fornecedor, produto, quantidade, valor, criado_em)
@@ -2936,7 +2997,10 @@ export async function registrarPagamentoEntregadorComDespesa(
       esperado === undefined ? null : Math.round(esperado),
     ],
   );
-  if (!r.length) return null;
+  if (!r.length) {
+    const depois = await jaRegistado();
+    return depois !== undefined ? depois : null;
+  }
   avisarCambio("leads");
   return Number(r[0].valor);
 }
