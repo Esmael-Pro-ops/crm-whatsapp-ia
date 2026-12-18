@@ -13,7 +13,7 @@
 //   hora, às 09:00 do dia). Fora da janela de 24 h, só com a template «lembrete_entrega» aprovada.
 
 import { fechaEn, momentoDeHueco, sumarDias } from "./agenda";
-import { normalizarTexto, type Entrega } from "./entregas";
+import { normalizarTexto, resumoItens, type Entrega } from "./entregas";
 import { ventana24h } from "./hilo";
 import type { Lead } from "./tipos";
 
@@ -170,7 +170,7 @@ export function textoLembrete(entrega: Entrega, nome: string, valor: string): st
   const ola = nome ? `Olá ${nome}, ` : "Olá, ";
   const quando = entrega.hora ? `hoje às ${entrega.hora}` : "hoje";
   const local = entrega.localPorConfirmar || !entrega.local.trim() ? "local por confirmar" : `em ${entrega.local.trim()}`;
-  return `${ola}lembramos a tua entrega de ${quando}: ${entrega.cantidad}× ${entrega.producto}, ${local}, valor a pagar na entrega ${valor}. Confirmas? Responde SIM para confirmar; se precisares de remarcar ou cancelar, diz-nos por aqui.`;
+  return `${ola}lembramos a tua entrega de ${quando}: ${resumoItens(entrega)}, ${local}, valor a pagar na entrega ${valor}. Confirmas? Responde SIM para confirmar; se precisares de remarcar ou cancelar, diz-nos por aqui.`;
 }
 
 // ---- Resposta ao lembrete ----

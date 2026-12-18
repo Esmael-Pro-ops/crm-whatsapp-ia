@@ -52,14 +52,26 @@ export type EstadoEntregaDomicilio = (typeof ESTADOS_ENTREGA)[number];
 export const PAGAMENTOS = ["tpa", "dinheiro", "transferencia"] as const;
 export type Pagamento = (typeof PAGAMENTOS)[number];
 
+/** Uma linha de produtos da entrega: produto, quantidade e preço por unidade combinado. */
+export interface ItemEntrega {
+  producto: string;
+  cantidad: number;
+  precio: number;
+}
+
 export interface Entrega {
   id: string;
   leadId: string;
   nombre: string;
   telefono: string;
+  /** Primeiro produto (compatibilidade); a lista completa vai em `itens`. */
   producto: string;
+  /** Total de unidades de todos os itens. */
   cantidad: number;
+  /** Preço por unidade do primeiro item. */
   precio: number;
+  /** Todos os produtos da entrega. Ausente nas antigas: vale o produto único acima. */
+  itens?: ItemEntrega[];
   subtotal: number;
   zona: string | null;
   taxa: number;
@@ -97,6 +109,21 @@ export function normalizarTexto(s: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+}
+
+/** Os itens da entrega; entregas antigas sem lista valem pelo produto único. */
+export function itensDaEntrega(e: Pick<Entrega, "producto" | "cantidad" | "precio" | "itens">): ItemEntrega[] {
+  const validos = (e.itens ?? []).filter((i) => i && typeof i.producto === "string" && i.producto.trim() && Number.isInteger(i.cantidad) && i.cantidad > 0 && Number.isInteger(i.precio) && i.precio >= 0);
+  return validos.length ? validos.map((i) => ({ producto: i.producto, cantidad: i.cantidad, precio: i.precio })) : [{ producto: e.producto, cantidad: Math.max(1, e.cantidad || 1), precio: e.precio }];
+}
+
+export function subtotalItens(itens: ItemEntrega[]): number {
+  return itens.reduce((s, i) => s + i.precio * i.cantidad, 0);
+}
+
+/** «2× Sabão preto + 1× Sabão mulato» para cartões, lembretes e avisos. */
+export function resumoItens(e: Pick<Entrega, "producto" | "cantidad" | "precio" | "itens">): string {
+  return itensDaEntrega(e).map((i) => `${i.cantidad}× ${i.producto}`).join(" + ");
 }
 
 function contiene(texto: string, frase: string): boolean {

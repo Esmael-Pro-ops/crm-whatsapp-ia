@@ -1,6 +1,6 @@
 import { fechaEn } from "@/lib/agenda";
-import { desfazerEntregaDomicilio, editarEntregaDomicilio, eliminarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
-import { trocaDeCorpo } from "@/lib/entregador-servidor";
+import { desfazerEntregaDomicilio, editarEntregaDomicilio, eliminarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, editarProdutosEntrega } from "@/lib/bd";
+import { itensDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
 import { erroRemarcar, trocaLocalEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
@@ -32,13 +32,17 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     void avisarCambioAoEntregador(nova, "Entrega remarcada").catch(() => {});
     return Response.json({ ok: true, entrega: nova });
   }
-  if (c.produto !== undefined) {
-    const t = trocaDeCorpo(c, await leerCatalogoEntregas(), true);
-    if (typeof t === "string") return Response.json({ ok: false, error: t }, { status: 400 });
-    // A loja pode corrigir também uma entrega já entregue: o total e as contas mudam com ela.
-    const entrega = await trocarProdutoEntrega(id, t, "Loja", Date.now(), { tambemEntregue: true });
-    if (!entrega) return Response.json({ ok: false, error: "Só dá para trocar o produto de uma entrega agendada, em rota ou entregue" }, { status: 409 });
-    void avisarCambioAoEntregador(entrega, entrega.estado === "entregue" ? "Entrega corrigida" : "Produto trocado").catch(() => {});
+  if (c.itens !== undefined || c.produto !== undefined) {
+    // Editar produtos: trocar, quantidades, adicionar adicionais e eliminar linhas erradas.
+    // Só agendada/em rota; entregue/cancelada/remarcada corrige-se primeiro o estado.
+    const actualProdutos = await leerEntregaDomicilio(id);
+    if (!actualProdutos) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    const corpo = c.itens !== undefined ? c : { itens: [{ produto: c.produto, quantidade: c.quantidade, preco: c.preco }] };
+    const itens = itensDeCorpo(corpo, await leerCatalogoEntregas(), actualProdutos, true);
+    if (typeof itens === "string") return Response.json({ ok: false, error: itens }, { status: 400 });
+    const entrega = await editarProdutosEntrega(id, itens, "Loja");
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para editar os produtos de uma entrega agendada ou em rota. Se já foi entregue ou cancelada, corrige primeiro o estado." }, { status: 409 });
+    void avisarCambioAoEntregador(entrega, "Produtos alterados").catch(() => {});
     return Response.json({ ok: true, entrega });
   }
   if (c.local !== undefined) {

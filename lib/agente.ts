@@ -25,7 +25,7 @@ import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
 import { modeloDeIA } from "./proveedor-ia";
 import { sumarDias } from "./agenda";
-import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, proximaHoraValida, revisarDia, revisarHorario } from "./entregas";
+import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, proximaHoraValida, resumoItens, revisarDia, revisarHorario } from "./entregas";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
@@ -133,7 +133,7 @@ function contexto(
     const p = entregas.pedido;
     lineas.push(
       p
-        ? `- Entrega já marcada: ${p.cantidad}× ${p.producto}, dia ${p.dia}${p.hora ? ` às ${p.hora}` : ""}, ${p.local || "local por confirmar"}, total ${p.total}.`
+        ? `- Entrega já marcada: ${resumoItens(p)}, dia ${p.dia}${p.hora ? ` às ${p.hora}` : ""}, ${p.local || "local por confirmar"}, total ${p.total}.`
         : "- Ainda não tem nenhuma entrega marcada.",
       "",
       "## Como funcionam as entregas",

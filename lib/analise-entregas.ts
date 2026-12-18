@@ -4,7 +4,7 @@ import { fechaEn, sumarDias } from "./agenda";
 import { guardarCatalogoEntregas, guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerUltimaEntregaFechada, marcarAnalise, ultimaAnalise } from "./bd";
 import { comZonaAprendida, extrairLocalAprendido } from "./aprender-local";
 import { configuracionActiva } from "./configuracion-servidor";
-import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, revisarDia } from "./entregas";
+import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, resumoItens, revisarDia } from "./entregas";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { log, logError } from "./log";
 import { esEjemplo } from "./negocio";
@@ -71,10 +71,10 @@ function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string, 
     `Produtos: ${cat.productos.map((p) => `${p.nombre} (${p.precio})`).join(", ")}.`,
     `Zonas de entrega: ${cat.zonas.map((z) => z.nombre).join(", ")}.`,
     pedido
-      ? `Entrega já marcada: ${pedido.cantidad}× ${pedido.producto}, dia ${pedido.dia}${pedido.hora ? ` às ${pedido.hora}` : " (hora por confirmar)"}, ${pedido.localPorConfirmar ? `local por confirmar${pedido.local ? ` (disseram: ${pedido.local})` : ""}` : pedido.local}.`
+      ? `Entrega já marcada: ${resumoItens(pedido)}, dia ${pedido.dia}${pedido.hora ? ` às ${pedido.hora}` : " (hora por confirmar)"}, ${pedido.localPorConfirmar ? `local por confirmar${pedido.local ? ` (disseram: ${pedido.local})` : ""}` : pedido.local}.`
       : "Este cliente não tem nenhuma entrega marcada.",
     ...(!pedido && fechada
-      ? [`A última entrega deste cliente já acabou: ficou «${fechada.estado}» (${fechada.cantidad}× ${fechada.producto}, dia ${fechada.dia}${fechada.hora ? ` às ${fechada.hora}` : ""}). Esse acordo antigo NÃO se volta a agendar ao reler a conversa. Só é «agendar» se o cliente pedir uma entrega nova de forma clara depois disso; uma conversa antiga sobre aquela entrega, ou um «obrigado», é «nada».`]
+      ? [`A última entrega deste cliente já acabou: ficou «${fechada.estado}» (${resumoItens(fechada)}, dia ${fechada.dia}${fechada.hora ? ` às ${fechada.hora}` : ""}). Esse acordo antigo NÃO se volta a agendar ao reler a conversa. Só é «agendar» se o cliente pedir uma entrega nova de forma clara depois disso; uma conversa antiga sobre aquela entrega, ou um «obrigado», é «nada».`]
       : []),
   ].join("\n");
 }

@@ -48,6 +48,24 @@ describe("finanças", () => {
     ]);
   });
 
+  it("stock e custo contam todos os produtos da entrega (adicional incluído)", () => {
+    const multi = e({
+      id: "m", cantidad: 3, subtotal: 19000, total: 19000,
+      itens: [
+        { producto: "Sabão preto", cantidad: 2, precio: 6000 },
+        { producto: "Clareador labial", cantidad: 1, precio: 7000 },
+      ],
+    });
+    const compras = [...lancamentos, l({ id: "c2", tipo: "compra", produto: "Clareador labial", quantidade: 5, valor: 10000 })];
+    expect(calcularStock(compras, [multi], ["Sabão preto", "Clareador labial"])).toEqual([
+      { produto: "Sabão preto", comprado: 10, vendido: 2, stock: 8, custoMedio: 3000 },
+      { produto: "Clareador labial", comprado: 5, vendido: 1, stock: 4, custoMedio: 2000 },
+    ]);
+    const dash = calcularDashboard({ lancamentos: compras, entregas: [multi], gastoAnuncios: [], config: CONFIG_FINANCAS }, "2026-12-01", "2026-12-31");
+    expect(dash.custoProdutos).toBe(2 * 3000 + 1 * 2000);
+    expect(dash.faturamento).toBe(19000);
+  });
+
   it("revê o que chega do painel", () => {
     expect(lancamentoDeCorpo({ tipo: "compra", data: "2026-12-05", produto: "Sabão preto", quantidade: 5, valor: 15000, fornecedor: "Ana" }, 9)).toMatchObject({ tipo: "compra", quantidade: 5, fornecedor: "Ana" });
     expect(lancamentoDeCorpo({ tipo: "despesa", data: "2026-12-05", valor: 100 }, 9)).toBe("Escreve uma descrição");

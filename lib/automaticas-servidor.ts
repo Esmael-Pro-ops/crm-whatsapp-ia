@@ -32,7 +32,7 @@ import {
 } from "./bd";
 import { parametroSeguro } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
-import type { Entrega } from "./entregas";
+import { resumoItens, type Entrega } from "./entregas";
 import { log, logError } from "./log";
 import type { PlantillaAprobada } from "./api-tipos";
 import { plantillasAprobadasOuErro } from "./meta";
@@ -121,7 +121,7 @@ async function envioAtual(c: Candidato, produtos: string[]): Promise<Envio | nul
     template: {
       nombre: PLANTILLA_LEMBRETE.nombre,
       idioma: PLANTILLA_LEMBRETE.idioma,
-      variables: [nome || "cliente", `${entrega.cantidad}× ${entrega.producto}`, entrega.hora ? `às ${entrega.hora}` : "em hora a combinar", valor],
+      variables: [nome || "cliente", resumoItens(entrega), entrega.hora ? `às ${entrega.hora}` : "em hora a combinar", valor],
       textoAprovado: PLANTILLA_LEMBRETE.texto,
     },
     atividade: "Lembrete de entrega enviado",

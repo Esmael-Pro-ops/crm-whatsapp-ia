@@ -31,6 +31,10 @@ import {
   type EstadoEntregaDomicilio,
   erroRemarcar,
   horaValida,
+  itensDaEntrega,
+  resumoItens,
+  subtotalItens,
+  type ItemEntrega,
   type Pagamento,
   revisarCatalogo,
 } from "./entregas";
@@ -197,6 +201,8 @@ const ESQUEMA = [
   )`,
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS entregador text",
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS taxa_extra integer NOT NULL DEFAULT 0",
+  // Todos os produtos da entrega (adicional incluído); nulo nas antigas = produto único.
+  "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS itens jsonb",
   // Los mensajes entre el equipo y el entregador sobre una entrega: texto o audio.
   `CREATE TABLE IF NOT EXISTS mensagens_entrega (
     id text PRIMARY KEY,
@@ -1438,6 +1444,7 @@ interface FilaEntregaDomicilio {
   audio: string | null;
   entregador?: string | null;
   taxa_extra?: number | null;
+  itens?: ItemEntrega[] | null;
   confirmado_em?: string | number | null;
   desfazer?: DesfazerEntrega | null;
   creado_en: string | number;
@@ -1463,6 +1470,7 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
     producto: f.producto,
     cantidad: f.cantidad,
     precio: f.precio,
+    itens: itensDaEntrega({ producto: f.producto, cantidad: f.cantidad, precio: f.precio, itens: f.itens ?? undefined }),
     subtotal: f.subtotal,
     zona: f.zona,
     taxa: f.taxa,
@@ -1518,6 +1526,12 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analis
     );
     if (fechada) return;
   }
+  // A IA/análise só conhece um produto: reler a conversa não pode apagar os adicionais que a
+  // equipa/entregador juntaram à mão. Sem itens no snapshot e com vários guardados, ficam os
+  // guardados (produto, quantidades e subtotal) e só dia/hora/local/taxa acompanham.
+  if (antes && !e.itens && Array.isArray(antes.itens) && antes.itens.length > 1) {
+    e = { ...e, producto: antes.producto, cantidad: antes.cantidad, precio: antes.precio, itens: antes.itens, subtotal: antes.subtotal, total: antes.subtotal + e.taxa + Number(antes.taxa_extra ?? 0) };
+  }
   if (!antes) {
     await c.ejecutar(
       "UPDATE entregas_domicilio SET estado = 'cancelada', motivo = 'Substituída por outra marcação', actualizado_en = $1 WHERE lead_id = $2 AND estado = 'agendada'",
@@ -1526,9 +1540,9 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analis
   }
   await c.ejecutar(
     `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
-     ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio,
+       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador, itens)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb)
+     ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio, itens = EXCLUDED.itens,
        subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa,
        total = EXCLUDED.total - COALESCE(EXCLUDED.taxa_extra, 0) + entregas_domicilio.taxa_extra, dia = EXCLUDED.dia,
        hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
@@ -1536,11 +1550,11 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analis
        motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en,
        entregador = COALESCE(EXCLUDED.entregador, entregas_domicilio.entregador)`,
     [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
-      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null],
+      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null, JSON.stringify(itensDaEntrega(e))],
   );
   if (!antes) {
     const total = formatoImporte(e.total, "AOA");
-    const texto = `Entrega marcada · ${e.dia}${e.hora ? ` ${e.hora}` : ""} · ${e.cantidad}× ${e.producto} · ${total}${e.localPorConfirmar ? " · local por confirmar" : ""}`;
+    const texto = `Entrega marcada · ${e.dia}${e.hora ? ` ${e.hora}` : ""} · ${resumoItens(e)} · ${total}${e.localPorConfirmar ? " · local por confirmar" : ""}`;
     await registrarActividad(c, e.leadId, `pedido-${e.id}`, texto, e.creadoEn);
   }
 }
@@ -2040,10 +2054,10 @@ export async function remarcarEntregaDomicilio(
     nueva = { ...antes, id: snapshot.novaId as string, dia, hora, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, desfazer: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'agendada', NULL, NULL, NULL, $16, $16, $17)`,
+         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra, itens)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'agendada', NULL, NULL, NULL, $16, $16, $17, $18::jsonb)`,
       [nueva.id, nueva.leadId, nueva.nombre, nueva.telefono, nueva.producto, nueva.cantidad, nueva.precio, nueva.subtotal, nueva.zona, nueva.taxa,
-        nueva.total, nueva.dia, nueva.hora, nueva.local, nueva.localPorConfirmar, ts, nueva.taxaExtra ?? 0],
+        nueva.total, nueva.dia, nueva.hora, nueva.local, nueva.localPorConfirmar, ts, nueva.taxaExtra ?? 0, JSON.stringify(itensDaEntrega(nueva))],
     );
     await registrarActividad(c, antes.leadId, `pedido-${id}-remarcada-${ts}`, `Entrega remarcada de ${antes.dia}${antes.hora ? ` às ${antes.hora}` : ""} para ${dia}${hora ? ` às ${hora}` : ""}${motivo ? ` · ${motivo}` : ""}`, ts);
   });
@@ -2150,7 +2164,7 @@ export async function eliminarEntregaDomicilio(
     await c.ejecutar("DELETE FROM entregas_domicilio WHERE id = $1", [id]);
     await registrarActividad(
       c, f.lead_id, `pedido-${id}-eliminada-${ts}`,
-      `Entrega eliminada no painel · ${f.dia}${f.hora ? ` ${f.hora}` : ""} · ${f.cantidad}× ${f.producto} · ${formatoImporte(f.total, "AOA")}`,
+      `Entrega eliminada no painel · ${f.dia}${f.hora ? ` ${f.hora}` : ""} · ${resumoItens(aEntregaDomicilio(f))} · ${formatoImporte(f.total, "AOA")}`,
       ts,
     );
     saida = { entrega, resultado: "eliminada" };
@@ -2954,10 +2968,10 @@ export async function importarEntregaFeita(e: EntregaDomicilio, nota: string): P
   await transaccion(async (c) => {
     const n = await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, false, 'entregue', NULL, $15, NULL, $16, $16, 0)
+         local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra, itens)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, false, 'entregue', NULL, $15, NULL, $16, $16, 0, $17::jsonb)
        ON CONFLICT (id) DO NOTHING`,
-      [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local, e.pagamento, e.creadoEn],
+      [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local, e.pagamento, e.creadoEn, JSON.stringify(itensDaEntrega(e))],
     );
     nova = n > 0;
     if (nova) await registrarActividad(c, e.leadId, `import-${e.id}`, nota, e.creadoEn);
@@ -3360,31 +3374,32 @@ export async function leadsDeAnuncios(): Promise<{ leadId: string; anuncioId: st
 // ---- Cambio de producto de una entrega ----
 
 /**
- * Cambia el producto o la cantidad de una entrega por hacer: precio del catálogo, y el total vuelve a
- * sumar la tasa de la zona y la adicional. Devuelve la entrega como queda, o null.
+ * Editar os produtos de uma entrega ainda aberta (agendada/em rota), no painel e na app do
+ * entregador: trocar, mudar quantidades, adicionar adicionais e eliminar linhas erradas.
+ * Pelo menos 1 produto. O total volta a somar subtotal + taxa da zona + taxa adicional.
+ * Entregue/cancelada/remarcada recusa (null): corrige-se primeiro o estado.
  */
-/**
- * Cambia el producto (y con él el precio y el total). El entregador solo antes de entregar; la loja
- * también después (`tambemEntregue`), para corregir lo que de verdad se vendió: las cuentas salen de aquí.
- */
-export async function trocarProdutoEntrega(
+export async function editarProdutosEntrega(
   id: string,
-  p: { producto: string; cantidad: number; precio: number },
+  itens: ItemEntrega[],
   autor: string,
   ts = Date.now(),
-  o: { tambemEntregue?: boolean } = {},
 ): Promise<EntregaDomicilio | null> {
+  if (!Array.isArray(itens) || itens.length < 1 || itens.length > 20) return null;
+  if (itens.some((i) => !i.producto?.trim() || !Number.isInteger(i.cantidad) || i.cantidad < 1 || i.cantidad > 50 || !Number.isInteger(i.precio) || i.precio < 0)) return null;
   let resultado: EntregaDomicilio | null = null;
   await transaccion(async (c) => {
-    const subtotal = p.precio * p.cantidad;
+    const subtotal = subtotalItens(itens);
+    const unidades = itens.reduce((s, i) => s + i.cantidad, 0);
     const [f] = await c.filas<FilaEntregaDomicilio>(
-      `UPDATE entregas_domicilio SET producto = $1, cantidad = $2, precio = $3, subtotal = $4, total = $4 + taxa + taxa_extra, actualizado_en = $5
-       WHERE id = $6 AND (estado IN ('agendada', 'em_rota') OR ($7 AND estado = 'entregue')) RETURNING *`,
-      [p.producto, p.cantidad, p.precio, subtotal, ts, id, !!o.tambemEntregue],
+      `UPDATE entregas_domicilio SET producto = $1, cantidad = $2, precio = $3, itens = $4::jsonb, subtotal = $5,
+         total = $5 + taxa + taxa_extra, actualizado_en = $6
+       WHERE id = $7 AND estado IN ('agendada', 'em_rota') RETURNING *`,
+      [itens[0].producto, unidades, itens[0].precio, JSON.stringify(itens), subtotal, ts, id],
     );
     if (!f) return;
     resultado = aEntregaDomicilio(f);
-    await registrarActividad(c, f.lead_id, `troca-${id}-${ts}`, `Produto trocado para ${p.cantidad}× ${p.producto} a ${p.precio} Kz (${autor}${f.estado === "entregue" ? ", depois de entregue" : ""})`, ts);
+    await registrarActividad(c, f.lead_id, `produtos-${id}-${ts}`, `Produtos editados para ${resumoItens(resultado)} · total ${resultado.total} Kz (${autor})`, ts);
   });
   if (resultado) avisarCambio("leads");
   return resultado;

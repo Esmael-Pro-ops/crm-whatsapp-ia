@@ -19,7 +19,7 @@ import {
 import { MOTIVO_TELEMOVEL } from "./coexistencia";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { configuracionActiva } from "./configuracion-servidor";
-import type { Entrega } from "./entregas";
+import { resumoItens, type Entrega } from "./entregas";
 import { logError } from "./log";
 import { formatoImporte, type Moneda } from "./regional";
 import type { Mutacion } from "./tipos";
@@ -165,7 +165,7 @@ export const avisarDeMutaciones: GanchoPush = async (mutaciones, previos) => {
     if (m.t === "pedido" && !omitir.has(m.entrega.leadId)) {
       const e = m.entrega;
       const nova = !previos.entregas.has(e.id);
-      const linha = `${e.cantidad}× ${e.producto} · ${kz(e.total)} · ${quando(e, hoy)}`;
+      const linha = `${resumoItens(e)} · ${kz(e.total)} · ${quando(e, hoy)}`;
       if (nova) {
         avisarPush({ a: "equipo" }, {
           titulo: `Nova entrega: ${e.nombre}`,
@@ -219,7 +219,7 @@ export async function avisarDesfecho(e: Entrega, entregador: string, remarcadaPa
 export async function avisarCambioAoEntregador(e: Entrega, que: string): Promise<void> {
   const { zona } = await regional().catch(() => ({ zona: "Africa/Luanda" }));
   const hoy = fechaEn(new Date(), zona).fecha;
-  avisarPush({ a: "entregadores" }, { titulo: `${que}: ${e.nombre}`, cuerpo: `${e.producto} · ${quando(e, hoy)} · ${e.local}`, url: "/entregador", tag: `entrega-${e.id}` });
+  avisarPush({ a: "entregadores" }, { titulo: `${que}: ${e.nombre}`, cuerpo: `${resumoItens(e)} · ${quando(e, hoy)} · ${e.local}`, url: "/entregador", tag: `entrega-${e.id}` });
 }
 
 /** Un mensaje sobre una entrega: el del entregador avisa al equipo; el del equipo, al entregador de esa entrega (o a todos). */
