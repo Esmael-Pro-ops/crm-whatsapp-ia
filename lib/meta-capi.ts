@@ -12,7 +12,7 @@
 // teléfono hasheado, para que al menos quede registrada en el dataset.
 
 import { createHash } from "node:crypto";
-import type { Entrega } from "./entregas";
+import { itensDaEntrega, resumoItens, type Entrega } from "./entregas";
 import { log, logAviso } from "./log";
 import type { FuenteLead } from "./tipos";
 
@@ -83,10 +83,10 @@ export function cuerpoCompraMeta(
     custom_data: {
       currency: "AOA",
       value: entrega.total,
-      content_name: entrega.producto,
+      content_name: itensDaEntrega(entrega).map((i) => i.producto).join(" + "),
       content_type: "product",
-      contents: [{ id: entrega.producto, quantity: entrega.cantidad, item_price: entrega.precio }],
-      num_items: entrega.cantidad,
+      contents: itensDaEntrega(entrega).map((i) => ({ id: i.producto, quantity: i.cantidad, item_price: i.precio })),
+      num_items: itensDaEntrega(entrega).reduce((s, i) => s + i.cantidad, 0),
       order_id: entrega.id,
     },
   };
@@ -139,7 +139,7 @@ export async function enviarCompraMeta(
     }
     if (respuesta.ok && !datos.error) {
       const detalle = `events_received=${datos.events_received ?? "?"}${datos.fbtrace_id ? ` fbtrace=${datos.fbtrace_id}` : ""}`;
-      log(`Compra enviada a Meta (${entrega.cantidad}× ${entrega.producto}): ${detalle}`);
+      log(`Compra enviada a Meta (${resumoItens(entrega)}): ${detalle}`);
       return { estado: "enviado", detalle };
     }
     const detalle = resumenSeguro(

@@ -2,10 +2,11 @@
 
 import { ConversaEntrega } from "./conversa-entrega";
 import { EditarLocal, type ZonaOpcao } from "./editar-local";
+import { EditarProdutos } from "./editar-produtos";
 import { Award, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Coins, LogOut, MapPin, MessageCircle, Moon, Package, Phone, Plus, Sun, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Contador, GRADIENTE, GRADIENTE_H, GRADIENTE_V } from "./pecas-dashboard";
 import { useCallback, useEffect, useState } from "react";
-import type { Entrega, Pagamento } from "@/lib/entregas";
+import { resumoItens, type Entrega, type Pagamento } from "@/lib/entregas";
 import { formatoImporte, type Moneda } from "@/lib/regional";
 import { CartaoAvisosEntregador } from "./avisos-movil";
 import { CartaoInstalarEntregador } from "./instalar-app";
@@ -234,7 +235,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
             erro={setErro}
             produtos={dados.produtos ?? []}
             zonas={dados.zonas ?? []}
-            destinos={dados.entregas.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
+            destinos={dados.entregas.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${resumoItens(x)}` }))}
           />
         ))}
       </ul>
@@ -636,7 +637,7 @@ function Cartao({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-semibold">
-            {e.cantidad}× {e.producto}
+            {resumoItens(e)}
           </span>
           <span className="block truncate text-[13px] text-secundario">
             {e.nombre} · {kz(e.total)}
@@ -653,7 +654,7 @@ function Cartao({
 
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[15px]">
-          {e.cantidad}× {e.producto}
+          {resumoItens(e)}
         </span>
         <span className="text-right">
           <span className="block text-[12px] text-secundario">Cobrar</span>
@@ -725,7 +726,7 @@ function Cartao({
       {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
 
       {aberta && <EditarLocal e={e} zonas={zonas} kz={kz} grande guardar={async (local, zona) => { await enviar({ local, zona }); }} />}
-      {(aberta || e.estado === "entregue") && <TrocarProduto e={e} kz={kz} produtos={produtos} mudou={mudou} erro={erro} />}
+      {aberta && produtos.length > 0 && <EditarProdutos e={e} kz={kz} grande produtos={produtos} guardar={async (itens) => { await enviar({ itens }); }} />}
       {aberta && <TaxaExtra e={e} kz={kz} mudou={mudou} erro={erro} />}
 
       <ConversaEntrega base={`/api/entregador/entregas/${encodeURIComponent(e.id)}`} eu="entregador" grande destinos={destinos} />
@@ -829,73 +830,6 @@ function Cartao({
         </>
       )}
     </li>
-  );
-}
-
-/** Cambio de producto en el sitio: el cliente quiere otro, o más unidades. El precio es el del catálogo. */
-function TrocarProduto({ e, kz, produtos, mudou, erro }: { e: Entrega; kz: (n: number) => string; produtos: { nome: string; preco: number }[]; mudou: () => Promise<void>; erro: (s: string) => void }) {
-  const [aberto, setAberto] = useState(false);
-  const [produto, setProduto] = useState(e.producto);
-  const [quantidade, setQuantidade] = useState(e.cantidad);
-  const [aGuardar, setAGuardar] = useState(false);
-  if (produtos.length === 0) return null;
-  if (!aberto) {
-    return (
-      <button type="button" onClick={() => setAberto(true)} className="flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-linea px-3 py-3 text-[15px]">
-        Mudar quantidade ou produto
-      </button>
-    );
-  }
-  const escolhido = produtos.find((p) => p.nome === produto);
-  // O mesmo produto fica com o preço que já tinha; outro produto, com o do catálogo.
-  const unidade = produto === e.producto ? e.precio : (escolhido?.preco ?? e.precio);
-  const novoTotal = unidade * quantidade + e.taxa + (e.taxaExtra ?? 0);
-  const guardar = async () => {
-    setAGuardar(true);
-    try {
-      await pedir(`/api/entregador/entregas/${encodeURIComponent(e.id)}`, { method: "PATCH", body: JSON.stringify({ produto, quantidade }) });
-      setAberto(false);
-      await mudou();
-    } catch (x) {
-      erro(x instanceof Error ? x.message : String(x));
-    } finally {
-      setAGuardar(false);
-    }
-  };
-  return (
-    <div className="flex flex-col gap-2 rounded-[10px] border border-linea p-3">
-      <label className="flex flex-col gap-1 text-[14px]">
-        Produto
-        <select value={produto} onChange={(ev) => setProduto(ev.target.value)} className="rounded-[10px] border border-linea bg-white px-3 py-3 text-[16px]">
-          {produtos.map((p) => (
-            <option key={p.nome} value={p.nome}>
-              {p.nome} · {kz(p.preco)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="flex items-center gap-3 text-[14px]">
-        Quantidade
-        <button type="button" onClick={() => setQuantidade(Math.max(1, quantidade - 1))} className="size-11 cursor-pointer rounded-[10px] border border-linea text-[20px]">
-          −
-        </button>
-        <span className="w-6 text-center text-[17px] tabular-nums">{quantidade}</span>
-        <button type="button" onClick={() => setQuantidade(Math.min(50, quantidade + 1))} className="size-11 cursor-pointer rounded-[10px] border border-linea text-[20px]">
-          +
-        </button>
-      </div>
-      <p className="text-[14px]">
-        {e.estado === "entregue" ? "Novo total" : "Novo total a cobrar"}: <strong className="tabular-nums">{kz(novoTotal)}</strong>
-      </p>
-      <div className="grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => setAberto(false)} className="cursor-pointer rounded-[10px] px-3 py-3 text-[15px] text-secundario">
-          Voltar
-        </button>
-        <button type="button" disabled={aGuardar || (produto === e.producto && quantidade === e.cantidad)} onClick={() => void guardar()} className="cursor-pointer rounded-[10px] bg-tinta px-3 py-3 text-[15px] font-medium text-white disabled:opacity-50">
-          {aGuardar ? "A guardar…" : "Guardar troca"}
-        </button>
-      </div>
-    </div>
   );
 }
 

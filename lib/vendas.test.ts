@@ -96,6 +96,20 @@ describe("resumirEntregas", () => {
     expect(r.porZona.map((z) => z.zona)).toEqual(["Lobito", "Benguela"]);
   });
 
+  it("por produto conta o adicional da mesma entrega", () => {
+    const multi = entrega({
+      estado: "entregue", pagamento: "dinheiro", cantidad: 3, subtotal: 19000, total: 22000,
+      itens: [
+        { producto: "Sabão preto", cantidad: 2, precio: 6000 },
+        { producto: "Sabão mulato", cantidad: 1, precio: 7000 },
+      ],
+    });
+    expect(resumirEntregas([multi], "2026-12-01", "2026-12-31").porProduto).toEqual([
+      { producto: "Sabão preto", unidades: 2, valor: 12000 },
+      { producto: "Sabão mulato", unidades: 1, valor: 7000 },
+    ]);
+  });
+
   it("sin nada cerrado no hay tasa de éxito", () => {
     expect(resumirEntregas([], "2026-12-01", "2026-12-01").taxaSucesso).toBeNull();
   });

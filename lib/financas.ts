@@ -1,4 +1,4 @@
-import { type Entrega, normalizarTexto } from "./entregas";
+import { itensDaEntrega, type Entrega, normalizarTexto } from "./entregas";
 
 // Las finanzas de la loja: las ventas salen solas de las entregas entregadas; a mano se apuntan las
 // compras de producto (con proveedor y cantidad, que suman stock), los gastos y otras entradas.
@@ -375,7 +375,7 @@ export function calcularStock(lancamentos: Lancamento[], entregas: Entrega[], pr
     x.comprado += l.quantidade;
     x.gasto += l.valor;
   }
-  for (const e of entregas) if (e.estado === "entregue") linha(e.producto).vendido += e.cantidad;
+  for (const e of entregas) if (e.estado === "entregue") for (const i of itensDaEntrega(e)) linha(i.producto).vendido += i.cantidad;
   return [...linhas.values()].map(({ produto, comprado, vendido, gasto }) => ({ produto, comprado, vendido, stock: comprado - vendido, custoMedio: comprado > 0 ? Math.round(gasto / comprado) : 0 }));
 }
 
@@ -428,9 +428,11 @@ export function calcularDashboard(
   let custoProdutos = 0;
   let semCusto = 0;
   for (const e of entregues) {
-    const c = custos.get(normalizarTexto(e.producto));
-    if (c === undefined) semCusto += 1;
-    else custoProdutos += c * e.cantidad;
+    for (const i of itensDaEntrega(e)) {
+      const c = custos.get(normalizarTexto(i.producto));
+      if (c === undefined) semCusto += 1;
+      else custoProdutos += c * i.cantidad;
+    }
   }
   const ls = d.lancamentos.filter((l) => dentro(l.data));
   const despesasTodas = ls.filter((l) => l.tipo === "despesa");
@@ -792,7 +794,7 @@ export function metaDoDia(entregas: Entrega[], metas: ConfigFinancas["metasDiari
     .filter((m) => m.meta > 0)
     .map((m) => {
       const k = normalizarTexto(m.produto);
-      const vendidas = entregas.filter((e) => e.estado === "entregue" && e.dia === dia && normalizarTexto(e.producto) === k).reduce((s, e) => s + e.cantidad, 0);
+      const vendidas = entregas.filter((e) => e.estado === "entregue" && e.dia === dia).reduce((s, e) => s + itensDaEntrega(e).filter((i) => normalizarTexto(i.producto) === k).reduce((a, i) => a + i.cantidad, 0), 0);
       return { produto: m.produto, meta: m.meta, vendidas, pct: vendidas / m.meta, faltam: Math.max(0, m.meta - vendidas) };
     });
 }
@@ -822,7 +824,7 @@ export function stockComEntregador(entregas: Entrega[], cargas: CargaEntregador[
     porProduto.set(k, x);
   }
   return [...porProduto.entries()].map(([k, x]) => {
-    const vendidas = entregas.filter((e) => e.estado === "entregue" && e.dia >= x.desde && normalizarTexto(e.producto) === k).reduce((s, e) => s + e.cantidad, 0);
+    const vendidas = entregas.filter((e) => e.estado === "entregue" && e.dia >= x.desde).reduce((s, e) => s + itensDaEntrega(e).filter((i) => normalizarTexto(i.producto) === k).reduce((a, i) => a + i.cantidad, 0), 0);
     const comEle = Math.max(0, x.carregado - vendidas);
     return { produto: x.produto, carregado: x.carregado, vendidas, comEle, pct: x.carregado > 0 ? comEle / x.carregado : 0, repor: comEle <= reporQuando, desde: x.desde };
   });
@@ -833,11 +835,14 @@ export function faturamentoPorProduto(entregas: Entrega[], desde: string, hasta:
   const m = new Map<string, { produto: string; valor: number; unidades: number }>();
   for (const e of entregas) {
     if (e.estado !== "entregue" || e.dia < desde || e.dia > hasta) continue;
-    const k = normalizarTexto(e.producto);
-    const x = m.get(k) ?? { produto: e.producto, valor: 0, unidades: 0 };
-    x.valor += receitaDaEntrega(e);
-    x.unidades += e.cantidad;
-    m.set(k, x);
+    // Cada produto com o seu subtotal; a taxa da zona não se reparte por produto.
+    for (const i of itensDaEntrega(e)) {
+      const k = normalizarTexto(i.producto);
+      const x = m.get(k) ?? { produto: i.producto, valor: 0, unidades: 0 };
+      x.valor += i.precio * i.cantidad;
+      x.unidades += i.cantidad;
+      m.set(k, x);
+    }
   }
   return [...m.values()].sort((a, b) => b.valor - a.valor);
 }

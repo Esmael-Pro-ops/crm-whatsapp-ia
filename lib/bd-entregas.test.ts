@@ -194,18 +194,58 @@ describe("limpeza e finanças na base de dados", () => {
   });
 });
 
-describe("troca de produto", () => {
-  it("muda o produto e a quantidade com o preço do catálogo e mantém as taxas", async () => {
-    const { trocarProdutoEntrega, definirTaxaExtra } = await import("./bd");
+describe("editar produtos da entrega", () => {
+  it("adiciona adicional, muda quantidades e elimina a linha errada; total acompanha com as taxas", async () => {
+    const { editarProdutosEntrega, definirTaxaExtra } = await import("./bd");
     await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "x1" }) }]);
     await definirTaxaExtra("x1", 200, "João", null, 10);
-    const e = await trocarProdutoEntrega("x1", { producto: "Sabão mulato", cantidad: 1, precio: 7000 }, "João", 20);
-    expect(e).toMatchObject({ producto: "Sabão mulato", precio: 7000, subtotal: 7000, total: 7000 + 3000 + 200 });
-    await editarEntregaDomicilio("x1", { estado: "entregue", pagamento: "dinheiro" });
-    expect(await trocarProdutoEntrega("x1", { producto: "Sabão preto", cantidad: 1, precio: 6000 }, "João")).toBeNull();
-    // A loja pode corrigir depois de entregue, com outro preço.
-    const corrigida = await trocarProdutoEntrega("x1", { producto: "Sabão preto", cantidad: 2, precio: 5500 }, "Loja", 30, { tambemEntregue: true });
-    expect(corrigida).toMatchObject({ estado: "entregue", producto: "Sabão preto", cantidad: 2, subtotal: 11000, total: 11000 + 3000 + 200 });
+    const e = await editarProdutosEntrega("x1", [
+      { producto: "Sabão preto", cantidad: 2, precio: 6000 },
+      { producto: "Sabão mulato", cantidad: 1, precio: 7000 },
+    ], "João", 20);
+    expect(e).toMatchObject({ producto: "Sabão preto", cantidad: 3, subtotal: 19000, total: 19000 + 3000 + 200 });
+    expect(e?.itens).toEqual([
+      { producto: "Sabão preto", cantidad: 2, precio: 6000 },
+      { producto: "Sabão mulato", cantidad: 1, precio: 7000 },
+    ]);
+    // Eliminar o adicional errado: volta a um só produto e o total baixa.
+    const semAdicional = await editarProdutosEntrega("x1", [{ producto: "Sabão preto", cantidad: 2, precio: 6000 }], "Loja", 25);
+    expect(semAdicional).toMatchObject({ cantidad: 2, subtotal: 12000, total: 12000 + 3000 + 200 });
+    expect(semAdicional?.itens).toHaveLength(1);
+    // Mínimo 1 produto e quantidades válidas.
+    expect(await editarProdutosEntrega("x1", [], "Loja")).toBeNull();
+    expect(await editarProdutosEntrega("x1", [{ producto: "Sabão preto", cantidad: 0, precio: 6000 }], "Loja")).toBeNull();
+  });
+
+  it("entregue/cancelada não edita produtos: primeiro corrige-se o estado", async () => {
+    const { editarProdutosEntrega } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "x2" }) }]);
+    await editarEntregaDomicilio("x2", { estado: "entregue", pagamento: "dinheiro" });
+    expect(await editarProdutosEntrega("x2", [{ producto: "Sabão mulato", cantidad: 1, precio: 7000 }], "Loja")).toBeNull();
+    await editarEntregaDomicilio("x2", { estado: "agendada", pagamento: null });
+    expect(await editarProdutosEntrega("x2", [{ producto: "Sabão mulato", cantidad: 1, precio: 7000 }], "Loja")).toMatchObject({ producto: "Sabão mulato", total: 10000 });
+    await editarEntregaDomicilio("x2", { estado: "cancelada" });
+    expect(await editarProdutosEntrega("x2", [{ producto: "Sabão preto", cantidad: 1, precio: 6000 }], "Loja")).toBeNull();
+  });
+
+  it("remarcar leva os adicionais e snapshot da IA não os apaga", async () => {
+    const { editarProdutosEntrega } = await import("./bd");
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "x3" }) }]);
+    await editarProdutosEntrega("x3", [
+      { producto: "Sabão preto", cantidad: 1, precio: 6000 },
+      { producto: "Sabão mulato", cantidad: 2, precio: 7000 },
+    ], "Loja", 20);
+    // Snapshot velho da IA/análise, só com o produto único, a mudar a hora:
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "x3", hora: "16:00", actualizadoEn: 30 }) }]);
+    const lida = (await leerEntregasDomicilio()).find((e) => e.id === "x3");
+    expect(lida).toMatchObject({ hora: "16:00", subtotal: 20000, total: 23000 });
+    expect(lida?.itens).toHaveLength(2);
+    const nova = await remarcarEntregaDomicilio("x3", "2026-12-08", null, Date.parse("2026-12-07T10:00:00Z"), null, "10:00");
+    expect(nova?.itens).toEqual([
+      { producto: "Sabão preto", cantidad: 1, precio: 6000 },
+      { producto: "Sabão mulato", cantidad: 2, precio: 7000 },
+    ]);
+    expect(nova).toMatchObject({ subtotal: 20000, total: 23000 });
   });
 });
 

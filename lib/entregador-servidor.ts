@@ -1,5 +1,5 @@
 import { type Entregador, leerEntregadores } from "./bd";
-import { buscarProducto, type CatalogoEntregas } from "./entregas";
+import { buscarProducto, itensDaEntrega, normalizarTexto, type CatalogoEntregas, type Entrega, type ItemEntrega } from "./entregas";
 import { COOKIE_ENTREGADOR, entregadorDeCookie, leerCookie } from "./sesion-entregador";
 
 /** El entregador que hace la petición, o null. Las rutas de /api/entregador/* lo piden siempre. */
@@ -46,26 +46,48 @@ export function leerMensagemDeCuerpo(c: unknown): { texto: string; audio: { mime
   return { texto, audio };
 }
 
-/** {produto, quantidade} de una petición: el producto del catálogo y su precio, o el texto del error. */
 /** Lo más alto que se acepta como precio de una unidad escrito a mano. */
 export const PRECO_MAXIMO = 10_000_000;
 
-/** `comPreco`: la loja puede poner otro precio por unidad (un desconto); el entregador, no. */
-export function trocaDeCorpo(
-  c: { produto?: unknown; quantidade?: unknown; preco?: unknown },
+/**
+ * {itens: [{produto, quantidade, preco?}]} de uma edição de produtos (painel e entregador):
+ * produtos do catálogo, pelo menos 1 linha, quantidades 1 a 50. Produto que já estava na
+ * entrega mantém o preço combinado (desconto da loja); adicional novo entra ao preço do
+ * catálogo. Só o painel (`comPreco`) pode escrever outro preço por unidade. Linhas repetidas
+ * do mesmo produto juntam-se numa só. Devolve os itens ou o texto do erro.
+ */
+export function itensDeCorpo(
+  c: { itens?: unknown },
   cat: CatalogoEntregas,
+  actual: Entrega,
   comPreco = false,
-): { producto: string; cantidad: number; precio: number } | string {
-  const nome = typeof c.produto === "string" ? c.produto.trim() : "";
-  const p = nome ? buscarProducto(nome, cat) : null;
-  if (!p) return "Escolhe um produto da lista";
-  const cantidad = typeof c.quantidade === "number" && Number.isInteger(c.quantidade) ? c.quantidade : 1;
-  if (cantidad < 1 || cantidad > 50) return "A quantidade vai de 1 a 50";
-  if (comPreco && c.preco !== undefined && c.preco !== null) {
-    if (typeof c.preco !== "number" || !Number.isInteger(c.preco) || c.preco < 0 || c.preco > PRECO_MAXIMO) return "O preço tem de ser um número inteiro de Kz";
-    return { producto: p.nombre, cantidad, precio: c.preco };
+): ItemEntrega[] | string {
+  if (!Array.isArray(c.itens) || c.itens.length < 1) return "A entrega tem de ficar com pelo menos 1 produto";
+  if (c.itens.length > 20) return "Produtos a mais numa só entrega (máximo 20)";
+  const atuais = new Map(itensDaEntrega(actual).map((i) => [normalizarTexto(i.producto), i]));
+  const juntos = new Map<string, ItemEntrega>();
+  for (const linha of c.itens as { produto?: unknown; quantidade?: unknown; preco?: unknown }[]) {
+    const nome = typeof linha?.produto === "string" ? linha.produto.trim() : "";
+    const p = nome ? buscarProducto(nome, cat) : null;
+    // Produto já na entrega mas fora do catálogo atual continua válido (não se perde a linha).
+    const jaEstava = nome ? atuais.get(normalizarTexto(nome)) : undefined;
+    if (!p && !jaEstava) return "Escolhe produtos da lista";
+    const quantidade = typeof linha.quantidade === "number" && Number.isInteger(linha.quantidade) ? linha.quantidade : NaN;
+    if (!(quantidade >= 1 && quantidade <= 50)) return "A quantidade de cada produto vai de 1 a 50";
+    let preco = jaEstava?.precio ?? p!.precio;
+    if (comPreco && linha.preco !== undefined && linha.preco !== null) {
+      if (typeof linha.preco !== "number" || !Number.isInteger(linha.preco) || linha.preco < 0 || linha.preco > PRECO_MAXIMO) return "O preço tem de ser um número inteiro de Kz";
+      preco = linha.preco;
+    }
+    const produto = jaEstava?.producto ?? p!.nombre;
+    const chave = normalizarTexto(produto);
+    const existente = juntos.get(chave);
+    if (existente) existente.cantidad += quantidade;
+    else juntos.set(chave, { producto: produto, cantidad: quantidade, precio: preco });
   }
-  return { producto: p.nombre, cantidad, precio: p.precio };
+  const itens = [...juntos.values()];
+  if (itens.some((i) => i.cantidad > 50)) return "A quantidade de cada produto vai de 1 a 50";
+  return itens;
 }
 
 /** El cuerpo de una acción sobre un mensaje de la conversación de una entrega, o el error. */

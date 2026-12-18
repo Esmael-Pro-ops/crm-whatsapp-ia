@@ -2,7 +2,7 @@
 // les pasa los clientes y las entregas que ya tiene, y aquí se decide en qué columna va cada uno y
 // cuánto se ha vendido y cobrado.
 
-import type { Entrega, Pagamento } from "./entregas";
+import { itensDaEntrega, type Entrega, type Pagamento } from "./entregas";
 import { contadorPorResponder } from "./hilo";
 import type { Lead } from "./tipos";
 
@@ -151,10 +151,12 @@ export function resumirEntregas(entregas: Entrega[], desde: string, hasta: strin
       q.entregues += 1;
       q.cobrado += e.total;
       if (e.pagamento === "dinheiro") q.dinheiro += e.total;
-      const p = productos.get(e.producto) ?? { producto: e.producto, unidades: 0, valor: 0 };
-      p.unidades += e.cantidad;
-      p.valor += e.subtotal;
-      productos.set(e.producto, p);
+      for (const i of itensDaEntrega(e)) {
+        const p = productos.get(i.producto) ?? { producto: i.producto, unidades: 0, valor: 0 };
+        p.unidades += i.cantidad;
+        p.valor += i.precio * i.cantidad;
+        productos.set(i.producto, p);
+      }
       const nombreZona = e.zona ?? "Sem zona";
       const z = zonas.get(nombreZona) ?? { zona: nombreZona, entregues: 0, valor: 0 };
       z.entregues += 1;

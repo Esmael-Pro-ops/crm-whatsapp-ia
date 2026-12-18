@@ -1,7 +1,7 @@
 import { fechaEn } from "@/lib/agenda";
-import { definirTaxaExtra, desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
-import { entregadorDePeticion, SIN_ENTREGADOR, trocaDeCorpo } from "@/lib/entregador-servidor";
-import { erroRemarcar, horaValida, trocaLocalEntrega, normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { definirTaxaExtra, desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, editarProdutosEntrega } from "@/lib/bd";
+import { entregadorDePeticion, itensDeCorpo, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
+import { erroRemarcar, horaValida, resumoItens, trocaLocalEntrega, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -20,17 +20,15 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (!actual) return Response.json({ ok: false, error: "Essa entrega não existe" }, { status: 404 });
   const motivo = typeof c.motivo === "string" && c.motivo.trim() ? `${c.motivo.trim().slice(0, 500)} (${entregador.nombre})` : null;
 
-  // Cambio de producto en el sitio (el cliente quiere otro): precio del catálogo.
-  if (c.produto !== undefined) {
-    const t = trocaDeCorpo(c, await leerCatalogoEntregas());
-    if (typeof t === "string") return Response.json({ ok: false, error: t }, { status: 400 });
-    // Só a quantidade: fica o preço por unidade que já tinha (a loja pode ter feito desconto).
-    const atual = await leerEntregaDomicilio(id);
-    if (atual && normalizarTexto(atual.producto) === normalizarTexto(t.producto)) t.precio = atual.precio;
-    // Também depois de entregue: o total, o resumo dele e as contas da loja mudam com ela.
-    const entrega = await trocarProdutoEntrega(id, t, entregador.nombre, Date.now(), { tambemEntregue: true });
-    if (!entrega) return Response.json({ ok: false, error: "Só dá para mudar uma entrega agendada, em rota ou entregue" }, { status: 409 });
-    void avisarPush({ a: "equipo" }, { titulo: `Produto trocado: ${entrega.nombre}`, cuerpo: `${entregador.nombre}: ${entrega.cantidad}× ${entrega.producto} · total ${entrega.total} Kz`, url: "/panel#entregas", tag: `troca-${id}` });
+  // Editar produtos no sítio: trocar, quantidades, adicionar adicionais e eliminar linhas
+  // erradas. Preço do catálogo (o já combinado fica); só agendada/em rota.
+  if (c.itens !== undefined || c.produto !== undefined) {
+    const corpo = c.itens !== undefined ? c : { itens: [{ produto: c.produto, quantidade: c.quantidade }] };
+    const itens = itensDeCorpo(corpo, await leerCatalogoEntregas(), actual);
+    if (typeof itens === "string") return Response.json({ ok: false, error: itens }, { status: 400 });
+    const entrega = await editarProdutosEntrega(id, itens, entregador.nombre);
+    if (!entrega) return Response.json({ ok: false, error: "Só dá para editar os produtos de uma entrega agendada ou em rota. Se já foi entregue ou cancelada, corrige primeiro o estado." }, { status: 409 });
+    void avisarPush({ a: "equipo" }, { titulo: `Produtos alterados: ${entrega.nombre}`, cuerpo: `${entregador.nombre}: ${resumoItens(entrega)} · total ${entrega.total} Kz`, url: "/panel#entregas", tag: `produtos-${id}` });
     return Response.json({ ok: true, entrega });
   }
 

@@ -37,6 +37,22 @@ describe("cuerpoCompraMeta", () => {
     expect(cuerpo.test_event_code).toBeUndefined();
   });
 
+  it("com adicional, contents e num_items levam todos os produtos", () => {
+    const multi = {
+      ...entrega, cantidad: 3, subtotal: 19000, total: 19000,
+      itens: [
+        { producto: "Sabão preto", cantidad: 2, precio: 6000 },
+        { producto: "Sabão mulato", cantidad: 1, precio: 7000 },
+      ],
+    };
+    const evento = cuerpoCompraMeta(multi, undefined, 1000, ENTORNO).data[0] as Record<string, any>;
+    expect(evento.custom_data).toMatchObject({ value: 19000, content_name: "Sabão preto + Sabão mulato", num_items: 3 });
+    expect(evento.custom_data.contents).toEqual([
+      { id: "Sabão preto", quantity: 2, item_price: 6000 },
+      { id: "Sabão mulato", quantity: 1, item_price: 7000 },
+    ]);
+  });
+
   it("sin ctwa_clid pero con página usa page_id; sin ninguno, va como chat", () => {
     const conPagina = cuerpoCompraMeta(entrega, undefined, 1000, { ...ENTORNO, META_PAGE_ID: "994215407113135" });
     expect(conPagina.data[0]).toMatchObject({ action_source: "business_messaging", messaging_channel: "whatsapp" });

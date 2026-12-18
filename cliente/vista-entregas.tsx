@@ -2,10 +2,11 @@
 
 import { ConversaEntrega } from "./conversa-entrega";
 import { EditarLocal, type ZonaOpcao } from "./editar-local";
+import { EditarProdutos } from "./editar-produtos";
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
-import { type CatalogoEntregas, type Entrega, type EstadoEntregaDomicilio, type Pagamento } from "@/lib/entregas";
+import { resumoItens, type CatalogoEntregas, type Entrega, type EstadoEntregaDomicilio, type Pagamento } from "@/lib/entregas";
 import { formatoImporte } from "@/lib/regional";
 import type { Bd } from "@/lib/tipos";
 import { abrirCliente } from "./navegacion";
@@ -187,7 +188,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 produtos={produtos}
                 zonas={zonas}
                 entregadores={entregadores}
-                destinos={lista.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
+                destinos={lista.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${resumoItens(x)}` }))}
               />
             ))}
           </ul>
@@ -204,106 +205,6 @@ function Resumo({ titulo, valor, detalhe }: { titulo: string; valor: string; det
       <p className="text-[12px] leading-4 text-secundario">{titulo}</p>
       <p className="text-[22px] leading-7 font-medium tabular-nums">{valor}</p>
       {detalhe && <p className="text-[12px] leading-4 text-secundario tabular-nums">{detalhe}</p>}
-    </div>
-  );
-}
-
-/** Cambiar el producto, la cantidad o el precio. También después de entregar: el total y las cuentas cambian con ella. */
-function AlterarProduto({
-  e,
-  kz,
-  produtos,
-  cambiar,
-}: {
-  e: Entrega;
-  kz: (n: number) => string;
-  produtos: { nombre: string; precio: number }[];
-  cambiar: (id: string, c: Record<string, unknown>) => Promise<void>;
-}) {
-  const [aberto, setAberto] = useState(false);
-  const [produto, setProduto] = useState(e.producto);
-  const [quantidade, setQuantidade] = useState(e.cantidad);
-  const [preco, setPreco] = useState(String(e.precio));
-  const [aGuardar, setAGuardar] = useState(false);
-  if (!aberto) {
-    return (
-      <div>
-        <button
-          type="button"
-          onClick={() => {
-            setProduto(e.producto);
-            setQuantidade(e.cantidad);
-            setPreco(String(e.precio));
-            setAberto(true);
-          }}
-          className="cursor-pointer rounded-[8px] border border-linea px-3 py-1.5 text-[13px] hover:bg-lienzo"
-        >
-          Alterar produto ou preço
-        </button>
-      </div>
-    );
-  }
-  const precoNum = /^\d+$/.test(preco.trim()) ? Number(preco.trim()) : NaN;
-  const valido = Number.isInteger(precoNum) && precoNum >= 0 && quantidade >= 1 && quantidade <= 50;
-  const novoTotal = valido ? precoNum * quantidade + e.taxa + (e.taxaExtra ?? 0) : null;
-  const igual = produto === e.producto && quantidade === e.cantidad && precoNum === e.precio;
-  const guardar = async () => {
-    if (!valido) return;
-    setAGuardar(true);
-    await cambiar(e.id, { produto, quantidade, preco: precoNum });
-    setAGuardar(false);
-    setAberto(false);
-  };
-  const campo = "h-10 rounded-[8px] border border-linea bg-white px-2.5 text-[14px] text-tinta";
-  return (
-    <div className="flex max-w-xl flex-col gap-2 rounded-[10px] border border-linea p-3">
-      {e.estado === "entregue" && <p className="text-[12px] text-secundario">Já foi entregue: ao guardar, mudam o total, as vendas e o Dashboard.</p>}
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Produto
-          <select
-            value={produto}
-            onChange={(ev) => {
-              setProduto(ev.target.value);
-              const p = produtos.find((x) => x.nombre === ev.target.value);
-              if (p) setPreco(String(p.precio));
-            }}
-            className={campo}
-          >
-            {!produtos.some((p) => p.nombre === e.producto) && <option value={e.producto}>{e.producto}</option>}
-            {produtos.map((p) => (
-              <option key={p.nombre} value={p.nombre}>
-                {p.nombre} · {kz(p.precio)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Quantidade
-          <input type="number" min={1} max={50} value={quantidade} onChange={(ev) => setQuantidade(Math.max(1, Math.min(50, Number(ev.target.value) || 1)))} className={`${campo} w-20`} />
-        </label>
-        <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Preço por unidade (Kz)
-          <input inputMode="numeric" value={preco} onChange={(ev) => setPreco(ev.target.value.replace(/[^\d]/g, ""))} className={`${campo} w-32`} />
-        </label>
-      </div>
-      <p className="text-[13px]">
-        Novo total: <strong className="tabular-nums">{novoTotal === null ? "—" : kz(novoTotal)}</strong>
-        {e.taxa + (e.taxaExtra ?? 0) > 0 && <span className="text-secundario"> (com as taxas)</span>}
-      </p>
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setAberto(false)} className="cursor-pointer rounded-[8px] px-3 py-1.5 text-[13px] text-secundario hover:bg-lienzo">
-          Cancelar
-        </button>
-        <button
-          type="button"
-          disabled={!valido || igual || aGuardar}
-          onClick={() => void guardar()}
-          className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-50"
-        >
-          {aGuardar ? "A guardar…" : "Guardar"}
-        </button>
-      </div>
     </div>
   );
 }
@@ -370,7 +271,7 @@ function FilaEntrega({
           {e.nombre}
         </button>
         <span className={`rounded-full px-2 py-0.5 text-[12px] leading-4 font-medium ${estado.clase}`}>{estado.texto}</span>
-        <span className="text-[13px] text-secundario">{e.cantidad}× {e.producto}</span>
+        <span className="text-[13px] text-secundario">{resumoItens(e)}</span>
         {!expandida && aberta && e.lembreteEstado === "confirmado" && <span className="rounded-full bg-ok/15 px-2 text-[12px] leading-4 font-medium text-ok-texto">Cliente confirmou a entrega</span>}
         {!expandida && aberta && e.lembreteEstado === "enviado" && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Lembrete enviado · por confirmar</span>}
         {!expandida && aberta && e.lembreteEstado === "nao_enviado" && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Lembrete não enviado</span>}
@@ -407,7 +308,7 @@ function FilaEntrega({
 
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] leading-[18px] text-secundario">
         <span className="inline-flex flex-wrap items-center gap-1">
-          {e.cantidad}× {e.producto}{" "}
+          {resumoItens(e)}{" "}
           · {kz(e.subtotal)}
           {e.taxa > 0 ? ` + taxa ${kz(e.taxa)}` : ""}
           {(e.taxaExtra ?? 0) > 0 ? ` + taxa adicional ${kz(e.taxaExtra ?? 0)}` : ""}
@@ -458,7 +359,7 @@ function FilaEntrega({
           </select>
         </label>
       )}
-      {(aberta || e.estado === "entregue") && produtos.length > 0 && <AlterarProduto e={e} kz={kz} produtos={produtos} cambiar={cambiar} />}
+      {aberta && produtos.length > 0 && <EditarProdutos e={e} kz={kz} comPreco produtos={produtos.map((p) => ({ nome: p.nombre, preco: p.precio }))} guardar={async (itens) => { await cambiar(e.id, { itens }); }} />}
 
       <div className="max-w-xl">
         <ConversaEntrega base={`/api/entregas/${encodeURIComponent(e.id)}`} eu="equipa" recarregar={e.actualizadoEn} destinos={destinos} />
@@ -539,7 +440,7 @@ function FilaEntrega({
       {eliminavel && confirmarEliminar && (
         <div className="flex flex-col gap-2 rounded-[10px] border border-error/40 bg-error/5 p-3" role="alertdialog" aria-label="Confirmar eliminação">
           <p className="text-[13px]">
-            Eliminar para sempre a entrega de <strong>{e.nombre}</strong> · {e.cantidad}× {e.producto} · {e.dia}
+            Eliminar para sempre a entrega de <strong>{e.nombre}</strong> · {resumoItens(e)} · {e.dia}
             {e.hora ? ` às ${e.hora}` : ""} · {kz(e.total)}? Some da lista, da app do entregador e das contagens, e não volta sozinha. O cliente e a conversa ficam.
           </p>
           <div className="flex flex-wrap gap-2">
