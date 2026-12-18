@@ -328,6 +328,8 @@ function FilaEntrega({
   const comQuem = (c: Record<string, unknown>) => (quem ? { ...c, entregador: quem } : c);
   const [motivo, setMotivo] = useState(e.motivo ?? "");
   const [novoDia, setNovoDia] = useState("");
+  // Hora nova da remarcação: pré-preenchida com a atual, editável.
+  const [novaHora, setNovaHora] = useState(e.hora);
   const estado = ESTADOS[e.estado];
   const aberta = e.estado === "agendada" || e.estado === "em_rota";
   // Todas minimizadas ao entrar, como na app do entregador (também as agendadas): clicar abre.
@@ -487,7 +489,8 @@ function FilaEntrega({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Novo dia" />
-            <Boton onClick={async () => { if (novoDia) await cambiar(e.id, { remarcarPara: novoDia, motivo: motivo || null }); }}>Remarcar para este dia</Boton>
+            <input type="time" value={novaHora} onChange={(ev) => setNovaHora(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Nova hora" />
+            <Boton onClick={async () => { if (novoDia) await cambiar(e.id, { remarcarPara: novoDia, remarcarHora: novaHora || null, motivo: motivo || null }); }}>Remarcar para este dia e hora</Boton>
           </div>
         </div>
       )}
@@ -516,14 +519,15 @@ function FilaEntrega({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Novo dia" />
+            <input type="time" value={novaHora} onChange={(ev) => setNovaHora(ev.target.value)} className="rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" aria-label="Nova hora" />
             <Boton
               onClick={async () => {
                 if (!novoDia) return;
-                // Remarcar: esta queda «remarcada» en su día y sale otra igual, agendada, en el nuevo.
-                await cambiar(e.id, { remarcarPara: novoDia, motivo: motivo || null });
+                // Remarcar: esta queda «remarcada» en su día y sale otra igual, agendada, en el nuevo día y hora.
+                await cambiar(e.id, { remarcarPara: novoDia, remarcarHora: novaHora || null, motivo: motivo || null });
               }}
             >
-              Remarcar para este dia
+              Remarcar para este dia e hora
             </Boton>
           </div>
         </div>

@@ -193,7 +193,7 @@ export const avisarDeMutaciones: GanchoPush = async (mutaciones, previos) => {
 };
 
 /** Lo que el entregador hizo con una entrega, para el equipo. */
-export async function avisarDesfecho(e: Entrega, entregador: string, remarcadaPara?: string): Promise<void> {
+export async function avisarDesfecho(e: Entrega, entregador: string, remarcadaPara?: string, remarcadaHora?: string): Promise<void> {
   const { moneda } = await regional().catch(() => ({ moneda: "AOA" as Moneda }));
   const kz = (n: number) => formatoImporte(n, moneda);
   const pagos: Record<string, string> = { tpa: "TPA", dinheiro: "dinheiro", transferencia: "transferência" };
@@ -201,7 +201,7 @@ export async function avisarDesfecho(e: Entrega, entregador: string, remarcadaPa
   let cuerpo: string;
   if (remarcadaPara) {
     titulo = `Remarcada: ${e.nombre}`;
-    cuerpo = `${entregador} remarcou para ${diaCorto(remarcadaPara)}${e.motivo ? ` · ${e.motivo}` : ""}`;
+    cuerpo = `${entregador} remarcou para ${diaCorto(remarcadaPara)}${remarcadaHora ? ` às ${remarcadaHora}` : ""}${e.motivo ? ` · ${e.motivo}` : ""}`;
   } else if (e.estado === "entregue") {
     titulo = `Entregue: ${e.nombre}`;
     cuerpo = `${kz(e.total)} em ${pagos[e.pagamento ?? ""] ?? "—"} · ${entregador}`;
