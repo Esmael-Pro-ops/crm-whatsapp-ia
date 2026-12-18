@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, dataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
@@ -45,6 +45,7 @@ interface Dados {
   ultimosFechosTpa?: { valor: number; ts: number }[];
   dinheiroLivre?: DinheiroLivre;
   despesasFixasPendentes?: DespesaFixaPendente[];
+  despesasFixas?: DespesaFixaEstado[];
   entregadores: GanhosEntregador[];
   lancamentos: Lancamento[];
   stock: LinhaStock[];
@@ -68,6 +69,31 @@ interface Dados {
 }
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** «dezembro/2026» para o pagamento antigo de que só se sabe o mês, sem inventar o dia. */
+function mesCompleto(mes: string): string {
+  const nome = MESES[Number(mes.slice(5, 7)) - 1];
+  return nome ? `${nome}/${mes.slice(0, 4)}` : mes;
+}
+
+/** A linha de datas de uma despesa fixa, sempre com a data completa (dd/mm/aaaa). */
+function textoDatasDespesaFixa(e: DespesaFixaEstado, hoje: string): string {
+  const ultimo = e.ultimoPagamentoDia
+    ? `Último pagamento em ${dataCompleta(e.ultimoPagamentoDia)}`
+    : e.ultimoPagamentoMes
+      ? `Último pagamento em ${mesCompleto(e.ultimoPagamentoMes)} (registo antigo, sem dia exato)`
+      : null;
+  if (e.estado === "a_pagar") return [ultimo, `A pagar desde ${dataCompleta(e.dataDevida)}`].filter(Boolean).join(" · ");
+  if (e.estado === "paga") {
+    const pago = e.ultimoPagamentoDia
+      ? `Pago em ${dataCompleta(e.ultimoPagamentoDia)}`
+      : e.ultimoPagamentoMes
+        ? `Pago em ${mesCompleto(e.ultimoPagamentoMes)} (registo antigo, sem dia exato)`
+        : "Pago";
+    return e.dataDevida > hoje ? `${pago} · Volta a pagar em ${dataCompleta(e.dataDevida)}` : pago;
+  }
+  return [ultimo, `Fica a pagar em ${dataCompleta(e.dataDevida)}`].filter(Boolean).join(" · ");
+}
 const TIPOS: { id: TipoLancamento; texto: string }[] = [
   { id: "compra", texto: "Compra de produtos" },
   { id: "despesa", texto: "Despesa" },
@@ -368,15 +394,22 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             )}
           </Painel>
 
-          {(d.despesasFixasPendentes?.length || d.config.despesasFixas.length) ? (
-            <Painel titulo="Despesas fixas a pagar">
-              {!d.despesasFixasPendentes?.length ? (
+          {(d.despesasFixas?.length || d.despesasFixasPendentes?.length || d.config.despesasFixas.length) ? (
+            <Painel titulo="Despesas fixas">
+              {!d.despesasFixas?.length && !d.despesasFixasPendentes?.length ? (
                 <p className="text-[13px] text-secundario">Nada a pagar agora. Depois de pagares uma, ela volta a aparecer 25 dias depois.</p>
               ) : (
                 <ul className="flex flex-col">
-                  {d.despesasFixasPendentes.map((p) => (
-                    <LinhaDespesaFixaPendente key={`${p.id}-${p.ciclo}`} pendente={p} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />
-                  ))}
+                  {(d.despesasFixas ?? []).map((e) => {
+                    const pendente = e.estado === "a_pagar" ? d.despesasFixasPendentes?.find((p) => p.id === e.id) : undefined;
+                    return pendente ? (
+                      <LinhaDespesaFixaPendente key={`${e.id}-${e.ciclo}`} pendente={pendente} estado={e} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />
+                    ) : (
+                      <LinhaDespesaFixaEstado key={`${e.id}-${e.ciclo}`} estado={e} hoje={d.hoy} kz={kz} />
+                    );
+                  })}
+                  {!d.despesasFixas?.length &&
+                    d.despesasFixasPendentes?.map((p) => <LinhaDespesaFixaPendente key={`${p.id}-${p.ciclo}`} pendente={p} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />)}
                 </ul>
               )}
             </Painel>
@@ -399,7 +432,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <ImportarPlanilha feito={carregar} kz={kz} />
           </Recolhivel>
           <Recolhivel id="ajustes" titulo="Ajustes: câmbio, entregadores e despesas fixas">
-            <Ajustes config={d.config} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />
+            <Ajustes config={d.config} estadosFixas={d.despesasFixas} hoje={d.hoy} cambioHoje={d.cambioHoje} kz={kz} feito={carregar} />
           </Recolhivel>
         </>
       )}
@@ -611,7 +644,7 @@ function BotaoValorReal({ texto, pergunta, rotulo, total, kz, acao, disabled }: 
 }
 
 /** Pago por entrega, taxa de câmbio del dólar y gastos fijos. */
-function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinancas; hoje: string; cambioHoje: number; kz: (n: number) => string; feito: () => Promise<void> }) {
+function Ajustes({ config, estadosFixas, hoje, cambioHoje, kz, feito }: { config: ConfigFinancas; estadosFixas?: DespesaFixaEstado[]; hoje: string; cambioHoje: number; kz: (n: number) => string; feito: () => Promise<void> }) {
   const [base, setBase] = useState(String(config.pagamentoBaseEntregador));
   const [taxa, setTaxa] = useState("");
   const [desde, setDesde] = useState(hoje);
@@ -669,19 +702,25 @@ function Ajustes({ config, hoje, cambioHoje, kz, feito }: { config: ConfigFinanc
 
         <div className="flex flex-col gap-2">
           <p className="text-[13px] font-medium">Despesas fixas (ficam a pagar até clicares «Paguei»)</p>
-          {config.despesasFixas.map((f) => (
-            <p key={f.id} className="flex items-center justify-between gap-2 text-[13px]">
-              <span>
-                {f.descricao} · dia {f.dia} · {f.categoria}
-              </span>
-              <span className="flex items-center gap-2 tabular-nums">
-                {f.moeda === "USD" ? dolarTexto(f.valorUsdCentimos ?? 0) : kz(f.valor)}
-                <button type="button" onClick={() => void enviar({ apagarDespesaFixa: f.id }, "Apagada.")} className="cursor-pointer text-error-texto" aria-label="Apagar">
-                  ×
-                </button>
-              </span>
-            </p>
-          ))}
+          {config.despesasFixas.map((f) => {
+            const estado = estadosFixas?.find((e) => e.id === f.id);
+            return (
+              <div key={f.id} className="flex items-start justify-between gap-2 text-[13px]">
+                <span className="min-w-0">
+                  <span className="block">
+                    {f.descricao} · dia {f.dia} · {f.categoria}
+                  </span>
+                  {estado && <span className="block text-[12px] text-secundario tabular-nums">{textoDatasDespesaFixa(estado, hoje)}</span>}
+                </span>
+                <span className="flex items-center gap-2 tabular-nums">
+                  {f.moeda === "USD" ? dolarTexto(f.valorUsdCentimos ?? 0) : kz(f.valor)}
+                  <button type="button" onClick={() => void enviar({ apagarDespesaFixa: f.id }, "Apagada.")} className="cursor-pointer text-error-texto" aria-label="Apagar">
+                    ×
+                  </button>
+                </span>
+              </div>
+            );
+          })}
           <div className="grid grid-cols-2 gap-1.5">
             <input value={fixa.descricao} onChange={(e) => setFixa({ ...fixa, descricao: e.target.value })} placeholder="Ex.: Internet" className={`${campo} col-span-2`} />
             <select value={fixa.categoria} onChange={(e) => setFixa({ ...fixa, categoria: e.target.value })} className={`${campo} col-span-2`}>
@@ -1355,8 +1394,32 @@ const dolarTexto = (centimos: number) => `${(centimos / 100).toLocaleString("pt-
  * Uma despesa fixa a pagar: «Paguei» confirma o mês e o valor real (em USD, os dólares e o
  * câmbio); só aí ela entra nas despesas pagas e sai da caixa. Cancelar não guarda nada.
  */
-function LinhaDespesaFixaPendente({ pendente: p, hoje, cambioHoje, kz, feito }: {
+/** Uma despesa fixa paga ou ainda por começar: só as datas completas, sem botão. */
+function LinhaDespesaFixaEstado({ estado: e, hoje, kz }: { estado: DespesaFixaEstado; hoje: string; kz: (n: number) => string }) {
+  return (
+    <li className="border-t border-linea py-2.5 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-lienzo">
+          <Receipt className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[14px] font-medium">{e.descricao}</p>
+          <p className="text-[12px] text-secundario tabular-nums">
+            {textoDatasDespesaFixa(e, hoje)} · {e.categoria}
+          </p>
+        </div>
+        <p className="text-[16px] font-semibold tabular-nums">
+          {e.moeda === "USD" ? dolarTexto(e.usdCentimos) : kz(e.valorKzEstimado)}
+          {e.moeda === "USD" && e.valorKzEstimado > 0 && <span className="block text-right text-[12px] font-normal text-secundario">≈ {kz(e.valorKzEstimado)}</span>}
+        </p>
+      </div>
+    </li>
+  );
+}
+
+function LinhaDespesaFixaPendente({ pendente: p, estado, hoje, cambioHoje, kz, feito }: {
   pendente: DespesaFixaPendente;
+  estado?: DespesaFixaEstado;
   hoje: string;
   cambioHoje: number;
   kz: (n: number) => string;
@@ -1421,7 +1484,7 @@ function LinhaDespesaFixaPendente({ pendente: p, hoje, cambioHoje, kz, feito }: 
         <div className="min-w-0 flex-1">
           <p className="truncate text-[14px] font-medium">{p.descricao}</p>
           <p className="text-[12px] text-secundario tabular-nums">
-            A pagar desde {p.dataDevida.slice(8, 10)}/{p.dataDevida.slice(5, 7)} · {p.categoria}
+            {estado ? textoDatasDespesaFixa(estado, hoje) : `A pagar desde ${dataCompleta(p.dataDevida)}`} · {p.categoria}
           </p>
         </div>
         <p className="text-[16px] font-semibold tabular-nums">
@@ -1436,6 +1499,9 @@ function LinhaDespesaFixaPendente({ pendente: p, hoje, cambioHoje, kz, feito }: 
       </div>
       {aberto && (
         <div className="mt-2 flex flex-col gap-2">
+          <p className="text-[13px] text-secundario tabular-nums">
+            Pagamento hoje, {dataCompleta(hoje)} · Volta a pagar em {dataCompleta(somarDias(hoje, 25))}
+          </p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1 text-[12px] text-secundario">
               Mês da despesa
