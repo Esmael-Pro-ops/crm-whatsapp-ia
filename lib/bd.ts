@@ -18,6 +18,7 @@ import {
   LIMITES,
   normalizarGuardada,
 } from "./configuracion";
+import { fechaEn } from "./agenda";
 import { type Conexion, type Consultas, conectar } from "./conexion";
 import { avisarCambio } from "./eventos";
 import { contadorDerivado } from "./hilo";
@@ -28,6 +29,8 @@ import {
   type CatalogoEntregas,
   type Entrega as EntregaDomicilio,
   type EstadoEntregaDomicilio,
+  erroRemarcar,
+  horaValida,
   type Pagamento,
   revisarCatalogo,
 } from "./entregas";
@@ -1985,7 +1988,9 @@ export async function leerCatalogoEntregasActivo(): Promise<CatalogoEntregas | n
 
 /**
  * Remarcar: la entrega queda «remarcada» en su día (no se pierde la historia) y sale otra igual,
- * «agendada», en el día nuevo. Devuelve la nueva, o null si la original no existe.
+ * «agendada», en el día nuevo e à hora nova (sem hora nova mantém a atual; mesmo dia só com
+ * hora diferente e futura). Devuelve la nueva, o null si la original no existe ou se o
+ * dia/hora escolhidos são os atuais ou já passaram.
  */
 export async function remarcarEntregaDomicilio(
   id: string,
@@ -1993,6 +1998,7 @@ export async function remarcarEntregaDomicilio(
   motivo: string | null,
   ts = Date.now(),
   entregador: string | null = null,
+  horaNova: string | null = null,
 ): Promise<EntregaDomicilio | null> {
   let nueva: EntregaDomicilio | null = null;
   await transaccion(async (c) => {
@@ -2001,13 +2007,16 @@ export async function remarcarEntregaDomicilio(
       [id],
     );
     if (!antesRow) return;
-    // Remarcar para o mesmo dia não é remarcar: criava uma agendada gémea no mesmo dia/hora.
-    if (dia === antesRow.dia) return;
+    if (horaNova !== null && (horaNova === "" || !horaValida(horaNova))) return;
+    const hora = horaNova ?? antesRow.hora;
+    // Mesmo dia e mesma hora não é remarcar: criava uma agendada gémea. Mesmo dia com hora
+    // diferente e futura já vale; dia/hora passados recusam (fuso da loja, Luanda).
+    if (erroRemarcar({ dia: antesRow.dia, hora: antesRow.hora }, dia, horaNova, fechaEn(new Date(ts), "Africa/Luanda"))) return;
     // Duplo clique/retry: já remarcada, devolve a nova que já existe em vez de criar outra.
     if (antesRow.estado === "remarcada") {
       const [existente] = await c.filas<FilaEntregaDomicilio>(
-        "SELECT * FROM entregas_domicilio WHERE lead_id = $1 AND dia = $2 AND estado IN ('agendada', 'em_rota') ORDER BY creado_en DESC LIMIT 1",
-        [antesRow.lead_id, dia],
+        "SELECT * FROM entregas_domicilio WHERE lead_id = $1 AND dia = $2 AND hora = $3 AND estado IN ('agendada', 'em_rota') ORDER BY creado_en DESC LIMIT 1",
+        [antesRow.lead_id, dia, hora],
       );
       if (existente) nueva = aEntregaDomicilio(existente);
       return;
@@ -2024,11 +2033,11 @@ export async function remarcarEntregaDomicilio(
     };
     const [f] = await c.filas<FilaEntregaDomicilio>(
       "UPDATE entregas_domicilio SET estado = 'remarcada', pagamento = NULL, motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador), desfazer = $5::jsonb WHERE id = $3 RETURNING *",
-      [motivo ?? `Remarcada para ${dia}`, ts, id, entregador, JSON.stringify(snapshot)],
+      [motivo ?? `Remarcada para ${dia}${hora ? ` às ${hora}` : ""}`, ts, id, entregador, JSON.stringify(snapshot)],
     );
     if (!f) return;
     const antes = aEntregaDomicilio(f);
-    nueva = { ...antes, id: snapshot.novaId as string, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, desfazer: null, creadoEn: ts, actualizadoEn: ts };
+    nueva = { ...antes, id: snapshot.novaId as string, dia, hora, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, desfazer: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
          local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
@@ -2036,7 +2045,7 @@ export async function remarcarEntregaDomicilio(
       [nueva.id, nueva.leadId, nueva.nombre, nueva.telefono, nueva.producto, nueva.cantidad, nueva.precio, nueva.subtotal, nueva.zona, nueva.taxa,
         nueva.total, nueva.dia, nueva.hora, nueva.local, nueva.localPorConfirmar, ts, nueva.taxaExtra ?? 0],
     );
-    await registrarActividad(c, antes.leadId, `pedido-${id}-remarcada-${ts}`, `Entrega remarcada de ${antes.dia} para ${dia}${motivo ? ` · ${motivo}` : ""}`, ts);
+    await registrarActividad(c, antes.leadId, `pedido-${id}-remarcada-${ts}`, `Entrega remarcada de ${antes.dia}${antes.hora ? ` às ${antes.hora}` : ""} para ${dia}${hora ? ` às ${hora}` : ""}${motivo ? ` · ${motivo}` : ""}`, ts);
   });
   if (nueva) avisarCambio("leads");
   return nueva;

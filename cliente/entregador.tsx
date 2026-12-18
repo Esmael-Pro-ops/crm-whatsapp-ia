@@ -605,6 +605,8 @@ function Cartao({
   const [expandida, setExpandida] = useState(e.estado === "em_rota");
   const [motivo, setMotivo] = useState("");
   const [novoDia, setNovoDia] = useState(sumarDias(hoy, 1));
+  // Hora nova da remarcação: pré-preenchida com a atual, editável.
+  const [novaHora, setNovaHora] = useState(e.hora);
   const aberta = e.estado === "agendada" || e.estado === "em_rota";
 
   const enviar = async (corpo: Record<string, unknown>) => {
@@ -786,12 +788,16 @@ function Cartao({
             Novo dia combinado com o cliente
             <input type="date" value={novoDia} onChange={(ev) => setNovoDia(ev.target.value)} className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
           </label>
+          <label className="flex flex-col gap-1 text-[14px]">
+            Nova hora combinada com o cliente
+            <input type="time" value={novaHora} onChange={(ev) => setNovaHora(ev.target.value)} className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
+          </label>
           <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (opcional)" className="rounded-[10px] border border-linea px-3 py-3 text-[16px]" />
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setPainel(null)} className={`${botao} text-secundario`}>
               Voltar
             </button>
-            <button type="button" onClick={() => void enviar({ remarcarPara: novoDia, motivo })} className={`${botao} bg-tinta text-white`}>
+            <button type="button" onClick={() => void enviar({ remarcarPara: novoDia, remarcarHora: novaHora || null, motivo })} className={`${botao} bg-tinta text-white`}>
               Remarcar
             </button>
           </div>

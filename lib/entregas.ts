@@ -272,6 +272,28 @@ export function horaValida(hora: string): boolean {
   return hora === "" || HORA.test(hora);
 }
 
+/**
+ * Remarcar para dia + hora: "" se pode, ou o aviso a mostrar. Sem hora nova mantém a atual.
+ * Mesmo dia só com hora diferente (era 10h, cliente pede hoje às 16h); dia/hora já passados
+ * recusam — nunca fica uma entrega remarcada no passado. `agora` no fuso da loja (Luanda).
+ */
+export function erroRemarcar(
+  actual: { dia: string; hora: string },
+  dia: string,
+  horaNova: string | null,
+  agora: { fecha: string; hora: string },
+): string {
+  const hora = horaNova ?? actual.hora;
+  if (dia === actual.dia && hora === actual.hora) {
+    return "Escolhe um dia ou uma hora diferente da atual para remarcar.";
+  }
+  if (dia < agora.fecha) return "Esse dia já passou. Escolhe um dia de hoje em diante para remarcar.";
+  if (dia === agora.fecha && hora && hora <= agora.hora) {
+    return `Hoje às ${hora} já passou (agora são ${agora.hora}). Escolhe uma hora ainda futura ou outro dia.`;
+  }
+  return "";
+}
+
 /** Revisa un catálogo que llega del panel. Devuelve el error o null. */
 export function revisarCatalogo(c: unknown): string | null {
   if (!c || typeof c !== "object") return "Falta el catálogo";

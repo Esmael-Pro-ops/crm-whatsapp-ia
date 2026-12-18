@@ -1,7 +1,8 @@
+import { fechaEn } from "@/lib/agenda";
 import { desfazerEntregaDomicilio, editarEntregaDomicilio, eliminarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { trocaDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
-import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { calcularEntrega, erroRemarcar, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -18,11 +19,15 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return Response.json({ ok: true, entrega: r.entrega, resultado: r.resultado });
   }
   if (c.remarcarPara !== undefined) {
-    if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Día no válido" }, { status: 400 });
+    if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Escolhe o novo dia" }, { status: 400 });
+    const horaNova = c.remarcarHora === undefined || c.remarcarHora === null || c.remarcarHora === "" ? null : c.remarcarHora;
+    if (horaNova !== null && (typeof horaNova !== "string" || !horaValida(horaNova))) return Response.json({ ok: false, error: "Escolhe uma hora válida" }, { status: 400 });
     const motivo = typeof c.motivo === "string" && c.motivo.trim() ? c.motivo.trim().slice(0, 500) : null;
     const actualRemarcar = await leerEntregaDomicilio(id);
-    if (actualRemarcar && actualRemarcar.dia === c.remarcarPara) return Response.json({ ok: false, error: "Escolhe um dia diferente do atual para remarcar." }, { status: 400 });
-    const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo);
+    if (!actualRemarcar) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    const erro = erroRemarcar(actualRemarcar, c.remarcarPara, horaNova, fechaEn(new Date(), "Africa/Luanda"));
+    if (erro) return Response.json({ ok: false, error: erro }, { status: 400 });
+    const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo, Date.now(), null, horaNova);
     if (!nova) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
     void avisarCambioAoEntregador(nova, "Entrega remarcada").catch(() => {});
     return Response.json({ ok: true, entrega: nova });

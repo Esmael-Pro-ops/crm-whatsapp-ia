@@ -1,6 +1,7 @@
+import { fechaEn } from "@/lib/agenda";
 import { definirTaxaExtra, desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { entregadorDePeticion, SIN_ENTREGADOR, trocaDeCorpo } from "@/lib/entregador-servidor";
-import { normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { erroRemarcar, horaValida, normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -51,10 +52,13 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   }
   if (c.remarcarPara !== undefined) {
     if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Escolhe o novo dia" }, { status: 400 });
-    if (actual.dia === c.remarcarPara) return Response.json({ ok: false, error: "Escolhe um dia diferente do atual para remarcar." }, { status: 400 });
-    const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo, Date.now(), entregador.nombre);
+    const horaNova = c.remarcarHora === undefined || c.remarcarHora === null || c.remarcarHora === "" ? null : c.remarcarHora;
+    if (horaNova !== null && (typeof horaNova !== "string" || !horaValida(horaNova))) return Response.json({ ok: false, error: "Escolhe uma hora válida" }, { status: 400 });
+    const erro = erroRemarcar(actual, c.remarcarPara, horaNova, fechaEn(new Date(), "Africa/Luanda"));
+    if (erro) return Response.json({ ok: false, error: erro }, { status: 400 });
+    const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo, Date.now(), entregador.nombre, horaNova);
     if (!nova) return Response.json({ ok: false, error: "Não deu para remarcar essa entrega." }, { status: 409 });
-    void avisarDesfecho({ ...actual, motivo }, entregador.nombre, c.remarcarPara).catch(() => {});
+    void avisarDesfecho({ ...actual, motivo }, entregador.nombre, c.remarcarPara, nova.hora).catch(() => {});
     return Response.json({ ok: true, entrega: nova });
   }
 

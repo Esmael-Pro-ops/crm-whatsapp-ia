@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarZona, calcularEntrega, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, type CatalogoEntregas } from "./entregas";
+import { buscarZona, calcularEntrega, erroRemarcar, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, type CatalogoEntregas } from "./entregas";
 import { importesCitados } from "./guion";
 
 describe("zonas", () => {
@@ -74,6 +74,18 @@ describe("días, horas y catálogo", () => {
     expect(revisarHorario("2026-12-05", "", agora)).toBe("");
     // Sem o agora (outras vias), a hora de hoje continua a valer pelo horário.
     expect(revisarHorario("2026-12-05", "10:00")).toBe("");
+  });
+
+  it("remarcar dia+hora: mesmo dia só hora diferente e futura; passado recusa", () => {
+    const actual = { dia: "2026-12-07", hora: "10:00" };
+    const agora = { fecha: "2026-12-07", hora: "09:00" };
+    expect(erroRemarcar(actual, "2026-12-08", "16:00", agora)).toBe("");
+    expect(erroRemarcar(actual, "2026-12-08", null, agora)).toBe(""); // sem hora nova mantém 10:00
+    expect(erroRemarcar(actual, "2026-12-07", "16:00", agora)).toBe(""); // mesmo dia, hora futura diferente
+    expect(erroRemarcar(actual, "2026-12-07", "10:00", agora)).toContain("diferente");
+    expect(erroRemarcar(actual, "2026-12-07", null, agora)).toContain("diferente");
+    expect(erroRemarcar(actual, "2026-12-07", "08:30", agora)).toContain("já passou");
+    expect(erroRemarcar(actual, "2026-12-06", "16:00", agora)).toContain("já passou");
   });
 
   it("el catálogo por defecto es válido y uno roto no", () => {

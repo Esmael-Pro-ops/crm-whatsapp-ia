@@ -744,6 +744,29 @@ describe("entrega fechada não ressuscita + botão Desfazer", () => {
     expect((await leerEntregasDomicilio({ dia: "2026-12-07" })).filter((e) => e.estado === "agendada")).toHaveLength(0);
   });
 
+  it("remarcar com dia e hora: nova nasce na hora escolhida; mesmo dia hora futura vale; passada não", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]); // 2026-12-07 às 15:00
+    // Outro dia com hora nova.
+    const nova = await remarcarEntregaDomicilio("e1", "2026-12-08", "cliente pediu", 50, null, "09:30");
+    expect(nova).toMatchObject({ dia: "2026-12-08", hora: "09:30", estado: "agendada" });
+    // Duplo clique com o mesmo dia+hora devolve a mesma, sem duplicar.
+    const outra = await remarcarEntregaDomicilio("e1", "2026-12-08", null, 60, null, "09:30");
+    expect(outra?.id).toBe(nova?.id);
+    expect(await leerEntregasDomicilio({ dia: "2026-12-08" })).toHaveLength(1);
+    // Desfazer repõe dia e hora originais.
+    const r = await desfazerEntregaDomicilio("e1", 70);
+    expect(r?.entrega).toMatchObject({ estado: "agendada", dia: "2026-12-07", hora: "15:00" });
+    // Mesmo dia com hora diferente ainda futura (agora 10:00 em Luanda = 09:00 UTC): vale.
+    const manha = Date.UTC(2026, 11, 7, 9, 0);
+    const hoje = await remarcarEntregaDomicilio("e1", "2026-12-07", null, manha, null, "16:00");
+    expect(hoje).toMatchObject({ dia: "2026-12-07", hora: "16:00", estado: "agendada" });
+    await desfazerEntregaDomicilio("e1", manha + 1000);
+    // Mesma hora e hora já passada recusam, sem criar gémea.
+    expect(await remarcarEntregaDomicilio("e1", "2026-12-07", null, manha + 2000, null, "15:00")).toBeNull();
+    expect(await remarcarEntregaDomicilio("e1", "2026-12-07", null, manha + 3000, null, "08:00")).toBeNull();
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" })).filter((e) => e.estado === "agendada")).toHaveLength(1);
+  });
+
   it("desfazer entregue/cancelada volta exatamente ao estado anterior e é idempotente", async () => {
     await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ entregador: "Júnior" }) }]);
     const fechada = await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "tpa", entregador: "Júnior" }, 40);
