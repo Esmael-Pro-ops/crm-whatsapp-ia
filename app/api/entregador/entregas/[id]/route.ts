@@ -1,4 +1,4 @@
-import { definirTaxaExtra, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
+import { definirTaxaExtra, desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { entregadorDePeticion, SIN_ENTREGADOR, trocaDeCorpo } from "@/lib/entregador-servidor";
 import { normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
@@ -43,10 +43,18 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return Response.json({ ok: true, entrega });
   }
 
+  if (c.desfazer === true) {
+    const r = await desfazerEntregaDomicilio(id);
+    if (!r) return Response.json({ ok: false, error: "Essa entrega não existe" }, { status: 404 });
+    if (r.resultado === "conflito") return Response.json({ ok: false, error: "A entrega mudou entretanto: já não dá para desfazer essa ação." }, { status: 409 });
+    return Response.json({ ok: true, entrega: r.entrega, resultado: r.resultado });
+  }
   if (c.remarcarPara !== undefined) {
     if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Escolhe o novo dia" }, { status: 400 });
+    if (actual.dia === c.remarcarPara) return Response.json({ ok: false, error: "Escolhe um dia diferente do atual para remarcar." }, { status: 400 });
     const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo, Date.now(), entregador.nombre);
-    if (nova) void avisarDesfecho({ ...actual, motivo }, entregador.nombre, c.remarcarPara).catch(() => {});
+    if (!nova) return Response.json({ ok: false, error: "Não deu para remarcar essa entrega." }, { status: 409 });
+    void avisarDesfecho({ ...actual, motivo }, entregador.nombre, c.remarcarPara).catch(() => {});
     return Response.json({ ok: true, entrega: nova });
   }
 

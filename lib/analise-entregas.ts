@@ -1,7 +1,7 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { fechaEn, sumarDias } from "./agenda";
-import { guardarCatalogoEntregas, guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, marcarAnalise, ultimaAnalise } from "./bd";
+import { guardarCatalogoEntregas, guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerUltimaEntregaFechada, marcarAnalise, ultimaAnalise } from "./bd";
 import { comZonaAprendida, extrairLocalAprendido } from "./aprender-local";
 import { configuracionActiva } from "./configuracion-servidor";
 import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, revisarDia } from "./entregas";
@@ -50,7 +50,7 @@ function transcricao(lead: Lead, zona: string): string {
     .join("\n");
 }
 
-function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string): string {
+function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string, fechada?: Entrega | null): string {
   const dias = Array.from({ length: 8 }, (_, i) => {
     const d = sumarDias(hoy, i);
     return `${i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(d)} (${nomeDoDia(d)}) = ${d}`;
@@ -73,6 +73,9 @@ function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string):
     pedido
       ? `Entrega já marcada: ${pedido.cantidad}× ${pedido.producto}, dia ${pedido.dia}${pedido.hora ? ` às ${pedido.hora}` : " (hora por confirmar)"}, ${pedido.localPorConfirmar ? `local por confirmar${pedido.local ? ` (disseram: ${pedido.local})` : ""}` : pedido.local}.`
       : "Este cliente não tem nenhuma entrega marcada.",
+    ...(!pedido && fechada
+      ? [`A última entrega deste cliente já acabou: ficou «${fechada.estado}» (${fechada.cantidad}× ${fechada.producto}, dia ${fechada.dia}${fechada.hora ? ` às ${fechada.hora}` : ""}). Esse acordo antigo NÃO se volta a agendar ao reler a conversa. Só é «agendar» se o cliente pedir uma entrega nova de forma clara depois disso; uma conversa antiga sobre aquela entrega, ou um «obrigado», é «nada».`]
+      : []),
   ].join("\n");
 }
 
@@ -146,7 +149,7 @@ export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | 
   const feito = pedido ? "remarcada" : "agendada";
   const resumo = `${nova.cantidad}× ${nova.producto}, ${nova.dia}${nova.hora ? ` às ${nova.hora}` : ""}${nova.local ? `, ${nova.local}` : ", local por confirmar"}`;
   return {
-    mutaciones: [{ t: "pedido", entrega: nova }, atividade(`Entrega ${feito} automaticamente (análise da conversa): ${resumo}`)],
+    mutaciones: [{ t: "pedido", entrega: nova, origem: "analise" }, atividade(`Entrega ${feito} automaticamente (análise da conversa): ${resumo}`)],
     resultado: { leadId: lead.id, feito, detalhe: resumo },
   };
 }
@@ -185,7 +188,8 @@ export async function analisarConversa(leadId: string, o: { forcar?: boolean; de
   const zona = config.calendario.zona;
   const hoy = fechaEn(new Date(), zona).fecha;
   const pedido = await leerPedidoActivo(leadId);
-  const sistema = instrucoes(cat, pedido, hoy);
+  const fechada = pedido ? null : await leerUltimaEntregaFechada(leadId);
+  const sistema = instrucoes(cat, pedido, hoy, fechada);
   const conversa = transcricao(lead, zona);
   const decidir =
     o.decidir ??

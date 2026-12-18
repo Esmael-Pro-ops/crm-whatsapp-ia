@@ -83,6 +83,8 @@ export interface Entrega {
   confirmadoEm?: number | null;
   /** Estado do lembrete automático: enviado à espera de resposta, confirmado, ou não enviado. */
   lembreteEstado?: "enviado" | "confirmado" | "nao_enviado" | null;
+  /** Última ação manual de fechar/remarcar que ainda se pode desfazer (botão Desfazer). */
+  desfazer?: { anterior: EstadoEntregaDomicilio; diaAnterior: string; horaAnterior: string; ts: number } | null;
   creadoEn: number;
   actualizadoEn: number;
 }

@@ -352,6 +352,19 @@ function FilaEntrega({
         {!expandida && aberta && e.lembreteEstado === "enviado" && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Lembrete enviado · por confirmar</span>}
         {!expandida && aberta && e.lembreteEstado === "nao_enviado" && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Lembrete não enviado</span>}
         {!expandida && aberta && e.localPorConfirmar && <span className="rounded-full bg-atencion/15 px-2 text-[12px] leading-4 font-medium text-atencion-texto">Local por confirmar</span>}
+        {e.desfazer && (
+          <button
+            type="button"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              void cambiar(e.id, { desfazer: true });
+            }}
+            className="cursor-pointer rounded-full border border-atencion px-2.5 py-0.5 text-[12px] leading-4 font-medium text-atencion-texto hover:bg-atencion/10"
+            title={`Voltar a ${ESTADOS[e.desfazer.anterior].texto.toLowerCase()} (${e.desfazer.diaAnterior}${e.desfazer.horaAnterior ? ` ${e.desfazer.horaAnterior}` : ""})`}
+          >
+            Desfazer
+          </button>
+        )}
         <span className="ml-auto text-[15px] font-medium tabular-nums">{kz(e.total)}</span>
         <button
           type="button"
@@ -441,6 +454,13 @@ function FilaEntrega({
             Guardar local
           </button>
         </form>
+      )}
+
+      {e.desfazer && (
+        <p className="text-[13px] text-secundario">
+          Marcada por engano? <strong className="text-tinta">Desfazer</strong> volta a {ESTADOS[e.desfazer.anterior].texto.toLowerCase()} no dia {e.desfazer.diaAnterior}
+          {e.desfazer.horaAnterior ? ` às ${e.desfazer.horaAnterior}` : ""}, como estava antes.
+        </p>
       )}
 
       {e.estado === "entregue" && (

@@ -491,7 +491,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
           pedido = nova;
           reservo = true;
           if (h) horasExtra.push(h);
-          mutaciones.push({ t: "pedido", entrega: nova });
+          mutaciones.push({ t: "pedido", entrega: nova, origem: "assistente" });
           mutaciones.push({ t: "estado", leadId: lead.id, estado: "visita", ts });
           eventos.push(
             `${anterior ? "Entrega alterada" : "Entrega marcada"}: ${lead.nombre}, ${dia}${h ? ` ${h}` : ""}, ${r.cantidad}× ${r.producto}, total ${r.total}${r.localPorConfirmar ? " (local por confirmar)" : ""}`,

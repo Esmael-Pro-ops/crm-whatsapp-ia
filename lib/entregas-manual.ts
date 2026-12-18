@@ -91,7 +91,7 @@ export async function crearEntregaManual(
     creadoEn: ts,
     actualizadoEn: ts,
   };
-  mutaciones.push({ t: "pedido", entrega });
+  mutaciones.push({ t: "pedido", entrega, origem: "manual" });
   await guardarMutaciones(mutaciones);
   return { ok: true, entrega };
 }
