@@ -305,6 +305,17 @@ const ESQUEMA = [
   // Snapshot da última ação manual de fechar/remarcar, para o botão Desfazer voltar exatamente
   // ao estado anterior. Só a última: uma ação nova substitui a anterior.
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS desfazer jsonb",
+  // Entregas eliminadas à mão no painel (agendamento inventado/engano/duplicada): a linha sai
+  // de entregas_domicilio, mas fica este registo para a análise da conversa não a recriar ao
+  // reler o histórico, e para um snapshot velho com o mesmo id não a ressuscitar. Sem telefone.
+  `CREATE TABLE IF NOT EXISTS entregas_eliminadas (
+    id text PRIMARY KEY,
+    lead_id text NOT NULL,
+    dia text NOT NULL,
+    hora text NOT NULL,
+    producto text NOT NULL,
+    eliminado_en bigint NOT NULL
+  )`,
   // Follow-up e lembrete de entrega: uma linha por episódio/entrega (a chave), reclamada antes de
   // enviar para não duplicar em restart/retry. Guarda estado, tentativas e a resposta ao lembrete;
   // nunca o telefone nem segredos.
@@ -345,7 +356,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS recepcionista_avisos (chave text PRIMARY KEY, criado_em bigint NOT NULL)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas", "chamadas_recepcionista", "recepcionista_avisos"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes", "entregas_domicilio", "catalogo_entregas", "entregadores", "audios_entrega", "push_claves", "push_suscripciones", "coexistencia", "contactos_telemovel", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "analise_entregas", "mensagens_entrega", "lancamentos", "financas_config", "pagamentos_entregador", "gasto_anuncios", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas", "chamadas_recepcionista", "recepcionista_avisos", "entregas_eliminadas"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1476,6 +1487,16 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
 /** Un pedido nuevo o el mismo pedido corregido. Solo hay un pedido «agendada» por cliente: el nuevo sustituye al anterior. */
 async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analise" | "assistente" | "manual"): Promise<void> {
   const [antes] = await c.filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE", [e.id]);
+  // Uma entrega eliminada à mão no painel não volta: nem por um snapshot velho com o mesmo id,
+  // nem pela análise da conversa a reler o acordo antigo no mesmo dia/hora/produto. Um pedido
+  // novo a sério (assistente/manual/recepcionista) tem id novo e continua a poder entrar.
+  const [eliminada] = await c.filas<{ id: string }>(
+    `SELECT id FROM entregas_eliminadas WHERE id = $1
+       OR ($2 = 'analise' AND lead_id = $3 AND dia = $4 AND lower(producto) = lower($5)
+           AND (hora = $6 OR hora = '' OR $6 = '')) LIMIT 1`,
+    [e.id, origem ?? "", e.leadId, e.dia, e.producto, e.hora],
+  );
+  if (eliminada) return;
   // Uma entrega fechada não ressuscita por um snapshot velho: a IA/análise leu-a «agendada» e,
   // enquanto o modelo pensava, a equipa/entregador entregou, cancelou ou remarcou. Reutilizar o
   // mesmo id com estado «agendada» pisava o fecho (ficava entregue e agendada ao mesmo tempo).
@@ -2050,6 +2071,15 @@ export async function desfazerEntregaDomicilio(
     }
     if (snap.novaId) {
       const [nova] = await c.filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE", [snap.novaId]);
+      // A nova foi eliminada à mão: desfazer a remarcação não ressuscita a original por cima
+      // dessa decisão — a eliminação foi deliberada, o snapshot já não vale.
+      if (!nova) {
+        const [eliminada] = await c.filas<{ id: string }>("SELECT id FROM entregas_eliminadas WHERE id = $1", [snap.novaId]);
+        if (eliminada) {
+          saida = { entrega: atual, resultado: "conflito" };
+          return;
+        }
+      }
       if (nova && nova.estado !== "agendada" && nova.estado !== "em_rota") {
         saida = { entrega: atual, resultado: "conflito" };
         return;
@@ -2073,6 +2103,51 @@ export async function desfazerEntregaDomicilio(
       await avisarCompraMeta(resultado.entrega, ts).catch((error) => log("ERROR al avisar la compra a Meta: " + String(error)));
     }
   }
+  return resultado;
+}
+
+const ESTADOS_ELIMINAVEIS: EstadoEntregaDomicilio[] = ["agendada", "remarcada", "cancelada", "imprevisto"];
+
+/**
+ * Botão Eliminar (só painel): apaga por completo um agendamento inventado, enganado ou
+ * duplicado. Só o registo escolhido — eliminar a remarcada não apaga a nova, nem o contrário;
+ * o cliente e a conversa ficam. «Entregue» (e «em_rota») não se elimina direto, porque mexe
+ * nas contas e na compra enviada à Meta: primeiro Desfazer/corrigir o estado, depois eliminar.
+ * Fica um registo em entregas_eliminadas para a análise da conversa não a recriar. Duplo
+ * clique/retry devolve «ja_eliminada» sem erro; id desconhecido devolve null.
+ */
+export async function eliminarEntregaDomicilio(
+  id: string,
+  ts = Date.now(),
+): Promise<{ entrega: EntregaDomicilio | null; resultado: "eliminada" | "ja_eliminada" | "recusada" } | null> {
+  let saida: { entrega: EntregaDomicilio | null; resultado: "eliminada" | "ja_eliminada" | "recusada" } | null = null;
+  await transaccion(async (c) => {
+    const [f] = await c.filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE", [id]);
+    if (!f) {
+      const [eliminada] = await c.filas<{ id: string }>("SELECT id FROM entregas_eliminadas WHERE id = $1", [id]);
+      if (eliminada) saida = { entrega: null, resultado: "ja_eliminada" };
+      return;
+    }
+    const entrega = aEntregaDomicilio(f);
+    if (!ESTADOS_ELIMINAVEIS.includes(f.estado)) {
+      saida = { entrega, resultado: "recusada" };
+      return;
+    }
+    await c.ejecutar(
+      "INSERT INTO entregas_eliminadas (id, lead_id, dia, hora, producto, eliminado_en) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+      [f.id, f.lead_id, f.dia, f.hora, f.producto, ts],
+    );
+    // Áudio, lembretes automáticos e evento Meta pendente saem em cascada com a entrega.
+    await c.ejecutar("DELETE FROM entregas_domicilio WHERE id = $1", [id]);
+    await registrarActividad(
+      c, f.lead_id, `pedido-${id}-eliminada-${ts}`,
+      `Entrega eliminada no painel · ${f.dia}${f.hora ? ` ${f.hora}` : ""} · ${f.cantidad}× ${f.producto} · ${formatoImporte(f.total, "AOA")}`,
+      ts,
+    );
+    saida = { entrega, resultado: "eliminada" };
+  });
+  const resultado = saida as { entrega: EntregaDomicilio | null; resultado: "eliminada" | "ja_eliminada" | "recusada" } | null;
+  if (resultado?.resultado === "eliminada") avisarCambio("leads");
   return resultado;
 }
 
@@ -2271,7 +2346,7 @@ const BORRAR_EJEMPLOS = "DELETE FROM leads WHERE ejemplo OR origen = 'prueba'";
 export async function reiniciarBd(o: OpcionesSemilla = opcionesPorDefecto(), opciones?: { ejemplos?: boolean }): Promise<void> {
   await transaccion(async (c) => {
     // Las entregas se van con los clientes (en cascada): el dinero entregado de esas entregas, también.
-    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas", "chamadas_recepcionista", "recepcionista_avisos"]) {
+    for (const tabla of ["visitas", "mensajes", "notas", "tareas", "actividad", "proyectos", "leads", "mensajes_procesados", "acertos_entregador", "depositos_banco", "fechos_tpa", "fecho_pendente", "midias_mensajes", "fixados", "fotos_produtos", "meta_eventos_compra", "mensagens_automaticas", "chamadas_recepcionista", "recepcionista_avisos", "entregas_eliminadas"]) {
       await c.ejecutar(`DELETE FROM ${tabla}`);
     }
     if (opciones?.ejemplos === false) {

@@ -86,6 +86,15 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
     }
   };
 
+  const eliminar = async (id: string) => {
+    try {
+      await pedir(`/api/entregas/${encodeURIComponent(id)}`, { method: "DELETE" });
+      await cargar();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const lista = entregas ?? [];
   // Ordem do dia: agendadas em cima, entregues a seguir, remarcadas depois e canceladas no fundo.
   const ORDEM: Record<EstadoEntregaDomicilio, number> = { agendada: 0, em_rota: 0, entregue: 1, remarcada: 2, cancelada: 3, imprevisto: 3 };
@@ -169,6 +178,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 e={e}
                 kz={kz}
                 cambiar={cambiar}
+                eliminar={eliminar}
                 produtos={produtos}
                 entregadores={entregadores}
                 destinos={lista.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
@@ -296,6 +306,7 @@ function FilaEntrega({
   e,
   kz,
   cambiar,
+  eliminar,
   produtos,
   destinos,
   entregadores,
@@ -303,6 +314,7 @@ function FilaEntrega({
   e: Entrega;
   kz: (n: number) => string;
   cambiar: (id: string, c: Record<string, unknown>) => Promise<void>;
+  eliminar: (id: string) => Promise<void>;
   produtos: { nombre: string; precio: number }[];
   destinos: { id: string; nome: string }[];
   entregadores: string[];
@@ -322,6 +334,8 @@ function FilaEntrega({
   // O estado vive no cartão (key = id da entrega), por isso o polling/recarregamento da lista
   // não fecha o que o utilizador abriu nem reabre o que ele minimizou durante a sessão.
   const [expandida, setExpandida] = useState(false);
+  const [confirmarEliminar, setConfirmarEliminar] = useState(false);
+  const eliminavel = e.estado === "agendada" || e.estado === "remarcada" || e.estado === "cancelada" || e.estado === "imprevisto";
 
   return (
     <li className="dash-entra flex flex-col gap-3 rounded-[14px] border border-linea bg-white px-4 py-3 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)]">
@@ -511,6 +525,32 @@ function FilaEntrega({
             >
               Remarcar para este dia
             </Boton>
+          </div>
+        </div>
+      )}
+
+      {/* Eliminar por completo (agendamento inventado/engano/duplicada). Entregue não: primeiro
+          Desfazer/corrigir o estado. Só no painel — a app do entregador não apaga entregas. */}
+      {eliminavel && !confirmarEliminar && (
+        <div>
+          <Boton tono="mal" onClick={() => setConfirmarEliminar(true)}>Eliminar entrega</Boton>
+        </div>
+      )}
+      {eliminavel && confirmarEliminar && (
+        <div className="flex flex-col gap-2 rounded-[10px] border border-error/40 bg-error/5 p-3" role="alertdialog" aria-label="Confirmar eliminação">
+          <p className="text-[13px]">
+            Eliminar para sempre a entrega de <strong>{e.nombre}</strong> · {e.cantidad}× {e.producto} · {e.dia}
+            {e.hora ? ` às ${e.hora}` : ""} · {kz(e.total)}? Some da lista, da app do entregador e das contagens, e não volta sozinha. O cliente e a conversa ficam.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void eliminar(e.id)}
+              className="cursor-pointer rounded-[8px] bg-error px-3 py-1.5 text-[13px] font-medium text-white hover:opacity-90"
+            >
+              Eliminar para sempre
+            </button>
+            <Boton onClick={() => setConfirmarEliminar(false)}>Cancelar</Boton>
           </div>
         </div>
       )}

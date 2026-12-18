@@ -1,4 +1,4 @@
-import { desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
+import { desfazerEntregaDomicilio, editarEntregaDomicilio, eliminarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { trocaDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
 import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
@@ -93,4 +93,25 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     void avisarCambioAoEntregador(entrega, "Entrega voltou a agendada").catch(() => {});
   }
   return Response.json({ ok: true, entrega });
+}
+
+/**
+ * Eliminar por completo um agendamento (só painel: esta rota exige a sessão da equipa no
+ * proxy; a app do entregador tem as suas rotas e não apaga entregas). «Entregue» recusa:
+ * primeiro Desfazer/corrigir o estado. Duplo clique devolve «ja_eliminada» sem erro.
+ */
+export async function DELETE(_request: Request, ctx: { params: Promise<{ id: string }> }) {
+  const { id } = await ctx.params;
+  const r = await eliminarEntregaDomicilio(id);
+  if (!r) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+  if (r.resultado === "recusada") {
+    return Response.json(
+      { ok: false, error: "Uma entrega entregue ou em rota não se elimina direto. Primeiro usa Desfazer ou corrige o estado, depois elimina." },
+      { status: 409 },
+    );
+  }
+  if (r.resultado === "eliminada" && r.entrega) {
+    void avisarCambioAoEntregador(r.entrega, "Entrega eliminada").catch(() => {});
+  }
+  return Response.json({ ok: true, resultado: r.resultado });
 }
