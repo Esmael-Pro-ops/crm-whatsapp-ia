@@ -55,7 +55,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (!actual) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
     const r = trocaLocalEntrega(actual, c.local, zonaNome, await leerCatalogoEntregas());
     if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: actual.estado === "agendada" || actual.estado === "em_rota" ? 400 : 409 });
-    const entrega = await editarEntregaDomicilio(id, { local: r.local, zona: r.zona, taxa: r.taxa, total: r.total, localPorConfirmar: false });
+    const entrega = await editarEntregaDomicilio(id, { local: r.local, zona: r.zona, taxa: r.taxa, taxaExtra: r.taxaExtra, total: r.total, localPorConfirmar: false });
     if (!entrega) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
     void avisarCambioAoEntregador(entrega, "Local alterado").catch(() => {});
     return Response.json({ ok: true, entrega });

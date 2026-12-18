@@ -38,7 +38,8 @@ import {
   reintentarComprasMeta,
   remarcarEntregaDomicilio,
 } from "./bd";
-import { CATALOGO_POR_DEFECTO, type Entrega } from "./entregas";
+import { CATALOGO_POR_DEFECTO, trocaLocalEntrega, type Entrega } from "./entregas";
+import { ganhosDosEntregadores } from "./financas";
 import { crearLead } from "./negocio";
 
 const lead = crearLead({ telefono: "244923000000", perfilId: "p", perfilNombre: "E.I Store", nombre: "Ana", origen: "whatsapp", creadoEn: 1 });
@@ -172,6 +173,46 @@ describe("taxa adicional y mensajes de una entrega", () => {
 
     await editarEntregaDomicilio("t1", { estado: "entregue", pagamento: "dinheiro" });
     expect(await definirTaxaExtra("t1", 500, "João", null)).toBeNull();
+  });
+
+  it("trocar o local retira a taxa adicional antiga do total e do resumo do entregador", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "t2", entregador: "João" }) }]);
+    // Local longe: taxa da zona 3 000 + adicional 1 000 do entregador.
+    expect(await definirTaxaExtra("t2", 1000, "João", "Cliente longe", 50)).toMatchObject({ taxaExtra: 1000, total: 10000 });
+    // Cliente mudou para zona grátis (Benguela): o painel baixa e o resumo acompanha.
+    const [actual] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    const r = trocaLocalEntrega(actual, "Benguela, perto do mercado", "Benguela (cidade)", CATALOGO_POR_DEFECTO);
+    if (!r.ok) throw new Error(r.error);
+    const trocada = await editarEntregaDomicilio("t2", { local: r.local, zona: r.zona, taxa: r.taxa, taxaExtra: r.taxaExtra, total: r.total, localPorConfirmar: false }, 60);
+    expect(trocada).toMatchObject({ zona: "Benguela (cidade)", taxa: 0, taxaExtra: 0, total: 6000 });
+    await editarEntregaDomicilio("t2", { estado: "entregue", pagamento: "dinheiro", entregador: "João" }, 70);
+    const todas = await leerEntregasDomicilio();
+    // Ganho = base 1 000 + taxa atual 0 + adicional atual 0 (a antiga já não soma).
+    expect(ganhosDosEntregadores(todas, [], ["João"], 1000, ["2026-12-01", "2026-12-31"])[0]).toMatchObject({ semana: 1000, aReceber: 1000 });
+    // E ao contrário: local novo com taxa da zona entra no ganho; adicional nova também.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "t3", entregador: "João", zona: "Benguela (cidade)", taxa: 0, total: 6000, local: "Benguela" }) }]);
+    const [actual3] = (await leerEntregasDomicilio({ dia: "2026-12-07" })).filter((e) => e.id === "t3");
+    const r3 = trocaLocalEntrega(actual3, "Lobito, perto do mercado", "Lobito", CATALOGO_POR_DEFECTO);
+    if (!r3.ok) throw new Error(r3.error);
+    await editarEntregaDomicilio("t3", { local: r3.local, zona: r3.zona, taxa: r3.taxa, taxaExtra: r3.taxaExtra, total: r3.total, localPorConfirmar: false }, 80);
+    await definirTaxaExtra("t3", 500, "João", null, 90);
+    await editarEntregaDomicilio("t3", { estado: "entregue", pagamento: "dinheiro", entregador: "João" }, 100);
+    const todas2 = await leerEntregasDomicilio();
+    // 1 000 (t2) + base 1 000 + zona 3 000 + adicional nova 500 (t3).
+    expect(ganhosDosEntregadores(todas2, [], ["João"], 1000, ["2026-12-01", "2026-12-31"])[0]).toMatchObject({ semana: 5500, aReceber: 5500 });
+  });
+
+  it("a conversa/IA a mudar o local também retira a taxa adicional antiga; mesmo local mantém", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "t4", entregador: "João" }) }]);
+    await definirTaxaExtra("t4", 1000, "João", null, 50);
+    // Snapshot da análise com o mesmo local: a adicional fica.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "t4", entregador: "João", actualizadoEn: 60 }) }]);
+    let [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(e).toMatchObject({ taxaExtra: 1000, total: 10000 });
+    // Snapshot com local/zona novos (grátis): a adicional antiga sai do total.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "t4", entregador: "João", zona: "Benguela (cidade)", taxa: 0, total: 6000, local: "Benguela, centro", actualizadoEn: 70 }) }]);
+    [e] = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(e).toMatchObject({ zona: "Benguela (cidade)", taxa: 0, taxaExtra: 0, total: 6000 });
   });
 });
 

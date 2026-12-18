@@ -323,8 +323,11 @@ export function erroRemarcar(
 
 /**
  * Trocar o local de uma entrega ainda aberta (agendada ou em rota): a zona escolhida manda na
- * taxa e o total acompanha, sem mexer no preço já combinado (subtotal) nem na taxa adicional
- * do entregador. Sem zona escolhida, deteta-se pelo texto do local; local vazio ou zona
+ * taxa e o total acompanha, sem mexer no preço já combinado (subtotal). A taxa adicional era
+ * do local anterior (cliente longe/noutro sítio): ao guardar o local novo ela sai — do total
+ * a cobrar e do resumo de ganhos do entregador, que deriva da entrega atual. Se no local novo
+ * ainda fizer falta, o entregador volta a pô-la. Sem zona escolhida, deteta-se pelo texto do
+ * local; local vazio ou zona
  * desconhecida/sem entrega recusa com aviso em português, sem inventar taxa.
  */
 export function trocaLocalEntrega(
@@ -332,7 +335,7 @@ export function trocaLocalEntrega(
   local: string,
   zonaNome: string | null,
   cat: CatalogoEntregas = CATALOGO_POR_DEFECTO,
-): { ok: true; local: string; zona: string; taxa: number; total: number } | { ok: false; error: string } {
+): { ok: true; local: string; zona: string; taxa: number; taxaExtra: number; total: number } | { ok: false; error: string } {
   if (actual.estado !== "agendada" && actual.estado !== "em_rota") {
     return { ok: false, error: "Só dá para trocar o local de uma entrega agendada. Se já foi entregue ou cancelada, corrige primeiro o estado." };
   }
@@ -343,7 +346,7 @@ export function trocaLocalEntrega(
     : buscarZona(limpo, cat) ?? (cat.zonaGratisPorDefecto ? cat.zonas.find((z) => z.nombre === cat.zonaGratisPorDefecto) ?? null : null);
   if (!zona) return { ok: false, error: "Esse local não está na tabela de zonas. Escolhe a zona no formulário." };
   if (zona.taxa === null) return { ok: false, error: `Não fazemos entrega em ${zona.nombre}.` };
-  return { ok: true, local: limpo, zona: zona.nombre, taxa: zona.taxa, total: actual.subtotal + zona.taxa + (actual.taxaExtra ?? 0) };
+  return { ok: true, local: limpo, zona: zona.nombre, taxa: zona.taxa, taxaExtra: 0, total: actual.subtotal + zona.taxa };
 }
 
 /** Revisa un catálogo que llega del panel. Devuelve el error o null. */
