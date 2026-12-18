@@ -142,6 +142,16 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
   // Canceladas e remarcadas não aparecem ao entregador: ficam só no painel da equipa.
   const feitas = dados.entregas.filter((e) => e.estado === "entregue" || e.estado === "imprevisto");
   const cobrado = dados.entregas.filter((e) => e.estado === "entregue").reduce((s, e) => s + e.total, 0);
+  // Canceladas/remarcadas saem da lista, mas o Desfazer fica alcançável aqui (também após refresh).
+  const porDesfazer = dados.entregas.filter((e) => e.desfazer && (e.estado === "cancelada" || e.estado === "remarcada"));
+  const desfazer = async (id: string) => {
+    try {
+      await pedir(`/api/entregador/entregas/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ desfazer: true }) });
+      await carregar();
+    } catch (x) {
+      setErro(x instanceof Error ? x.message : String(x));
+    }
+  };
 
   return (
     <main className="min-h-dvh bg-fondo pb-10">
@@ -199,6 +209,16 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
         }}
       />
       {erro && <p className="mx-4 mt-3 rounded-[10px] bg-error/10 px-3 py-2 text-[14px] text-error">{erro}</p>}
+      {porDesfazer.map((e) => (
+        <div key={e.id} className="mx-4 mt-3 flex items-center gap-3 rounded-[10px] border border-atencion bg-atencion/10 px-3 py-2.5">
+          <p className="min-w-0 flex-1 text-[14px]">
+            {e.nombre} ficou <strong>{ESTADO_TEXTO[e.estado].toLowerCase()}</strong>. Foi por engano?
+          </p>
+          <button type="button" onClick={() => void desfazer(e.id)} className="shrink-0 cursor-pointer rounded-[8px] bg-tinta px-3 py-2 text-[14px] font-medium text-white">
+            Desfazer
+          </button>
+        </div>
+      ))}
 
       <ul className="flex flex-col gap-3 px-4 pt-4">
         {porFazer.length + feitas.length === 0 && <li className="rounded-[12px] bg-white px-4 py-8 text-center text-[15px] text-secundario">Sem entregas neste dia.</li>}
@@ -721,6 +741,11 @@ function Cartao({
         </div>
       )}
 
+      {e.desfazer && painel === null && (
+        <button type="button" onClick={() => void enviar({ desfazer: true })} className={`${botao} border border-atencion text-atencion-texto`}>
+          Desfazer — voltar a {ESTADO_TEXTO[e.desfazer.anterior].toLowerCase()}
+        </button>
+      )}
       {e.estado === "entregue" && painel === null && (
         <button type="button" onClick={() => setPainel("corrigir")} className={`${botao} border border-linea`}>
           Corrigir: não foi entregue

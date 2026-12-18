@@ -230,7 +230,7 @@ export type Mutacion =
   | { t: "actividad"; leadId: string; id: string; texto: string; ts: number }   // línea de historial; id idempotente
   | { t: "respuesta"; leadId: string; ms: number }                              // msPrimeraRespuesta, solo si aún no tiene
   | { t: "fuente"; leadId: string; fuente: FuenteLead; ts: number }              // un clic de anuncio nuevo de un cliente que ya existía
-  | { t: "pedido"; entrega: Entrega }                                            // entrega a domicilio nueva o corregida
+  | { t: "pedido"; entrega: Entrega; origem?: "analise" | "assistente" | "manual" } // entrega nova/corrigida; «analise» é inferência da conversa, não um pedido novo
   | { t: "pedidoCancelar"; leadId: string; ts: number; motivo?: string };                             // msPrimeraRespuesta, solo si aún no tiene
 
 export interface ReferidoMeta { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string }

@@ -1,4 +1,4 @@
-import { editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
+import { desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { trocaDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
 import { calcularEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
@@ -10,9 +10,18 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const { id } = await ctx.params;
   const c = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!c) return Response.json({ ok: false, error: "Falta el cuerpo" }, { status: 400 });
+  if (c.desfazer === true) {
+    const r = await desfazerEntregaDomicilio(id);
+    if (!r) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    if (r.resultado === "conflito") return Response.json({ ok: false, error: "A entrega mudou entretanto: já não dá para desfazer essa ação." }, { status: 409 });
+    void avisarCambioAoEntregador(r.entrega, "Entrega corrigida").catch(() => {});
+    return Response.json({ ok: true, entrega: r.entrega, resultado: r.resultado });
+  }
   if (c.remarcarPara !== undefined) {
     if (typeof c.remarcarPara !== "string" || !DIA.test(c.remarcarPara)) return Response.json({ ok: false, error: "Día no válido" }, { status: 400 });
     const motivo = typeof c.motivo === "string" && c.motivo.trim() ? c.motivo.trim().slice(0, 500) : null;
+    const actualRemarcar = await leerEntregaDomicilio(id);
+    if (actualRemarcar && actualRemarcar.dia === c.remarcarPara) return Response.json({ ok: false, error: "Escolhe um dia diferente do atual para remarcar." }, { status: 400 });
     const nova = await remarcarEntregaDomicilio(id, c.remarcarPara, motivo);
     if (!nova) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
     void avisarCambioAoEntregador(nova, "Entrega remarcada").catch(() => {});

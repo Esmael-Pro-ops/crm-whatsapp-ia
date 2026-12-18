@@ -17,6 +17,7 @@ import {
   registrarPagamentoEntregadorComDespesa,
   registarDeposito,
   definirTaxaExtra,
+  desfazerEntregaDomicilio,
   editarEntregaDomicilio,
   zerarDinheiroEntregador,
   guardarAjustes,
@@ -703,5 +704,83 @@ describe("despesa fixa a pagar: «Paguei» idempotente e ciclo de 25 dias", () =
     const config = await leerConfigFinancas();
     expect(config.despesasFixas[0].pagamentos?.[0]).toMatchObject({ valorKz: 28000, usdCentimos: 2000, cambio: 1400, mes: "2026-12" });
     expect((await leerLancamentos()).find((l) => l.id === "fixa-srv-2026-12-01")?.valor).toBe(28000);
+  });
+});
+
+describe("entrega fechada não ressuscita + botão Desfazer", () => {
+  it("snapshot velho da IA com o mesmo id não pisa uma entregue/cancelada", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro", entregador: "Júnior" }, 40);
+    // A IA leu-a agendada e só guardou depois do fecho, reutilizando o id.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ actualizadoEn: 50 }), origem: "assistente" }]);
+    const todas = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(todas).toHaveLength(1);
+    expect(todas[0]).toMatchObject({ estado: "entregue", pagamento: "dinheiro" });
+  });
+
+  it("a análise da conversa não recria agendada ao lado da entregue/cancelada/remarcada no mesmo horário", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 40);
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "e2", creadoEn: 50, actualizadoEn: 50 }), origem: "analise" }]);
+    expect(await leerEntregasDomicilio({ dia: "2026-12-07" })).toHaveLength(1);
+    // Pedido novo a sério (assistente/manual) no mesmo horário continua a poder criar entrega nova.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "e3", creadoEn: 60, actualizadoEn: 60 }), origem: "manual" }]);
+    const todas = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(todas).toHaveLength(2);
+    expect(todas.find((e) => e.id === "e3")?.estado).toBe("agendada");
+    expect(todas.find((e) => e.id === "e1")?.estado).toBe("entregue");
+  });
+
+  it("remarcar para o mesmo dia não cria gémea e duplo remarcar não duplica", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    expect(await remarcarEntregaDomicilio("e1", "2026-12-07", null, 40)).toBeNull();
+    const nova = await remarcarEntregaDomicilio("e1", "2026-12-08", null, 50);
+    const outra = await remarcarEntregaDomicilio("e1", "2026-12-08", null, 60);
+    expect(outra?.id).toBe(nova?.id);
+    expect(await leerEntregasDomicilio({ dia: "2026-12-08" })).toHaveLength(1);
+    // E a análise não volta a agendar o dia antigo da remarcada.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "e9", creadoEn: 70, actualizadoEn: 70 }), origem: "analise" }]);
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" })).filter((e) => e.estado === "agendada")).toHaveLength(0);
+  });
+
+  it("desfazer entregue/cancelada volta exatamente ao estado anterior e é idempotente", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ entregador: "Júnior" }) }]);
+    const fechada = await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "tpa", entregador: "Júnior" }, 40);
+    expect(fechada?.desfazer).toMatchObject({ anterior: "agendada", diaAnterior: "2026-12-07", horaAnterior: "15:00" });
+    const r = await desfazerEntregaDomicilio("e1", 50);
+    expect(r?.resultado).toBe("desfeito");
+    expect(r?.entrega).toMatchObject({ estado: "agendada", dia: "2026-12-07", hora: "15:00", pagamento: null, entregador: "Júnior", desfazer: null });
+    expect((await desfazerEntregaDomicilio("e1", 60))?.resultado).toBe("sem_desfazer");
+
+    await editarEntregaDomicilio("e1", { estado: "cancelada", motivo: "não atendeu (Júnior)" }, 70);
+    const r2 = await desfazerEntregaDomicilio("e1", 80);
+    expect(r2?.entrega).toMatchObject({ estado: "agendada", motivo: null });
+  });
+
+  it("desfazer remarcar apaga a nova e repõe a original; se a nova já fechou, conflito", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const nova = await remarcarEntregaDomicilio("e1", "2026-12-08", "cliente pediu", 40);
+    expect(nova?.estado).toBe("agendada");
+    const r = await desfazerEntregaDomicilio("e1", 50);
+    expect(r?.resultado).toBe("desfeito");
+    expect(r?.entrega).toMatchObject({ estado: "agendada", dia: "2026-12-07", hora: "15:00", motivo: null });
+    expect(await leerEntregasDomicilio({ dia: "2026-12-08" })).toHaveLength(0);
+
+    const nova2 = await remarcarEntregaDomicilio("e1", "2026-12-09", null, 60);
+    await editarEntregaDomicilio(nova2!.id, { estado: "entregue", pagamento: "dinheiro" }, 70);
+    expect((await desfazerEntregaDomicilio("e1", 80))?.resultado).toBe("conflito");
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" }))[0].estado).toBe("remarcada");
+  });
+
+  it("não desfaz por cima de uma alteração posterior de outra pessoa", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    await editarEntregaDomicilio("e1", { estado: "cancelada", motivo: "engano" }, 40);
+    // Outra pessoa corrigiu entretanto para entregue: o snapshot já não corresponde.
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 50);
+    // O snapshot válido é o da última ação (voltar a cancelada), nunca o antigo.
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" }))[0].desfazer?.anterior).toBe("cancelada");
+    const r = await desfazerEntregaDomicilio("e1", 60);
+    expect(r?.resultado).toBe("desfeito");
+    expect(r?.entrega.estado).toBe("cancelada");
   });
 });

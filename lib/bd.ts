@@ -302,6 +302,9 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS midias_mensajes (mensaje_id text PRIMARY KEY, tipo text NOT NULL, mime text NOT NULL, nome text, datos bytea NOT NULL, creado_en bigint NOT NULL)",
   // Quando o cliente confirmou a entrega ao responder ao lembrete automático.
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS confirmado_em bigint",
+  // Snapshot da última ação manual de fechar/remarcar, para o botão Desfazer voltar exatamente
+  // ao estado anterior. Só a última: uma ação nova substitui a anterior.
+  "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS desfazer jsonb",
   // Follow-up e lembrete de entrega: uma linha por episódio/entrega (a chave), reclamada antes de
   // enviar para não duplicar em restart/retry. Guarda estado, tentativas e a resposta ao lembrete;
   // nunca o telefone nem segredos.
@@ -1274,7 +1277,7 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
   }
 
   if (m.t === "pedido") {
-    await guardarPedido(c, m.entrega);
+    await guardarPedido(c, m.entrega, m.origem);
     return;
   }
   if (m.t === "pedidoCancelar") {
@@ -1422,9 +1425,20 @@ interface FilaEntregaDomicilio {
   entregador?: string | null;
   taxa_extra?: number | null;
   confirmado_em?: string | number | null;
+  desfazer?: DesfazerEntrega | null;
   creado_en: string | number;
   actualizado_en: string | number;
 }
+
+/** O que o botão Desfazer precisa de repor, e o estado em que a entrega tem de estar para valer. */
+interface DesfazerEntrega {
+  antes: { estado: EstadoEntregaDomicilio; dia: string; hora: string; motivo: string | null; pagamento: Pagamento | null; entregador: string | null; confirmadoEm: number | null };
+  esperado: { estado: EstadoEntregaDomicilio; dia: string; hora: string };
+  novaId: string | null;
+  ts: number;
+}
+
+const ESTADOS_FECHADOS: EstadoEntregaDomicilio[] = ["entregue", "cancelada", "remarcada", "imprevisto"];
 
 function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
   return {
@@ -1451,14 +1465,35 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
     taxaExtra: Number(f.taxa_extra ?? 0),
     confirmadoEm: f.confirmado_em == null ? null : Number(f.confirmado_em),
     lembreteEstado: null,
+    desfazer: f.desfazer?.antes
+      ? { anterior: f.desfazer.antes.estado, diaAnterior: f.desfazer.antes.dia, horaAnterior: f.desfazer.antes.hora, ts: f.desfazer.ts }
+      : null,
     creadoEn: Number(f.creado_en),
     actualizadoEn: Number(f.actualizado_en),
   };
 }
 
 /** Un pedido nuevo o el mismo pedido corregido. Solo hay un pedido «agendada» por cliente: el nuevo sustituye al anterior. */
-async function guardarPedido(c: Consultas, e: EntregaDomicilio): Promise<void> {
-  const [antes] = await c.filas<{ id: string }>("SELECT id FROM entregas_domicilio WHERE id = $1", [e.id]);
+async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analise" | "assistente" | "manual"): Promise<void> {
+  const [antes] = await c.filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE", [e.id]);
+  // Uma entrega fechada não ressuscita por um snapshot velho: a IA/análise leu-a «agendada» e,
+  // enquanto o modelo pensava, a equipa/entregador entregou, cancelou ou remarcou. Reutilizar o
+  // mesmo id com estado «agendada» pisava o fecho (ficava entregue e agendada ao mesmo tempo).
+  // A correção manual continua a poder mudar o estado (editarEntregaDomicilio, PR #15).
+  if (antes && ESTADOS_FECHADOS.includes(antes.estado) && e.estado === "agendada") return;
+  // A análise da conversa infere do histórico: depois de entregue/cancelada/remarcada, reler a
+  // conversa antiga fazia-a «agendar» outra vez o mesmo dia/hora/produto, criando uma duplicada
+  // agendada ao lado da fechada. Inferência não recria um acordo já fechado no mesmo horário;
+  // um pedido novo a sério entra pelo assistente, pelo painel/entregador ou pela recepcionista.
+  if (origem === "analise" && e.estado === "agendada" && (!antes || antes.dia !== e.dia || antes.hora !== e.hora)) {
+    const [fechada] = await c.filas<{ id: string }>(
+      `SELECT id FROM entregas_domicilio WHERE lead_id = $1 AND id <> $2 AND dia = $3
+         AND estado IN ('entregue', 'cancelada', 'remarcada', 'imprevisto')
+         AND lower(producto) = lower($4) AND (hora = $5 OR hora = '' OR $5 = '') LIMIT 1`,
+      [e.leadId, e.id, e.dia, e.producto, e.hora],
+    );
+    if (fechada) return;
+  }
   if (!antes) {
     await c.ejecutar(
       "UPDATE entregas_domicilio SET estado = 'cancelada', motivo = 'Substituída por outra marcação', actualizado_en = $1 WHERE lead_id = $2 AND estado = 'agendada'",
@@ -1549,6 +1584,16 @@ export async function leerPedidoActivo(leadId: string): Promise<EntregaDomicilio
     [leadId],
   );
   return f ? (await juntarEstadoLembrete([aEntregaDomicilio(f)]))[0] : null;
+}
+
+/** A entrega fechada mais recente do cliente (entregue/cancelada/remarcada), para a análise da
+ * conversa saber que esse acordo já acabou e não o voltar a agendar ao reler o histórico. */
+export async function leerUltimaEntregaFechada(leadId: string): Promise<EntregaDomicilio | null> {
+  const [f] = await filas<FilaEntregaDomicilio>(
+    "SELECT * FROM entregas_domicilio WHERE lead_id = $1 AND estado IN ('entregue', 'cancelada', 'remarcada', 'imprevisto') ORDER BY actualizado_en DESC LIMIT 1",
+    [leadId],
+  );
+  return f ? aEntregaDomicilio(f) : null;
 }
 
 // ---- Mensagens automáticas (follow-up e lembrete de entrega) ----
@@ -1783,12 +1828,32 @@ export async function editarEntregaDomicilio(
   let resultado: EntregaDomicilio | null = null;
   let estadoAnterior: EstadoEntregaDomicilio | null = null;
   await transaccion(async (c) => {
-    const [antes] = await c.filas<{ estado: EstadoEntregaDomicilio }>(
-      "SELECT estado FROM entregas_domicilio WHERE id = $1 FOR UPDATE",
+    const [antes] = await c.filas<FilaEntregaDomicilio>(
+      "SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE",
       [id],
     );
     if (!antes) return;
     estadoAnterior = antes.estado;
+    // Fechar por engano tem volta: guarda o estado anterior para o botão Desfazer. Só a última
+    // ação vale; voltar a agendada/em rota (correção manual) limpa o snapshot anterior.
+    if (cambios.estado && cambios.estado !== antes.estado) {
+      if (ESTADOS_FECHADOS.includes(cambios.estado)) {
+        const snapshot: DesfazerEntrega = {
+          antes: {
+            estado: antes.estado, dia: antes.dia, hora: antes.hora, motivo: antes.motivo,
+            pagamento: antes.pagamento, entregador: antes.entregador ?? null,
+            confirmadoEm: antes.confirmado_em == null ? null : Number(antes.confirmado_em),
+          },
+          esperado: { estado: cambios.estado, dia: cambios.dia ?? antes.dia, hora: cambios.hora ?? antes.hora },
+          novaId: null,
+          ts,
+        };
+        valores.push(JSON.stringify(snapshot));
+        sets.push(`desfazer = $${valores.length}::jsonb`);
+      } else {
+        sets.push("desfazer = NULL");
+      }
+    }
     valores.push(ts);
     const actualizado = `actualizado_en = $${valores.length}`;
     valores.push(id);
@@ -1910,13 +1975,39 @@ export async function remarcarEntregaDomicilio(
 ): Promise<EntregaDomicilio | null> {
   let nueva: EntregaDomicilio | null = null;
   await transaccion(async (c) => {
+    const [antesRow] = await c.filas<FilaEntregaDomicilio>(
+      "SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE",
+      [id],
+    );
+    if (!antesRow) return;
+    // Remarcar para o mesmo dia não é remarcar: criava uma agendada gémea no mesmo dia/hora.
+    if (dia === antesRow.dia) return;
+    // Duplo clique/retry: já remarcada, devolve a nova que já existe em vez de criar outra.
+    if (antesRow.estado === "remarcada") {
+      const [existente] = await c.filas<FilaEntregaDomicilio>(
+        "SELECT * FROM entregas_domicilio WHERE lead_id = $1 AND dia = $2 AND estado IN ('agendada', 'em_rota') ORDER BY creado_en DESC LIMIT 1",
+        [antesRow.lead_id, dia],
+      );
+      if (existente) nueva = aEntregaDomicilio(existente);
+      return;
+    }
+    const snapshot: DesfazerEntrega = {
+      antes: {
+        estado: antesRow.estado, dia: antesRow.dia, hora: antesRow.hora, motivo: antesRow.motivo,
+        pagamento: antesRow.pagamento, entregador: antesRow.entregador ?? null,
+        confirmadoEm: antesRow.confirmado_em == null ? null : Number(antesRow.confirmado_em),
+      },
+      esperado: { estado: "remarcada", dia: antesRow.dia, hora: antesRow.hora },
+      novaId: `${antesRow.lead_id}:${ts}`,
+      ts,
+    };
     const [f] = await c.filas<FilaEntregaDomicilio>(
-      "UPDATE entregas_domicilio SET estado = 'remarcada', pagamento = NULL, motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador) WHERE id = $3 RETURNING *",
-      [motivo ?? `Remarcada para ${dia}`, ts, id, entregador],
+      "UPDATE entregas_domicilio SET estado = 'remarcada', pagamento = NULL, motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador), desfazer = $5::jsonb WHERE id = $3 RETURNING *",
+      [motivo ?? `Remarcada para ${dia}`, ts, id, entregador, JSON.stringify(snapshot)],
     );
     if (!f) return;
     const antes = aEntregaDomicilio(f);
-    nueva = { ...antes, id: `${antes.leadId}:${ts}`, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, creadoEn: ts, actualizadoEn: ts };
+    nueva = { ...antes, id: snapshot.novaId as string, dia, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, desfazer: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
          local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra)
@@ -1928,6 +2019,61 @@ export async function remarcarEntregaDomicilio(
   });
   if (nueva) avisarCambio("leads");
   return nueva;
+}
+
+/**
+ * Botão Desfazer: volta exatamente ao estado anterior à última ação manual de fechar/remarcar
+ * (estado, dia, hora, motivo, pagamento, entregador e confirmação do lembrete). As contas
+ * acompanham porque calculam sobre o estado; a compra já enviada à Meta não se apaga, e voltar
+ * a «entregue» não duplica (dedupe por entrega em avisarCompraMeta).
+ * Só desfaz se a entrega ainda estiver como a ação a deixou — se outra pessoa mexeu entretanto
+ * (ou a entrega nova da remarcação já fechou), devolve «conflito» em vez de pisar essa mudança.
+ * Sem snapshot (já desfeito ou ação antiga), devolve «sem_desfazer»: clicar outra vez não faz nada.
+ */
+export async function desfazerEntregaDomicilio(
+  id: string,
+  ts = Date.now(),
+): Promise<{ entrega: EntregaDomicilio; resultado: "desfeito" | "sem_desfazer" | "conflito" } | null> {
+  let saida: { entrega: EntregaDomicilio; resultado: "desfeito" | "sem_desfazer" | "conflito" } | null = null;
+  await transaccion(async (c) => {
+    const [f] = await c.filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE", [id]);
+    if (!f) return;
+    const atual = aEntregaDomicilio(f);
+    const snap = f.desfazer;
+    if (!snap?.antes || !snap.esperado) {
+      saida = { entrega: atual, resultado: "sem_desfazer" };
+      return;
+    }
+    if (f.estado !== snap.esperado.estado || f.dia !== snap.esperado.dia || f.hora !== snap.esperado.hora) {
+      saida = { entrega: atual, resultado: "conflito" };
+      return;
+    }
+    if (snap.novaId) {
+      const [nova] = await c.filas<FilaEntregaDomicilio>("SELECT * FROM entregas_domicilio WHERE id = $1 FOR UPDATE", [snap.novaId]);
+      if (nova && nova.estado !== "agendada" && nova.estado !== "em_rota") {
+        saida = { entrega: atual, resultado: "conflito" };
+        return;
+      }
+      if (nova) await c.ejecutar("DELETE FROM entregas_domicilio WHERE id = $1", [snap.novaId]);
+    }
+    const [r] = await c.filas<FilaEntregaDomicilio>(
+      `UPDATE entregas_domicilio SET estado = $1, dia = $2, hora = $3, motivo = $4, pagamento = $5,
+         entregador = $6, confirmado_em = $7, desfazer = NULL, actualizado_en = $8 WHERE id = $9 RETURNING *`,
+      [snap.antes.estado, snap.antes.dia, snap.antes.hora, snap.antes.motivo, snap.antes.pagamento,
+        snap.antes.entregador, snap.antes.confirmadoEm, ts, id],
+    );
+    if (!r) return;
+    saida = { entrega: aEntregaDomicilio(r), resultado: "desfeito" };
+    await registrarActividad(c, r.lead_id, `pedido-${id}-desfazer-${ts}`, `Ação desfeita: entrega voltou a ${snap.antes.estado} (${snap.antes.dia}${snap.antes.hora ? ` ${snap.antes.hora}` : ""})`, ts);
+  });
+  const resultado = saida as { entrega: EntregaDomicilio; resultado: "desfeito" | "sem_desfazer" | "conflito" } | null;
+  if (resultado?.resultado === "desfeito") {
+    avisarCambio("leads");
+    if (resultado.entrega.estado === "entregue") {
+      await avisarCompraMeta(resultado.entrega, ts).catch((error) => log("ERROR al avisar la compra a Meta: " + String(error)));
+    }
+  }
+  return resultado;
 }
 
 // ---- Entregadores y audios ----
