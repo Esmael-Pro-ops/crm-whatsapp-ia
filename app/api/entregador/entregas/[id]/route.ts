@@ -67,7 +67,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (zonaNome !== null && typeof zonaNome !== "string") return Response.json({ ok: false, error: "Escolhe uma zona válida." }, { status: 400 });
     const r = trocaLocalEntrega(actual, c.local, zonaNome, await leerCatalogoEntregas());
     if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: actual.estado === "agendada" || actual.estado === "em_rota" ? 400 : 409 });
-    const entrega = await editarEntregaDomicilio(id, { local: r.local, zona: r.zona, taxa: r.taxa, total: r.total, localPorConfirmar: false });
+    const entrega = await editarEntregaDomicilio(id, { local: r.local, zona: r.zona, taxa: r.taxa, taxaExtra: r.taxaExtra, total: r.total, localPorConfirmar: false });
     if (!entrega) return Response.json({ ok: false, error: "Essa entrega não existe" }, { status: 404 });
     void avisarPush({ a: "equipo" }, { titulo: `Local alterado: ${entrega.nombre}`, cuerpo: `${entregador.nombre}: ${entrega.local} (${entrega.zona}) · total ${entrega.total} Kz`, url: "/panel#entregas", tag: `local-${id}` });
     return Response.json({ ok: true, entrega });

@@ -64,8 +64,8 @@ export function EditarLocal({
   });
   const zona = zonaEscolhida ? zonas.find((z) => z.nome === zonaEscolhida) ?? null : detetada ? { nome: detetada.nombre, taxa: detetada.taxa } : null;
   const valido = local.trim().length > 0 && zona !== null && zona.taxa !== null;
-  const novoTotal = valido && zona.taxa !== null ? e.subtotal + zona.taxa + (e.taxaExtra ?? 0) : null;
-  const igual = local.trim() === e.local && !e.localPorConfirmar && zona?.nome === e.zona;
+  const novoTotal = valido && zona.taxa !== null ? e.subtotal + zona.taxa : null;
+  const igual = local.trim() === e.local && !e.localPorConfirmar && zona?.nome === e.zona && !(e.taxaExtra ?? 0);
 
   const submeter = async () => {
     if (!valido) return;
@@ -100,6 +100,11 @@ export function EditarLocal({
         {zona && zona.taxa !== null && zona.taxa > 0 && <span className="text-secundario"> (com taxa de {kz(zona.taxa)})</span>}
         {zona && zona.taxa === 0 && <span className="text-secundario"> (entrega grátis)</span>}
       </p>
+      {(e.taxaExtra ?? 0) > 0 && (
+        <p className="text-[13px] text-atencion-texto">
+          A taxa adicional de {kz(e.taxaExtra ?? 0)} era do local anterior: sai do total e do resumo do entregador. Se ainda fizer falta no local novo, volta a pôr-se depois.
+        </p>
+      )}
       <div className="flex gap-2">
         <button type="button" onClick={() => setAberto(false)} className={`${botao} text-secundario hover:bg-lienzo`}>
           Cancelar
