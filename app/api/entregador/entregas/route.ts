@@ -24,8 +24,9 @@ export async function GET(request: Request) {
     ...(p.beneficios ? { beneficios: p.beneficios } : {}),
     ...(p.modoUso ? { modoUso: p.modoUso } : {}),
   }));
+  const zonas = catalogo.zonas.map((z) => ({ nome: z.nombre, taxa: z.taxa, alias: z.alias }));
   return Response.json(
-    { ok: true, dia, hoy, entregador: entregador.nombre, moneda: config.regional.moneda, entregas, produtos },
+    { ok: true, dia, hoy, entregador: entregador.nombre, moneda: config.regional.moneda, entregas, produtos, zonas },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -2,7 +2,7 @@ import { fechaEn } from "@/lib/agenda";
 import { desfazerEntregaDomicilio, editarEntregaDomicilio, eliminarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { trocaDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
-import { calcularEntrega, erroRemarcar, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { erroRemarcar, trocaLocalEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -41,6 +41,21 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     void avisarCambioAoEntregador(entrega, entrega.estado === "entregue" ? "Entrega corrigida" : "Produto trocado").catch(() => {});
     return Response.json({ ok: true, entrega });
   }
+  if (c.local !== undefined) {
+    // Trocar o local de uma entrega agendada: zona escolhida (ou detetada pelo texto) manda
+    // na taxa e o total acompanha. Entregue/cancelada recusa — corrige-se primeiro o estado.
+    if (typeof c.local !== "string" || c.local.length > 300) return Response.json({ ok: false, error: "Escreve o novo local de entrega." }, { status: 400 });
+    const zonaNome = c.zona === undefined || c.zona === null || c.zona === "" ? null : c.zona;
+    if (zonaNome !== null && typeof zonaNome !== "string") return Response.json({ ok: false, error: "Escolhe uma zona válida." }, { status: 400 });
+    const actual = await leerEntregaDomicilio(id);
+    if (!actual) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    const r = trocaLocalEntrega(actual, c.local, zonaNome, await leerCatalogoEntregas());
+    if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: actual.estado === "agendada" || actual.estado === "em_rota" ? 400 : 409 });
+    const entrega = await editarEntregaDomicilio(id, { local: r.local, zona: r.zona, taxa: r.taxa, total: r.total, localPorConfirmar: false });
+    if (!entrega) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+    void avisarCambioAoEntregador(entrega, "Local alterado").catch(() => {});
+    return Response.json({ ok: true, entrega });
+  }
   const cambios: Parameters<typeof editarEntregaDomicilio>[1] = {};
   if (c.estado !== undefined) {
     if (!ESTADOS_ENTREGA.includes(c.estado as EstadoEntregaDomicilio)) return Response.json({ ok: false, error: "Estado no válido" }, { status: 400 });
@@ -73,25 +88,11 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (typeof c.hora !== "string" || !horaValida(c.hora)) return Response.json({ ok: false, error: "Hora no válida" }, { status: 400 });
     cambios.hora = c.hora;
   }
-  if (c.local !== undefined) {
-    if (typeof c.local !== "string" || c.local.length > 300) return Response.json({ ok: false, error: "Local no válido" }, { status: 400 });
-    cambios.local = c.local;
-    // Con el local, el código vuelve a calcular la zona, la tasa y el total.
-    const actual = await leerEntregaDomicilio(id);
-    if (!actual) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
-    const r = calcularEntrega({ producto: actual.producto, cantidad: actual.cantidad, local: c.local }, await leerCatalogoEntregas());
-    if (!r.ok) {
-      const error = r.motivo === "sin_entrega" ? `No se entrega en ${r.zona}` : r.motivo === "zona_desconocida" ? "Ese local no está en la tabla de zonas" : "No se puede calcular";
-      return Response.json({ ok: false, error }, { status: 400 });
-    }
-    // La tasa adicional del entregador se mantiene encima.
-    Object.assign(cambios, { zona: r.zona, taxa: r.taxa, total: r.total + (actual.taxaExtra ?? 0), localPorConfirmar: r.localPorConfirmar });
-  }
   const entrega = await editarEntregaDomicilio(id, cambios);
   if (!entrega) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
   // El entregador se entera si le cambian el día, la hora o el sitio, o si se anula.
-  if ((c.dia !== undefined || c.hora !== undefined || c.local !== undefined) && entrega.estado === "agendada") {
-    void avisarCambioAoEntregador(entrega, c.local !== undefined ? "Local confirmado" : "Entrega alterada").catch(() => {});
+  if ((c.dia !== undefined || c.hora !== undefined) && entrega.estado === "agendada") {
+    void avisarCambioAoEntregador(entrega, "Entrega alterada").catch(() => {});
   } else if (cambios.estado === "cancelada") {
     void avisarCambioAoEntregador(entrega, "Entrega cancelada").catch(() => {});
   } else if (cambios.estado === "agendada") {
