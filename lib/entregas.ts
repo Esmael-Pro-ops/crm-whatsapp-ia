@@ -294,6 +294,31 @@ export function erroRemarcar(
   return "";
 }
 
+/**
+ * Trocar o local de uma entrega ainda aberta (agendada ou em rota): a zona escolhida manda na
+ * taxa e o total acompanha, sem mexer no preço já combinado (subtotal) nem na taxa adicional
+ * do entregador. Sem zona escolhida, deteta-se pelo texto do local; local vazio ou zona
+ * desconhecida/sem entrega recusa com aviso em português, sem inventar taxa.
+ */
+export function trocaLocalEntrega(
+  actual: { estado: EstadoEntregaDomicilio; subtotal: number; taxaExtra?: number | null },
+  local: string,
+  zonaNome: string | null,
+  cat: CatalogoEntregas = CATALOGO_POR_DEFECTO,
+): { ok: true; local: string; zona: string; taxa: number; total: number } | { ok: false; error: string } {
+  if (actual.estado !== "agendada" && actual.estado !== "em_rota") {
+    return { ok: false, error: "Só dá para trocar o local de uma entrega agendada. Se já foi entregue ou cancelada, corrige primeiro o estado." };
+  }
+  const limpo = (local ?? "").trim().slice(0, 300);
+  if (!limpo) return { ok: false, error: "Escreve o novo local de entrega." };
+  const zona = zonaNome
+    ? cat.zonas.find((z) => normalizarTexto(z.nombre) === normalizarTexto(zonaNome)) ?? null
+    : buscarZona(limpo, cat) ?? (cat.zonaGratisPorDefecto ? cat.zonas.find((z) => z.nombre === cat.zonaGratisPorDefecto) ?? null : null);
+  if (!zona) return { ok: false, error: "Esse local não está na tabela de zonas. Escolhe a zona no formulário." };
+  if (zona.taxa === null) return { ok: false, error: `Não fazemos entrega em ${zona.nombre}.` };
+  return { ok: true, local: limpo, zona: zona.nombre, taxa: zona.taxa, total: actual.subtotal + zona.taxa + (actual.taxaExtra ?? 0) };
+}
+
 /** Revisa un catálogo que llega del panel. Devuelve el error o null. */
 export function revisarCatalogo(c: unknown): string | null {
   if (!c || typeof c !== "object") return "Falta el catálogo";

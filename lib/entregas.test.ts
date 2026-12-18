@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarZona, calcularEntrega, erroRemarcar, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, type CatalogoEntregas } from "./entregas";
+import { buscarZona, calcularEntrega, erroRemarcar, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, trocaLocalEntrega, type CatalogoEntregas } from "./entregas";
 import { importesCitados } from "./guion";
 
 describe("zonas", () => {
@@ -118,5 +118,28 @@ describe("importes en kwanzas", () => {
     expect(importesCitados("O total fica 9.000 Kz", "AOA")).toEqual([9000]);
     expect(importesCitados("custa 6 000 Kz", "AOA")).toEqual([6000]);
     expect(importesCitados("são 6000 kwanzas", "AOA")).toEqual([6000]);
+  });
+});
+
+describe("trocaLocalEntrega", () => {
+  const aberta = { estado: "agendada" as const, subtotal: 6000, taxaExtra: 500 };
+  it("zona escolhida manda na taxa e o total acompanha, sem mexer no preço combinado", () => {
+    expect(trocaLocalEntrega(aberta, "Perto do mercado", "Lobito")).toEqual({
+      ok: true, local: "Perto do mercado", zona: "Lobito", taxa: 3000, total: 9500,
+    });
+  });
+  it("sem zona escolhida, deteta pelo texto do local", () => {
+    expect(trocaLocalEntrega(aberta, "Catumbela, junto à ponte", null)).toMatchObject({ ok: true, zona: "Catumbela", taxa: 1000, total: 7500 });
+  });
+  it("local vazio, zona desconhecida e zona sem entrega recusam", () => {
+    expect(trocaLocalEntrega(aberta, "  ", null).ok).toBe(false);
+    expect(trocaLocalEntrega(aberta, "Huambo", null).ok).toBe(false);
+    expect(trocaLocalEntrega(aberta, "Baía Farta", null).ok).toBe(false);
+    expect(trocaLocalEntrega(aberta, "Perto do mercado", "Zona Inventada").ok).toBe(false);
+  });
+  it("entregue ou cancelada não troca o local", () => {
+    expect(trocaLocalEntrega({ ...aberta, estado: "entregue" }, "Lobito", null).ok).toBe(false);
+    expect(trocaLocalEntrega({ ...aberta, estado: "cancelada" }, "Lobito", null).ok).toBe(false);
+    expect(trocaLocalEntrega({ ...aberta, estado: "em_rota" }, "Lobito", null).ok).toBe(true);
   });
 });

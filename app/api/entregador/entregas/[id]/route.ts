@@ -1,7 +1,7 @@
 import { fechaEn } from "@/lib/agenda";
 import { definirTaxaExtra, desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, trocarProdutoEntrega } from "@/lib/bd";
 import { entregadorDePeticion, SIN_ENTREGADOR, trocaDeCorpo } from "@/lib/entregador-servidor";
-import { erroRemarcar, horaValida, normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { erroRemarcar, horaValida, trocaLocalEntrega, normalizarTexto, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -60,6 +60,19 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (!nova) return Response.json({ ok: false, error: "Não deu para remarcar essa entrega." }, { status: 409 });
     void avisarDesfecho({ ...actual, motivo }, entregador.nombre, c.remarcarPara, nova.hora).catch(() => {});
     return Response.json({ ok: true, entrega: nova });
+  }
+
+  // Trocar o local combinado com o cliente: zona escolhida/detetada manda na taxa e no total.
+  if (c.local !== undefined) {
+    if (typeof c.local !== "string" || c.local.length > 300) return Response.json({ ok: false, error: "Escreve o novo local de entrega." }, { status: 400 });
+    const zonaNome = c.zona === undefined || c.zona === null || c.zona === "" ? null : c.zona;
+    if (zonaNome !== null && typeof zonaNome !== "string") return Response.json({ ok: false, error: "Escolhe uma zona válida." }, { status: 400 });
+    const r = trocaLocalEntrega(actual, c.local, zonaNome, await leerCatalogoEntregas());
+    if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: actual.estado === "agendada" || actual.estado === "em_rota" ? 400 : 409 });
+    const entrega = await editarEntregaDomicilio(id, { local: r.local, zona: r.zona, taxa: r.taxa, total: r.total, localPorConfirmar: false });
+    if (!entrega) return Response.json({ ok: false, error: "Essa entrega não existe" }, { status: 404 });
+    void avisarPush({ a: "equipo" }, { titulo: `Local alterado: ${entrega.nombre}`, cuerpo: `${entregador.nombre}: ${entrega.local} (${entrega.zona}) · total ${entrega.total} Kz`, url: "/panel#entregas", tag: `local-${id}` });
+    return Response.json({ ok: true, entrega });
   }
 
   if (!DESFECHOS.includes(c.estado as (typeof DESFECHOS)[number])) return Response.json({ ok: false, error: "Estado não válido" }, { status: 400 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
+import { EditarLocal, type ZonaOpcao } from "./editar-local";
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
@@ -48,6 +49,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const [error, setError] = useState("");
   const [abertas, setAbertas] = useState(true);
   const [produtos, setProdutos] = useState<{ nombre: string; precio: number }[]>([]);
+  const [zonas, setZonas] = useState<ZonaOpcao[]>([]);
   const [entregadores, setEntregadores] = useState<string[]>([]);
   useEffect(() => {
     void pedir<{ entregadores?: { nombre: string }[] }>("/api/entregas/entregadores")
@@ -57,8 +59,11 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   const kz = (n: number) => formatoImporte(n, moneda);
 
   useEffect(() => {
-    void pedir<{ catalogo?: { productos: { nombre: string; precio: number }[] } }>("/api/entregas/catalogo")
-      .then((c) => setProdutos(c.catalogo?.productos ?? []))
+    void pedir<{ catalogo?: { productos: { nombre: string; precio: number }[]; zonas: { nombre: string; taxa: number | null; alias: string[] }[] } }>("/api/entregas/catalogo")
+      .then((c) => {
+        setProdutos(c.catalogo?.productos ?? []);
+        setZonas((c.catalogo?.zonas ?? []).map((z) => ({ nome: z.nombre, taxa: z.taxa, alias: z.alias })));
+      })
       .catch(() => {});
   }, []);
 
@@ -180,6 +185,7 @@ export function VistaEntregas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 cambiar={cambiar}
                 eliminar={eliminar}
                 produtos={produtos}
+                zonas={zonas}
                 entregadores={entregadores}
                 destinos={lista.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
               />
@@ -308,6 +314,7 @@ function FilaEntrega({
   cambiar,
   eliminar,
   produtos,
+  zonas,
   destinos,
   entregadores,
 }: {
@@ -316,10 +323,10 @@ function FilaEntrega({
   cambiar: (id: string, c: Record<string, unknown>) => Promise<void>;
   eliminar: (id: string) => Promise<void>;
   produtos: { nombre: string; precio: number }[];
+  zonas: ZonaOpcao[];
   destinos: { id: string; nome: string }[];
   entregadores: string[];
 }) {
-  const [local, setLocal] = useState("");
   // Quem entregou: o que já está, ou o único entregador, ou o primeiro.
   const [quem, setQuem] = useState(e.entregador || entregadores[0] || "");
   useEffect(() => {
@@ -457,19 +464,8 @@ function FilaEntrega({
         <ConversaEntrega base={`/api/entregas/${encodeURIComponent(e.id)}`} eu="equipa" recarregar={e.actualizadoEn} destinos={destinos} />
       </div>
 
-      {e.localPorConfirmar && aberta && (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(ev) => {
-            ev.preventDefault();
-            if (local.trim()) void cambiar(e.id, { local: local.trim() });
-          }}
-        >
-          <input value={local} onChange={(ev) => setLocal(ev.target.value)} placeholder="Local combinado (bairro, referência)" className="min-w-0 flex-1 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" />
-          <button type="submit" className="cursor-pointer rounded-[8px] bg-tinta px-3 py-1.5 text-[14px] text-white">
-            Guardar local
-          </button>
-        </form>
+      {aberta && (
+        <EditarLocal e={e} zonas={zonas} kz={kz} guardar={async (local, zona) => { await cambiar(e.id, { local, zona }); }} />
       )}
 
       {e.desfazer && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { ConversaEntrega } from "./conversa-entrega";
+import { EditarLocal, type ZonaOpcao } from "./editar-local";
 import { Award, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Coins, LogOut, MapPin, MessageCircle, Moon, Package, Phone, Plus, Sun, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Contador, GRADIENTE, GRADIENTE_H, GRADIENTE_V } from "./pecas-dashboard";
 import { useCallback, useEffect, useState } from "react";
@@ -66,6 +67,7 @@ interface Dados {
   moneda: Moneda;
   entregas: Entrega[];
   produtos?: ProdutoEntregador[];
+  zonas?: ZonaOpcao[];
 }
 
 export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: string | null }) {
@@ -231,6 +233,7 @@ export function AppEntregador({ negocio, logoUrl }: { negocio: string; logoUrl: 
             mudou={carregar}
             erro={setErro}
             produtos={dados.produtos ?? []}
+            zonas={dados.zonas ?? []}
             destinos={dados.entregas.filter((x) => x.id !== e.id).map((x) => ({ id: x.id, nome: `${x.nombre} · ${x.producto}` }))}
           />
         ))}
@@ -591,6 +594,7 @@ function Cartao({
   mudou,
   erro,
   produtos,
+  zonas,
   destinos,
 }: {
   e: Entrega;
@@ -599,6 +603,7 @@ function Cartao({
   mudou: () => Promise<void>;
   erro: (s: string) => void;
   produtos: { nome: string; preco: number }[];
+  zonas: ZonaOpcao[];
   destinos: { id: string; nome: string }[];
 }) {
   const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou" | "corrigir">(null);
@@ -719,6 +724,7 @@ function Cartao({
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
       {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
 
+      {aberta && <EditarLocal e={e} zonas={zonas} kz={kz} grande guardar={async (local, zona) => { await enviar({ local, zona }); }} />}
       {(aberta || e.estado === "entregue") && <TrocarProduto e={e} kz={kz} produtos={produtos} mudou={mudou} erro={erro} />}
       {aberta && <TaxaExtra e={e} kz={kz} mudou={mudou} erro={erro} />}
 
