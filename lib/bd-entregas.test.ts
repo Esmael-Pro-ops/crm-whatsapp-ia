@@ -19,6 +19,7 @@ import {
   definirTaxaExtra,
   desfazerEntregaDomicilio,
   editarEntregaDomicilio,
+  eliminarEntregaDomicilio,
   zerarDinheiroEntregador,
   guardarAjustes,
   guardarCatalogoEntregas,
@@ -782,5 +783,58 @@ describe("entrega fechada não ressuscita + botão Desfazer", () => {
     const r = await desfazerEntregaDomicilio("e1", 60);
     expect(r?.resultado).toBe("desfeito");
     expect(r?.entrega.estado).toBe("cancelada");
+  });
+});
+
+describe("eliminar entrega no painel", () => {
+  it("elimina agendada/cancelada/remarcada, é idempotente e não apaga o cliente", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const r = await eliminarEntregaDomicilio("e1", 40);
+    expect(r?.resultado).toBe("eliminada");
+    expect(await leerEntregasDomicilio({ dia: "2026-12-07" })).toHaveLength(0);
+    expect((await eliminarEntregaDomicilio("e1", 50))?.resultado).toBe("ja_eliminada");
+    expect(await eliminarEntregaDomicilio("nao-existe", 60)).toBeNull();
+    expect(await leerLead(lead.id)).not.toBeNull();
+  });
+
+  it("entregue e em_rota não se eliminam direto: primeiro desfazer/corrigir", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    await editarEntregaDomicilio("e1", { estado: "em_rota" }, 40);
+    expect((await eliminarEntregaDomicilio("e1", 50))?.resultado).toBe("recusada");
+    await editarEntregaDomicilio("e1", { estado: "entregue", pagamento: "dinheiro" }, 60);
+    expect((await eliminarEntregaDomicilio("e1", 70))?.resultado).toBe("recusada");
+    expect(await leerEntregasDomicilio({ dia: "2026-12-07" })).toHaveLength(1);
+    // Depois de desfazer o entregue, já elimina.
+    await desfazerEntregaDomicilio("e1", 80);
+    await editarEntregaDomicilio("e1", { estado: "agendada", pagamento: null }, 90);
+    expect((await eliminarEntregaDomicilio("e1", 100))?.resultado).toBe("eliminada");
+  });
+
+  it("a análise da conversa não recria a eliminada; pedido novo manual entra", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    await eliminarEntregaDomicilio("e1", 40);
+    // Snapshot velho com o mesmo id e inferência da análise no mesmo horário: nada volta.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ actualizadoEn: 50 }), origem: "assistente" }]);
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "e2", creadoEn: 60, actualizadoEn: 60 }), origem: "analise" }]);
+    expect(await leerEntregasDomicilio({ dia: "2026-12-07" })).toHaveLength(0);
+    // Pedido novo a sério, com id novo, continua a poder marcar no mesmo horário.
+    await guardarMutaciones([{ t: "pedido", entrega: entrega({ id: "e3", creadoEn: 70, actualizadoEn: 70 }), origem: "manual" }]);
+    const todas = await leerEntregasDomicilio({ dia: "2026-12-07" });
+    expect(todas).toHaveLength(1);
+    expect(todas[0].id).toBe("e3");
+  });
+
+  it("eliminar só o registo escolhido da remarcação, sem cascata; desfazer não ressuscita", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega() }]);
+    const nova = await remarcarEntregaDomicilio("e1", "2026-12-08", null, 40);
+    // Eliminar a nova: a remarcada original fica, e desfazer a remarcação já não a ressuscita.
+    expect((await eliminarEntregaDomicilio(nova!.id, 50))?.resultado).toBe("eliminada");
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" }))[0].estado).toBe("remarcada");
+    expect((await desfazerEntregaDomicilio("e1", 60))?.resultado).toBe("conflito");
+    expect((await leerEntregasDomicilio({ dia: "2026-12-07" }))[0].estado).toBe("remarcada");
+    // Eliminar a remarcada original também é só esse registo.
+    expect((await eliminarEntregaDomicilio("e1", 70))?.resultado).toBe("eliminada");
+    expect(await leerEntregasDomicilio({ dia: "2026-12-07" })).toHaveLength(0);
+    expect(await desfazerEntregaDomicilio("e1", 80)).toBeNull();
   });
 });
