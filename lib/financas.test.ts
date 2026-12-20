@@ -10,6 +10,7 @@ import {
   calcularDinheiroLivre,
   dataCompleta,
   despesasFixasPendentes,
+  despesasLancadasRecentes,
   estadosDespesasFixas,
   ganhosDosEntregadores,
   gastoEmKz,
@@ -119,6 +120,40 @@ describe("dashboard", () => {
     const caixaAntes = caixa({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config, pagamentos: [] });
     const caixaDepois = caixa({ lancamentos: [...lanc, despesaPaguei], entregas: ents, gastoAnuncios: gasto, config, pagamentos: [{ valor: 5200 }] });
     expect(caixaDepois).toBe(caixaAntes - 5200);
+  });
+
+  it("despesas lançadas recentes: só manuais, recentes primeiro, limite 30", () => {
+    const muitas = Array.from({ length: 35 }, (_, i) =>
+      l({ id: `m${String(i).padStart(2, "0")}`, tipo: "despesa", data: `2026-11-${String((i % 28) + 1).padStart(2, "0")}`, valor: 100 }),
+    );
+    const lista = despesasLancadasRecentes([
+      ...muitas,
+      l({ id: "nova", tipo: "despesa", data: "2026-12-20", descricao: "Táxi", categoria: "Transporte e entregas", valor: 3000 }),
+      l({ id: "mesma-data-b", tipo: "despesa", data: "2026-12-20", valor: 500 }),
+      l({ id: "fixa-net-2026-12", tipo: "despesa", data: "2026-12-21", valor: 10000 }),
+      l({ id: "desp-pag-1", tipo: "despesa", categoria: CATEGORIA_PAGAMENTO_ENTREGADOR, data: "2026-12-21", valor: 5200 }),
+      l({ id: "c9", tipo: "compra", data: "2026-12-21", valor: 30000 }),
+      l({ id: "i9", tipo: "entrada", data: "2026-12-21", valor: 20000 }),
+    ]);
+    expect(lista).toHaveLength(30);
+    // Mesma data: id maior primeiro; fixa, «Paguei», compra e entrada nunca entram.
+    expect(lista.slice(0, 2).map((x) => x.id)).toEqual(["nova", "mesma-data-b"]);
+    expect(lista.some((x) => x.id.startsWith("fixa-") || x.categoria === CATEGORIA_PAGAMENTO_ENTREGADOR || x.tipo !== "despesa")).toBe(false);
+  });
+
+  it("apagar uma despesa lançada recalcula despesas, lucro, categoria e caixa", () => {
+    const despesa = l({ id: "taxi", tipo: "despesa", categoria: "Transporte e entregas", descricao: "Táxi", valor: 3000 });
+    const com = [...lanc, despesa];
+    const sem = com.filter((x) => x.id !== "taxi");
+    const antes = calcularDashboard({ lancamentos: com, entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31");
+    const depois = calcularDashboard({ lancamentos: sem, entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31");
+    expect(depois.despesas).toBe(antes.despesas - 3000);
+    expect(depois.lucro).toBe(antes.lucro + 3000);
+    expect(antes.porCategoria).toContainEqual({ categoria: "Transporte e entregas", valor: 3000 });
+    expect(depois.porCategoria.some((c) => c.categoria === "Transporte e entregas")).toBe(false);
+    expect(caixa({ lancamentos: sem, entregas: ents, gastoAnuncios: gasto, config, pagamentos: [] })).toBe(
+      caixa({ lancamentos: com, entregas: ents, gastoAnuncios: gasto, config, pagamentos: [] }) + 3000,
+    );
   });
 
   it("a caixa desconta as compras, os pagamentos e o pessoal", () => {
