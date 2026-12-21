@@ -19,6 +19,7 @@ import {
   resumirFinancas,
   saldoDeCaixa,
   somarDias,
+  taxaAdicionalDaSemana,
 } from "./financas";
 
 const l = (x: Partial<Lancamento>): Lancamento => ({ id: "x", tipo: "despesa", data: "2026-12-05", descricao: "d", categoria: "Outras", fornecedor: "", produto: "", quantidade: 0, valor: 0, criadoEm: 1, ...x });
@@ -129,6 +130,25 @@ describe("dashboard", () => {
     const g = ganhosDosEntregadores(ents, [], ["João"], 1000, ["2026-12-01", "2026-12-07"]);
     expect(g).toEqual([{ entregador: "João", semana: 5200, entregasSemana: 1, aReceber: 5200, ultimoPagamento: null }]);
     expect(ganhosDosEntregadores(ents, [{ entregador: "João", valor: 5200, ts: 5 }], ["João"], 1000, ["2026-12-01", "2026-12-07"])[0].aReceber).toBe(0);
+  });
+
+  it("a taxa adicional da semana: segunda a domingo, só entregues, taxa zero não conta", () => {
+    const semana: [string, string] = ["2026-12-21", "2026-12-27"]; // segunda a domingo
+    const lista = [
+      e({ id: "dom-antes", dia: "2026-12-20", taxaExtra: 900 }),
+      e({ id: "segunda", dia: "2026-12-21", taxaExtra: 500 }),
+      e({ id: "quarta", dia: "2026-12-23", taxaExtra: 700 }),
+      e({ id: "domingo", dia: "2026-12-27", taxaExtra: 300 }),
+      e({ id: "segunda-seguinte", dia: "2026-12-28", taxaExtra: 900 }),
+      e({ id: "agendada", dia: "2026-12-22", estado: "agendada", taxaExtra: 900 }),
+      e({ id: "cancelada", dia: "2026-12-22", estado: "cancelada", taxaExtra: 900 }),
+      e({ id: "sem-taxa", dia: "2026-12-22", taxaExtra: 0 }),
+      e({ id: "taxa-ausente", dia: "2026-12-22" }),
+    ];
+    expect(taxaAdicionalDaSemana(lista, semana)).toEqual({ valor: 1500, entregas: 3 });
+    expect(taxaAdicionalDaSemana([], semana)).toEqual({ valor: 0, entregas: 0 });
+    // Desfazer/corrigir uma entrega recalcula: sem a de quarta, ficam 800 em 2 entregas.
+    expect(taxaAdicionalDaSemana(lista.map((x) => (x.id === "quarta" ? { ...x, estado: "agendada" as const } : x)), semana)).toEqual({ valor: 800, entregas: 2 });
   });
 
   it("o câmbio de cada dia", () => {

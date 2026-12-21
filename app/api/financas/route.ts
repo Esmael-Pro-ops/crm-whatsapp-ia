@@ -33,6 +33,7 @@ import {
   metaDoDia,
   repartirSaldo,
   stockComEntregador,
+  taxaAdicionalDaSemana,
 } from "@/lib/financas";
 import { normalizarTexto } from "@/lib/entregas";
 import { rangoDoPeriodo } from "@/lib/vendas";
@@ -84,7 +85,8 @@ export async function GET(request: Request) {
   const saldoCaixa = caixa({ ...base, pagamentos });
   const comEntregadores = dinheiro.reduce((s, d) => s + Math.max(0, d.emMao), 0);
   const custo = custoDosAnuncios(gastoAnuncios, config, hoy);
-  const ganhos = ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, rangoDoPeriodo("semana", hoy));
+  const semana = rangoDoPeriodo("semana", hoy);
+  const ganhos = ganhosDosEntregadores(entregas, pagamentos, entregadores.map((e) => e.nombre), config.pagamentoBaseEntregador, semana);
   // «Dinheiro livre» é sempre de agora, mesmo a ver outro mês: custo do vendido do mês corrente,
   // devido aos entregadores, anúncios ainda por pagar e despesas fixas a pagar.
   const mesAtual = hoy.slice(0, 7);
@@ -119,6 +121,9 @@ export async function GET(request: Request) {
       ultimosDepositos: empresa.ultimosDepositos,
       ultimosFechosTpa: fechoTpa.ultimosFechos,
       dinheiroLivre,
+      // Só informativa, dentro do Saldo de caixa: a taxa adicional já está nos ganhos do
+      // entregador, não muda caixa, lucro nem «Dinheiro livre».
+      taxaAdicionalSemana: taxaAdicionalDaSemana(entregas, semana),
       despesasFixasPendentes: pendentesFixas,
       // Todas as fixas com as datas para mostrar: a pagar desde, paga em e quando volta.
       despesasFixas: estadosDespesasFixas(config.despesasFixas, lancamentos, hoy, custo.cambioAtual || cambioDoDia(config.cambio, hoy), new Set(config.fixasApagadas)),

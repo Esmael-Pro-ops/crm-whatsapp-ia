@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, dataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TipoLancamento } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, dataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TaxaAdicionalSemana, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
@@ -44,6 +44,7 @@ interface Dados {
   ultimosDepositos?: { valor: number; ts: number }[];
   ultimosFechosTpa?: { valor: number; ts: number }[];
   dinheiroLivre?: DinheiroLivre;
+  taxaAdicionalSemana?: TaxaAdicionalSemana;
   despesasFixasPendentes?: DespesaFixaPendente[];
   despesasFixas?: DespesaFixaEstado[];
   entregadores: GanhosEntregador[];
@@ -272,6 +273,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       </>
                     )}
                     {d.dinheiroLivre && <CartaoDinheiroLivre livre={d.dinheiroLivre} kz={kz} />}
+                    {d.taxaAdicionalSemana && <CartaoTaxaAdicionalSemana taxa={d.taxaAdicionalSemana} kz={kz} />}
                   </div>
                 </>
               )}
@@ -1382,6 +1384,36 @@ function CartaoDinheiroLivre({ livre, kz }: { livre: DinheiroLivre; kz: (n: numb
           {linha("Despesas fixas a pagar", livre.despesasFixasPorPagar, "−")}
           <p className="pt-1 text-[12px] leading-4 text-secundario">O que podes gastar sem preocupação: o resto já tem destino.</p>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * «Taxa adicional da semana»: soma das taxas adicionais das entregas entregues de segunda a
+ * domingo. Só informativa — a taxa já está nos ganhos do entregador, por isso não muda o
+ * Saldo de caixa, o lucro nem o «Dinheiro livre».
+ */
+function CartaoTaxaAdicionalSemana({ taxa, kz }: { taxa: TaxaAdicionalSemana; kz: (n: number) => string }) {
+  const [minimizado, setMinimizado] = useState(false);
+  return (
+    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "360ms" }}>
+      <div className="flex items-center gap-2">
+        <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d9932f 16%, transparent)", color: "#d9932f" }}>
+          <Bike className="size-4" aria-hidden />
+        </span>
+        <p className="text-[13px] font-semibold text-tinta">Taxa adicional da semana</p>
+        <BotaoMinimizar titulo="Taxa adicional da semana" minimizado={minimizado} alternar={() => setMinimizado(!minimizado)} />
+      </div>
+      <p className="mt-2 text-[22px] leading-7 font-bold tabular-nums">
+        <Contador valor={taxa.valor} formato={kz} />
+      </p>
+      {!minimizado && (
+        <p className="mt-2 border-t border-linea pt-2 text-[12px] leading-4 text-secundario tabular-nums">
+          {taxa.entregas === 0
+            ? "Nenhuma entrega entregue com taxa adicional esta semana."
+            : `${taxa.entregas} ${taxa.entregas === 1 ? "entrega entregue" : "entregas entregues"} com taxa adicional, de segunda a domingo.`}
+        </p>
       )}
     </div>
   );
