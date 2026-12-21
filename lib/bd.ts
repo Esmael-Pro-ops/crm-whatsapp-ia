@@ -1532,6 +1532,11 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analis
   if (antes && !e.itens && Array.isArray(antes.itens) && antes.itens.length > 1) {
     e = { ...e, producto: antes.producto, cantidad: antes.cantidad, precio: antes.precio, itens: antes.itens, subtotal: antes.subtotal, total: antes.subtotal + e.taxa + Number(antes.taxa_extra ?? 0) };
   }
+  // A taxa adicional era do local anterior: se a conversa/IA muda o local ou a zona, ela sai
+  // do total e do resumo do entregador (que deriva da entrega). Mesmo local: fica como estava.
+  const mudouLocal = !!antes && (antes.local !== e.local || antes.zona !== e.zona);
+  const taxaExtraFinal = antes ? (mudouLocal ? 0 : Number(antes.taxa_extra ?? 0)) : (e.taxaExtra ?? 0);
+  if (antes) e = { ...e, taxaExtra: taxaExtraFinal, total: e.subtotal + e.taxa + taxaExtraFinal };
   if (!antes) {
     await c.ejecutar(
       "UPDATE entregas_domicilio SET estado = 'cancelada', motivo = 'Substituída por outra marcação', actualizado_en = $1 WHERE lead_id = $2 AND estado = 'agendada'",
@@ -1540,17 +1545,17 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analis
   }
   await c.ejecutar(
     `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador, itens)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb)
+       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador, itens, taxa_extra)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, $24)
      ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio, itens = EXCLUDED.itens,
-       subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa,
-       total = EXCLUDED.total - COALESCE(EXCLUDED.taxa_extra, 0) + entregas_domicilio.taxa_extra, dia = EXCLUDED.dia,
+       subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa, taxa_extra = EXCLUDED.taxa_extra,
+       total = EXCLUDED.total, dia = EXCLUDED.dia,
        hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
        confirmado_em = CASE WHEN entregas_domicilio.dia <> EXCLUDED.dia OR entregas_domicilio.hora <> EXCLUDED.hora THEN NULL ELSE entregas_domicilio.confirmado_em END,
        motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en,
        entregador = COALESCE(EXCLUDED.entregador, entregas_domicilio.entregador)`,
     [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
-      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null, JSON.stringify(itensDaEntrega(e))],
+      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null, JSON.stringify(itensDaEntrega(e)), taxaExtraFinal],
   );
   if (!antes) {
     const total = formatoImporte(e.total, "AOA");
@@ -1849,12 +1854,12 @@ export async function reclamarAvisoRecepcionista(chave: string, agora = Date.now
 /** Cambios que hacen el equipo o el entregador. Devuelve la entrega como queda, o null si no existe. */
 export async function editarEntregaDomicilio(
   id: string,
-  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "total" | "localPorConfirmar" | "entregador">>,
+  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "taxaExtra" | "total" | "localPorConfirmar" | "entregador">>,
   ts = Date.now(),
 ): Promise<EntregaDomicilio | null> {
   const columnas: Record<string, string> = {
     estado: "estado", motivo: "motivo", pagamento: "pagamento", audio: "audio", dia: "dia", hora: "hora", local: "local",
-    zona: "zona", taxa: "taxa", total: "total", localPorConfirmar: "local_por_confirmar", entregador: "entregador",
+    zona: "zona", taxa: "taxa", taxaExtra: "taxa_extra", total: "total", localPorConfirmar: "local_por_confirmar", entregador: "entregador",
   };
   const sets: string[] = [];
   const valores: unknown[] = [];
@@ -1904,6 +1909,11 @@ export async function editarEntregaDomicilio(
     if (cambios.estado) {
       const texto = `Entrega: ${cambios.estado}${cambios.motivo ? ` · ${cambios.motivo}` : ""}`;
       await registrarActividad(c, f.lead_id, `pedido-${id}-${ts}`, texto, ts);
+    }
+    if (cambios.local !== undefined) {
+      const extraAntiga = Number(antes.taxa_extra ?? 0);
+      const texto = `Local de entrega alterado para ${f.local} (${f.zona}) · total ${f.total} Kz${extraAntiga > 0 && Number(f.taxa_extra ?? 0) === 0 ? ` · taxa adicional de ${extraAntiga} Kz do local anterior retirada` : ""}`;
+      await registrarActividad(c, f.lead_id, `local-${id}-${ts}`, texto, ts);
     }
   });
   if (resultado) avisarCambio("leads");

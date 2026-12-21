@@ -124,12 +124,13 @@ describe("importes en kwanzas", () => {
 describe("trocaLocalEntrega", () => {
   const aberta = { estado: "agendada" as const, subtotal: 6000, taxaExtra: 500 };
   it("zona escolhida manda na taxa e o total acompanha, sem mexer no preço combinado", () => {
+    // A taxa adicional (500) era do local anterior: sai do total e do resumo do entregador.
     expect(trocaLocalEntrega(aberta, "Perto do mercado", "Lobito")).toEqual({
-      ok: true, local: "Perto do mercado", zona: "Lobito", taxa: 3000, total: 9500,
+      ok: true, local: "Perto do mercado", zona: "Lobito", taxa: 3000, taxaExtra: 0, total: 9000,
     });
   });
   it("sem zona escolhida, deteta pelo texto do local", () => {
-    expect(trocaLocalEntrega(aberta, "Catumbela, junto à ponte", null)).toMatchObject({ ok: true, zona: "Catumbela", taxa: 1000, total: 7500 });
+    expect(trocaLocalEntrega(aberta, "Catumbela, junto à ponte", null)).toMatchObject({ ok: true, zona: "Catumbela", taxa: 1000, taxaExtra: 0, total: 7000 });
   });
   it("local vazio, zona desconhecida e zona sem entrega recusam", () => {
     expect(trocaLocalEntrega(aberta, "  ", null).ok).toBe(false);
