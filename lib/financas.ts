@@ -587,6 +587,26 @@ export function ganhosDosEntregadores(
     .sort((a, b) => b.aReceber - a.aReceber || a.entregador.localeCompare(b.entregador));
 }
 
+export interface TaxaAdicionalSemana {
+  /** Soma das taxas adicionais das entregas entregues na semana. */
+  valor: number;
+  /** Quantas entregas entregues da semana tiveram taxa adicional maior que zero. */
+  entregas: number;
+}
+
+/**
+ * A taxa adicional da semana (segunda a domingo, o mesmo intervalo dos ganhos dos
+ * entregadores): só entregas entregues, derivada das entregas — corrigir ou desfazer uma
+ * entrega recalcula sozinho. É só informativa: a taxa já está nos ganhos do entregador,
+ * por isso não entra outra vez na caixa, no lucro nem no «Dinheiro livre».
+ */
+export function taxaAdicionalDaSemana(entregas: Entrega[], semana: [string, string]): TaxaAdicionalSemana {
+  const comTaxa = entregas.filter(
+    (e) => e.estado === "entregue" && e.dia >= semana[0] && e.dia <= semana[1] && (e.taxaExtra ?? 0) > 0,
+  );
+  return { valor: comTaxa.reduce((s, e) => s + (e.taxaExtra ?? 0), 0), entregas: comTaxa.length };
+}
+
 /** Soma dias a uma data AAAA-MM-DD (em UTC, sem fuso a baralhar). */
 export function somarDias(data: string, dias: number): string {
   const t = Date.parse(`${data}T00:00:00Z`);
