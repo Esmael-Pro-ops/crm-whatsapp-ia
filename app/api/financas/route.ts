@@ -25,6 +25,7 @@ import {
   cambioDoPagamento,
   custoDosAnuncios,
   despesasFixasPendentes,
+  despesasLancadasRecentes,
   estadosDespesasFixas,
   faturamentoPorDia,
   faturamentoPorProduto,
@@ -124,6 +125,9 @@ export async function GET(request: Request) {
       despesasFixas: estadosDespesasFixas(config.despesasFixas, lancamentos, hoy, custo.cambioAtual || cambioDoDia(config.cambio, hoy), new Set(config.fixasApagadas)),
       entregadores: ganhos,
       lancamentos: lancamentos.filter((l) => l.data >= desde && l.data <= hasta),
+      // As despesas lançadas à mão, recentes primeiro e sem depender do mês a ver: a lista
+      // com «Apagar» abaixo do formulário, como os produtos dados ao entregador.
+      despesasLancadas: despesasLancadasRecentes(lancamentos),
       // Um produto que já não se vende (fora do catálogo) e sem stock não aparece.
       stock: calcularStock(lancamentos, entregas, catalogo.productos.map((p) => p.nombre)).filter(
         (s) => s.stock !== 0 || catalogo.productos.some((p) => normalizarTexto(p.nombre) === normalizarTexto(s.produto)),

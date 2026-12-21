@@ -48,6 +48,7 @@ interface Dados {
   despesasFixas?: DespesaFixaEstado[];
   entregadores: GanhosEntregador[];
   lancamentos: Lancamento[];
+  despesasLancadas?: Lancamento[];
   stock: LinhaStock[];
   produtos: string[];
   fornecedores: string[];
@@ -417,7 +418,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
           {/* Em baixo: o que se regista. Abre e fecha como nas Entregas. */}
           <Recolhivel id="lancar" titulo="Registar compra, despesa ou entrada">
-            <NovoLancamento produtos={d.produtos} fornecedores={d.fornecedores} hoje={d.hoy} feito={carregar} />
+            <NovoLancamento produtos={d.produtos} fornecedores={d.fornecedores} hoje={d.hoy} despesas={d.despesasLancadas ?? []} kz={kz} apagar={apagar} feito={carregar} />
           </Recolhivel>
           <Recolhivel id="meta" titulo="Pagamentos à Meta (anúncios)" detalhe={d.meta?.porPagar && d.meta.porPagar.kz > 0 ? `Por pagar: ${kz(d.meta.porPagar.kz)}` : undefined}>
             <PagamentosMeta meta={d.meta} hoje={d.hoy} kz={kz} feito={carregar} />
@@ -758,7 +759,7 @@ function Ajustes({ config, estadosFixas, hoje, cambioHoje, kz, feito }: { config
   );
 }
 
-function NovoLancamento({ produtos, fornecedores, hoje, feito }: { produtos: string[]; fornecedores: string[]; hoje: string; feito: () => Promise<void> }) {
+function NovoLancamento({ produtos, fornecedores, hoje, despesas, kz, apagar, feito }: { produtos: string[]; fornecedores: string[]; hoje: string; despesas: Lancamento[]; kz: (n: number) => string; apagar: (id: string) => Promise<void>; feito: () => Promise<void> }) {
   const [tipo, setTipo] = useState<TipoLancamento>("compra");
   const [data, setData] = useState(hoje);
   const [produto, setProduto] = useState("");
@@ -886,6 +887,23 @@ function NovoLancamento({ produtos, fornecedores, hoje, feito }: { produtos: str
         <p role="status" className="text-[13px] text-secundario">
           {msg}
         </p>
+      )}
+      {despesas.length > 0 && (
+        <ul className="flex flex-col text-[13px]">
+          {despesas.map((l) => (
+            <li key={l.id} className="flex items-center gap-3 border-t border-linea py-1.5 tabular-nums">
+              <span className="w-20 shrink-0 text-secundario">
+                {l.data.slice(8, 10)}/{l.data.slice(5, 7)}/{l.data.slice(2, 4)}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{l.descricao || "Despesa"}</span>
+                <span className="block truncate text-[12px] text-secundario">{l.categoria}</span>
+              </span>
+              <span className="shrink-0 font-medium">−{kz(l.valor)}</span>
+              <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={async () => void (await apagar(l.id))} />
+            </li>
+          ))}
+        </ul>
       )}
     </Bloco>
   );

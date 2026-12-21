@@ -276,6 +276,19 @@ export interface Lancamento {
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * As despesas lançadas à mão no formulário, mais recentes primeiro, para a lista com «Apagar»
+ * logo abaixo do formulário (como os produtos dados ao entregador). Fora daqui ficam as
+ * despesas fixas pagas («fixa-…») e o pagamento aos entregadores do botão «Paguei»: essas
+ * têm o seu sítio e não se apagam por esta lista. Independente do mês a ver no Dashboard.
+ */
+export function despesasLancadasRecentes(lancamentos: Lancamento[], limite = 30): Lancamento[] {
+  return lancamentos
+    .filter((l) => l.tipo === "despesa" && !l.id.startsWith("fixa-") && l.categoria !== CATEGORIA_PAGAMENTO_ENTREGADOR)
+    .sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id))
+    .slice(0, limite);
+}
+
 /** Lo que llega del panel, revisado: el lanzamiento, o el texto del error. */
 export function lancamentoDeCorpo(c: unknown, agora: number): Lancamento | string {
   const x = c as Record<string, unknown> | null;
