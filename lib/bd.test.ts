@@ -8,6 +8,7 @@ import {
   leerLead,
   leerReservas,
   mensajesDeClientesDesde,
+  reclamarRespostaAoDevolver,
   registrarMensaje,
   reiniciarBd,
 } from "./bd";
@@ -1161,5 +1162,16 @@ describe("contador de mensagens por responder", () => {
       { t: "mensaje", leadId: base.id, mensaje: msg("c3", "cliente", 13) },
     ]);
     expect(await contador()).toBe(1);
+  });
+});
+
+describe("reclamarRespostaAoDevolver", () => {
+  it("só a primeira devolução reclama a tentativa; a mesma chave não repete", async () => {
+    await guardarMutaciones([{ t: "lead", lead: { ...base, estado: "persona" } }]);
+    const chave = `devolver-responder-${base.id}-1000-c1`;
+    expect(await reclamarRespostaAoDevolver(base.id, chave, 2000)).toBe(true);
+    expect(await reclamarRespostaAoDevolver(base.id, chave, 2001)).toBe(false);
+    // Outra devolução (a conversa voltou a pessoa entretanto) tem outra chave e pode tentar.
+    expect(await reclamarRespostaAoDevolver(base.id, `devolver-responder-${base.id}-3000-c1`, 4000)).toBe(true);
   });
 });

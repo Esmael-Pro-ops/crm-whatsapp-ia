@@ -5,7 +5,8 @@ import { programarAnalise } from "./analise-entregas";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { respostaLembrete } from "./automaticas";
 import { avisarComercial } from "./aviso";
-import { fotosDosProdutos, guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, lembretePorResponder, mensajesDeClientesDesde, registarRespostaLembrete } from "./bd";
+import { estadosEntregasDoLead, fotosDosProdutos, guardarMutaciones, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerReservas, lembretePorResponder, mensajesDeClientesDesde, registarRespostaLembrete } from "./bd";
+import { revalidarReprocesso } from "./devolver-assistente";
 import { formatoImporte } from "./regional";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
@@ -196,10 +197,27 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       lead = { ...lead, silenciadoEn: undefined };
     }
 
+    // Reprocesso ao devolver ao assistente: revalida mesmo antes de responder. Se entretanto a
+    // equipa respondeu, o cliente escreveu outra vez, a conversa voltou a uma pessoa, a janela
+    // fechou ou apareceu uma entrega, cancela-se — quem responde é esse outro caminho, sem duplicar.
+    if (lote.reprocesso) {
+      const valido = revalidarReprocesso(lead, lote.reprocesso.pendenteIds, {
+        agora: Date.now(),
+        assistenteActivo: config.sistema.asistente.activo,
+        frasePase: frases.pase,
+        estadosEntregas: await estadosEntregasDoLead(leadId).catch(() => ["agendada"]),
+      });
+      if (!valido) {
+        log(`Reprocesso ao devolver cancelado, já tratado ou fora das regras: ${lead.nombre}`);
+        buzon.empezarEnvio(ejecucion, lote);
+        return;
+      }
+    }
+
     // Primeira resposta ao lembrete de entrega: confirmação clara regista-se no cartão da entrega
     // e a IA não mexe; remarcar/cancelar/outra coisa passa a pessoa com aviso (a IA não cancela
     // nem remarca sozinha a partir do lembrete). Só a primeira resposta: fica registada uma vez.
-    if (textoNuevo.trim() && lead.estado !== "spam" && !pideBaja(textoNuevo)) {
+    if (!lote.reprocesso && textoNuevo.trim() && lead.estado !== "spam" && !pideBaja(textoNuevo)) {
       const pendente = await lembretePorResponder(leadId).catch(() => null);
       if (pendente) {
         const resposta = respostaLembrete(textoNuevo);
@@ -295,7 +313,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     // La regla de spam va antes del modelo: no gasta nada y no depende de lo que opine. Quien ha
     // rellenado el formulario, quien añadiste tú o quien tiene una cita es un cliente: no se le aplica.
-    if (aplicaReglaSpam(lead)) {
+    if (!lote.reprocesso && aplicaReglaSpam(lead)) {
       const ahora = Date.now();
       const spam = detectarSpam(
         {
@@ -334,7 +352,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
           const catalogoEntregas = await leerCatalogoEntregasActivo();
           const pedidoActivo = catalogoEntregas ? await leerPedidoActivo(lead.id) : null;
           const fotosProdutos = catalogoEntregas ? Object.keys(await fotosDosProdutos()) : [];
-          salida = await ejecutarAgente(entradaParaAgente({ perfil, config, lead, reservas, senal, catalogoEntregas, pedidoActivo, fotosProdutos }));
+          salida = await ejecutarAgente(
+            entradaParaAgente({ perfil, config, lead, reservas, senal, catalogoEntregas, pedidoActivo, fotosProdutos, reprocessoPendente: !!lote.reprocesso }),
+          );
           texto = salida.texto;
         } catch (error) {
           if (senal.aborted) return;

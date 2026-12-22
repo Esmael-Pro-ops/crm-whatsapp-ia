@@ -21,6 +21,8 @@ export interface ParamsEntrada {
   catalogoEntregas?: CatalogoEntregas | null;
   fotosProdutos?: string[];
   pedidoActivo?: Entrega | null;
+  /** A conversa foi devolvida ao assistente: responder já ao pedido que ficou pendente. */
+  reprocessoPendente?: boolean;
 }
 
 export function entradaParaAgente(p: ParamsEntrada): EntradaAgente {
@@ -36,5 +38,6 @@ export function entradaParaAgente(p: ParamsEntrada): EntradaAgente {
     ...(p.alIntento ? { alIntento: p.alIntento } : {}),
     ...(p.catalogoEntregas ? { catalogoEntregas: p.catalogoEntregas, pedidoActivo: p.pedidoActivo ?? null, fotosProdutos: p.fotosProdutos ?? [] } : {}),
     lembreteActivo: p.config.sistema.automaticas.lembrete,
+    ...(p.reprocessoPendente ? { reprocessoPendente: true } : {}),
   };
 }

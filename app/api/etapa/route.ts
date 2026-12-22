@@ -1,11 +1,13 @@
+import { randomUUID } from "node:crypto";
 import type { ErrorApi } from "@/lib/api-tipos";
-import { guardarMutaciones, leerLead } from "@/lib/bd";
+import { estadosEntregasDoLead, guardarMutaciones, leerLead, reclamarRespostaAoDevolver } from "@/lib/bd";
 import { buzon } from "@/lib/buzon";
 import { configuracionParaPintar } from "@/lib/configuracion-servidor";
+import { decidirRespostaAoDevolver } from "@/lib/devolver-assistente";
 import { log } from "@/lib/log";
 import { momentoDeHueco } from "@/lib/negocio";
 import { procesarLote } from "@/lib/proceso";
-import type { EstadoLead, Lead } from "@/lib/tipos";
+import type { Entrante, EstadoLead, Lead } from "@/lib/tipos";
 
 // La etapa que cambia el dueño desde la pastilla de la ficha: «Lo llevo yo», «Devolver a tu
 // asistente», «Es publicidad» y «No es publicidad». A un cliente de ejemplo también: no se le envía
@@ -56,6 +58,41 @@ export async function POST(request: Request) {
     const cfg = await configuracionParaPintar();
     const anularCita = !!lead.visita && momentoDeHueco(lead.visita.id, cfg.calendario.zona) > ts;
     await guardarMutaciones([{ t: "etapa", leadId: lead.id, ts, a: "spam", anularCita }]);
+  } else if (a === "asistente") {
+    await guardarMutaciones([{ t: "etapa", leadId: lead.id, ts, a }]);
+    // Devolver responde já ao pedido que ficou pendente (o que fez passar a conversa à equipa,
+    // mesmo antes da frase de passagem), sem esperar que o cliente escreva outra vez. Só dentro
+    // da janela de 24 h, assistente ligado e sem entrega registada; fora disso fica só religada.
+    // Uma única tentativa por devolução: a chave reclamada trava cliques repetidos.
+    const cfg = await configuracionParaPintar();
+    const decisao = decidirRespostaAoDevolver(lead, {
+      agora: ts,
+      assistenteActivo: cfg.sistema.asistente.activo,
+      frasePase: cfg.agente.frases.pase,
+      // Se não der para ler as entregas, não se responde já: religar chega, inventar não.
+      estadosEntregas: await estadosEntregasDoLead(lead.id).catch(() => ["agendada"]),
+    });
+    if (decisao.responder) {
+      const ultimoPendente = decisao.pendentes[decisao.pendentes.length - 1];
+      const chave = `devolver-responder-${lead.id}-${lead.cambioEstadoEn}-${ultimoPendente.id}`;
+      if (await reclamarRespostaAoDevolver(lead.id, chave, ts)) {
+        const mensajes: Entrante[] = decisao.pendentes.map((m) => ({
+          wamid: m.id,
+          telefono: lead.telefono,
+          nombrePerfil: "",
+          tipo: "texto",
+          texto: m.texto,
+          ts: m.ts,
+        }));
+        buzon.procesarAhora(
+          { loteId: randomUUID(), telefono: lead.telefono, mensajes, reprocesso: { pendenteIds: decisao.pendentes.map((m) => m.id) } },
+          procesarLote,
+        );
+        log(`${lead.nombre}: devolvido ao assistente, a responder ao pendente`);
+      }
+    } else if (decisao.pendentes.length > 0) {
+      log(`${lead.nombre}: devolvido ao assistente sem responder já (${decisao.motivo})`);
+    }
   } else {
     await guardarMutaciones([{ t: "etapa", leadId: lead.id, ts, a }]);
   }
