@@ -11,6 +11,7 @@ import {
   apagarLancamento,
   guardarConfigFinancas,
   leerConfigFinancas,
+  apagarPagamentoDespesaFixa,
   pagarDespesaFixa,
   leerLancamentos,
   leerPagamentosEntregador,
@@ -771,6 +772,43 @@ describe("despesa fixa a pagar: «Paguei» idempotente e ciclo de 25 dias", () =
     expect((await pagarDespesaFixa({ id: "net", ciclo: "2027-01-03", mes: "2027-01", valorKz: 10000, chaveIdempotencia: "chave-3" }, "2027-01-02", 103)).estado).toBe("nao_pendente");
     expect((await pagarDespesaFixa({ id: "net", ciclo: "2027-01-03", mes: "2027-01", valorKz: 10000, chaveIdempotencia: "chave-3" }, "2027-01-03", 104)).estado).toBe("pago");
     expect((await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net-"))).toHaveLength(2);
+  });
+
+  it("data completa do pagamento manda: «Pago em» e volta 25 dias depois dela, não de hoje", async () => {
+    await guardarConfigFinancas({
+      despesasFixas: [{ id: "net2", descricao: "Internet", categoria: "Internet e telefone", valor: 10000, dia: 5, desde: "2026-12", moeda: "KZ", proximaData: "2026-12-05" }],
+    });
+    // Pagou a 07/12/2026 mas só regista a 09/12: fica 07/12 e volta 01/01/2027.
+    const r = await pagarDespesaFixa({ id: "net2", ciclo: "2026-12-05", mes: "2026-12", diaPagamento: "2026-12-07", valorKz: 9500, chaveIdempotencia: "chave-data" }, "2026-12-09", 100);
+    expect(r).toEqual({ estado: "pago", valorKz: 9500, proximaData: "2027-01-01" });
+    const config = await leerConfigFinancas();
+    expect(config.despesasFixas[0].pagamentos?.[0]).toMatchObject({ dia: "2026-12-07", mes: "2026-12" });
+    expect((await leerLancamentos()).find((l) => l.id === "fixa-net2-2026-12-05")).toMatchObject({ data: "2026-12-07", valor: 9500 });
+    // Data que não existe recusa sem registar.
+    expect((await pagarDespesaFixa({ id: "net2", ciclo: "2027-01-01", mes: "2027-01", diaPagamento: "2027-02-30", valorKz: 9500 }, "2027-01-01", 101)).estado).toBe("conflito");
+  });
+
+  it("apagar o pagamento lançado recalcula e deixa lançar outra vez já com a data", async () => {
+    await guardarConfigFinancas({
+      despesasFixas: [{ id: "net3", descricao: "Internet", categoria: "Internet e telefone", valor: 10000, dia: 5, desde: "2026-12", moeda: "KZ", proximaData: "2026-12-05" }],
+      fixasApagadas: ["fixa-net3-2026-12-05"],
+    });
+    await pagarDespesaFixa({ id: "net3", ciclo: "2026-12-05", mes: "2026-12", valorKz: 9500, chaveIdempotencia: "chave-1" }, "2026-12-09", 100);
+    expect((await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net3-"))).toHaveLength(1);
+    // Apagar o lançado: sai o lançamento e o pagamento, o ciclo volta a ficar a pagar.
+    expect(await apagarPagamentoDespesaFixa("net3", "fixa-net3-2026-12-05")).toBe(true);
+    expect((await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net3-"))).toHaveLength(0);
+    const config = await leerConfigFinancas();
+    expect(config.despesasFixas[0].pagamentos).toHaveLength(0);
+    expect(config.despesasFixas[0].proximaData).toBe("2026-12-05");
+    expect(config.fixasApagadas).not.toContain("fixa-net3-2026-12-05");
+    // Lançar outra vez, agora com a data completa certa: sem bloqueio de duplicado.
+    const r = await pagarDespesaFixa({ id: "net3", ciclo: "2026-12-05", mes: "2026-12", diaPagamento: "2026-12-07", valorKz: 9000, chaveIdempotencia: "chave-2" }, "2026-12-09", 101);
+    expect(r).toEqual({ estado: "pago", valorKz: 9000, proximaData: "2027-01-01" });
+    expect((await leerLancamentos()).find((l) => l.id === "fixa-net3-2026-12-05")).toMatchObject({ data: "2026-12-07", valor: 9000 });
+    // Id que não é desta fixa não apaga nada.
+    expect(await apagarPagamentoDespesaFixa("net3", "fixa-outra-2026-12-05")).toBe(false);
+    expect((await leerLancamentos()).filter((l) => l.id.startsWith("fixa-net3-"))).toHaveLength(1);
   });
 
   it("em USD guarda dólares, câmbio e Kz final", async () => {

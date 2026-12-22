@@ -607,6 +607,13 @@ export function taxaAdicionalDaSemana(entregas: Entrega[], semana: [string, stri
   return { valor: comTaxa.reduce((s, e) => s + (e.taxaExtra ?? 0), 0), entregas: comTaxa.length };
 }
 
+/** Uma data completa AAAA-MM-DD que existe de verdade no calendário. */
+export function ehDataCompleta(data: unknown): data is string {
+  if (typeof data !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return false;
+  const t = Date.parse(`${data}T00:00:00Z`);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === data;
+}
+
 /** Soma dias a uma data AAAA-MM-DD (em UTC, sem fuso a baralhar). */
 export function somarDias(data: string, dias: number): string {
   const t = Date.parse(`${data}T00:00:00Z`);
@@ -723,6 +730,10 @@ export interface DespesaFixaEstado {
   ultimoPagamentoDia: string | null;
   /** AAAA-MM do último pagamento antigo, quando só o mês se sabe. */
   ultimoPagamentoMes: string | null;
+  /** Ciclo do último pagamento lançado (para o poder apagar e lançar outra vez). */
+  ultimoPagamentoCiclo: string | null;
+  /** Id do lançamento «fixa-…» do último pagamento lançado, quando existe. */
+  ultimoLancamentoId: string | null;
 }
 
 export function estadosDespesasFixas(fixas: DespesaFixa[], lancamentos: Lancamento[], hoy: string, cambioEstimado = 0, apagadas: Set<string> = new Set()): DespesaFixaEstado[] {
@@ -760,6 +771,8 @@ export function estadosDespesasFixas(fixas: DespesaFixa[], lancamentos: Lancamen
       estado: pendente ? "a_pagar" : pagaAEspera || cicloJaPago ? "paga" : "aguarda",
       ultimoPagamentoDia: ultimoPagamento?.dia ?? null,
       ultimoPagamentoMes: ultimoPagamento ? null : mesAntigo,
+      ultimoPagamentoCiclo: ultimoPagamento?.ciclo ?? null,
+      ultimoLancamentoId: ultimoPagamento ? `fixa-${f.id}-${ultimoPagamento.ciclo}` : (ultimoAntigo?.id ?? null),
     });
   }
   const ordem = { a_pagar: 0, paga: 1, aguarda: 2 } as const;
