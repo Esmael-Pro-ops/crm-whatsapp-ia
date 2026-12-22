@@ -14,7 +14,7 @@ import { configuracionActiva } from "./configuracion-servidor";
 import { entradaParaAgente } from "./entrada-agente";
 import { explicar, explicarClaude, type ErrorExplicado } from "./errores";
 import { avisarLlegada, avisarLlegadaFallida, marcarEscribiendo } from "./eventos";
-import { esMensajeDeLaWeb, fuenteDeReferido, FUENTE_WEB } from "./fuente";
+import { combinarFuenteLanding, esMensajeDeLaWeb, fuenteDeLanding, fuenteDeReferido, FUENTE_WEB } from "./fuente";
 import { log, logAviso, logError, recortar } from "./log";
 import { conPresentacion, crearLead, enmascararTelefono, idDeLead, necesitaPresentacion, pideBaja, pideBorrarDatos } from "./negocio";
 import { detectarSpam } from "./spam";
@@ -109,18 +109,35 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const nuevo = !previo;
 
     const entrada: Mutacion[] = [];
+    // A linha de origem das landing pages pode vir em qualquer mensagem de texto do lote.
+    const fuenteLanding = lote.mensajes
+      .filter((m) => m.tipo === "texto")
+      .map((m) => fuenteDeLanding(m.texto))
+      .find(Boolean);
     if (previo) {
       // Un cliente que ya existía y vuelve por un anuncio: su clic nuevo (ctwa_clid) es el que
       // vale para atribuir la próxima compra, así que la fuente se actualiza.
       const fuenteNueva = fuenteDeReferido(primero.referido);
       if (fuenteNueva?.ctwaClid || fuenteNueva?.anuncioId) {
-        entrada.push({ t: "fuente", leadId, fuente: fuenteNueva, ts: primero.ts });
+        // Se a mesma mensagem também trouxer a linha da landing page, guarda-se ao lado
+        // do clique, sem o substituir.
+        const fuente = fuenteLanding ? combinarFuenteLanding(fuenteNueva, fuenteLanding) : fuenteNueva;
+        entrada.push({ t: "fuente", leadId, fuente, ts: primero.ts });
+      } else if (fuenteLanding) {
+        // Cliente antigo que encomenda pela landing page: regista a origem sem apagar
+        // um ctwa_clid/anuncioId já guardado (combinarFuenteLanding trata disso).
+        entrada.push({ t: "fuente", leadId, fuente: combinarFuenteLanding(previo.fuente, fuenteLanding), ts: primero.ts });
       }
     }
     if (!previo) {
       // Sin nombre de perfil se guarda la máscara: el nombre sale en la terminal; el teléfono entero está en `telefono`.
-      // El anuncio de Meta manda; si no, el mensaje que escribe solo el botón de la web dice que viene de ella.
-      const fuente = fuenteDeReferido(primero.referido) ?? (primero.tipo === "texto" && esMensajeDeLaWeb(primero.texto, mensajeWeb(config)) ? { ...FUENTE_WEB } : undefined);
+      // El anuncio de Meta manda; a linha da landing page junta-se a ele ou, sozinha, é a fonte.
+      const fuenteReferido = fuenteDeReferido(primero.referido);
+      const fuente = fuenteReferido
+        ? fuenteLanding
+          ? combinarFuenteLanding(fuenteReferido, fuenteLanding)
+          : fuenteReferido
+        : fuenteLanding ?? (primero.tipo === "texto" && esMensajeDeLaWeb(primero.texto, mensajeWeb(config)) ? { ...FUENTE_WEB } : undefined);
       entrada.push({
         t: "lead",
         lead: crearLead({

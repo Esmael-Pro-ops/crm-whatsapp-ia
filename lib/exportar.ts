@@ -1,5 +1,5 @@
 import { ZONA } from "./agenda";
-import { vinoDeLaWeb } from "./fuente";
+import { textoFuente, vinoDeLaWeb } from "./fuente";
 import { esEjemplo } from "./negocio";
 import { MONEDAS, simboloMoneda, type Moneda } from "./regional";
 import type { Lead, OrigenLead } from "./tipos";
@@ -64,7 +64,7 @@ export function csvDeLeads(leads: Lead[], o?: { vocabulario?: Vocabulario; zona?
       l.nombre,
       esEjemplo(l) ? "(ejemplo)" : `+${l.telefono}`,
       l.perfilNombre,
-      vinoDeLaWeb(l) ? "Tu web, por WhatsApp" : (LLEGO_POR[l.origen] ?? l.origen),
+      l.fuente?.landing ? textoFuente(l.fuente) : vinoDeLaWeb(l) ? "Tu web, por WhatsApp" : (LLEGO_POR[l.origen] ?? l.origen),
       etapas[l.estado].nombre + (l.silenciadoEn ? " · no quiere mensajes" : ""),
       l.zona,
       l.email,

@@ -7,6 +7,7 @@ import type { FuenteLead, Lead, ReferidoMeta } from "./tipos";
 const MAX_VALOR = 100;
 const MAX_PLATAFORMA = 40;
 const MAX_CTWA_CLID = 1024;
+const MAX_LANDING_VALOR = 80;
 
 const PAGADO = new Set(["cpc", "ppc", "paid", "paid_social", "paidsocial", "ads", "ad", "cpm", "display"]);
 const DE_META = new Set(["facebook", "fb", "instagram", "ig", "meta"]);
@@ -94,6 +95,80 @@ export function fuenteDeReferido(r?: ReferidoMeta): FuenteLead | undefined {
   return undefined;
 }
 
+
+const LANDINGS: Record<string, { codigo: "LP-PRETO" | "LP-MULATO"; nome: string }> = {
+  "LP-PRETO": { codigo: "LP-PRETO", nome: "Sabão Preto" },
+  "LP-MULATO": { codigo: "LP-MULATO", nome: "Sabão Mulato" },
+};
+
+/** Um valor da linha de origem: sem separadores nem quebras, espaços colapsados e ≤ 80. */
+function valorLanding(texto: string): string | undefined {
+  const limpo = texto
+    .replace(/[|\r\n\t]+/g, " ")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_LANDING_VALOR)
+    .trim();
+  return limpo || undefined;
+}
+
+/**
+ * A origem que as landing pages da E.I Store põem no fim da mensagem do WhatsApp:
+ * «Origem: Landing page Sabão Preto (LP-PRETO) | Campanha: X | Criativo: Y | Conjunto: Z».
+ * Só os dois códigos conhecidos contam; qualquer outro LP é ignorado, sem origem inventada.
+ */
+export function fuenteDeLanding(texto: string | undefined): FuenteLead | undefined {
+  if (typeof texto !== "string" || !texto) return undefined;
+  for (const linha of texto.split(/\r?\n/)) {
+    const m = linha.match(/^\s*Origem\s*:\s*Landing page\s+.+?\((LP-[A-Z-]+)\)\s*(?:\|(.*))?$/i);
+    if (!m) continue;
+    const landing = LANDINGS[m[1].toUpperCase()];
+    if (!landing) continue;
+    const fuente: FuenteLead = { tipo: "web", landing: landing.codigo };
+    for (const parte of (m[2] ?? "").split("|")) {
+      const campo = parte.match(/^\s*(Campanha|Criativo|Conjunto)\s*:\s*(.+?)\s*$/i);
+      if (!campo) continue;
+      const valor = valorLanding(campo[2]);
+      if (!valor) continue;
+      const chave = campo[1].toLowerCase();
+      if (chave === "campanha" && !fuente.campana) fuente.campana = valor;
+      else if (chave === "criativo" && !fuente.criativo) fuente.criativo = valor;
+      else if (chave === "conjunto" && !fuente.conjunto) fuente.conjunto = valor;
+    }
+    return fuente;
+  }
+  return undefined;
+}
+
+/**
+ * Junta a origem da landing page à fonte que já existia. Um clique direto de anúncio
+ * (ctwa_clid/anuncioId) é mais forte para a atribuição da Meta: nunca é apagado nem
+ * substituído; a landing page e os UTM entram ao lado. Sem clique forte, a encomenda
+ * mais recente manda na landing/campanha/criativo/conjunto.
+ */
+export function combinarFuenteLanding(actual: FuenteLead | undefined, landing: FuenteLead): FuenteLead {
+  if (!actual) return landing;
+  const forte = Boolean(actual.ctwaClid || actual.anuncioId);
+  if (forte) {
+    return {
+      ...actual,
+      landing: landing.landing,
+      ...(actual.campana || !landing.campana ? {} : { campana: landing.campana }),
+      ...(actual.criativo || !landing.criativo ? {} : { criativo: landing.criativo }),
+      ...(actual.conjunto || !landing.conjunto ? {} : { conjunto: landing.conjunto }),
+    };
+  }
+  return {
+    ...actual,
+    tipo: actual.tipo === "web" || !actual.tipo ? "web" : actual.tipo,
+    landing: landing.landing,
+    ...(landing.campana ? { campana: landing.campana } : {}),
+    ...(landing.criativo ? { criativo: landing.criativo } : {}),
+    ...(landing.conjunto ? { conjunto: landing.conjunto } : {}),
+  };
+}
+
 /** La fuente de quien escribe con el botón de WhatsApp de la web. */
 export const FUENTE_WEB: FuenteLead = Object.freeze({ tipo: "web" }) as FuenteLead;
 
@@ -119,12 +194,22 @@ export function esMensajeDeLaWeb(texto: string | undefined, mensaje: string): bo
 
 /** El cliente empezó a escribir por WhatsApp desde el botón de tu web. */
 export function vinoDeLaWeb(lead: Pick<Lead, "origen" | "fuente"> | undefined): boolean {
-  return lead?.origen === "whatsapp" && lead.fuente?.tipo === "web";
+  return lead?.origen === "whatsapp" && lead.fuente?.tipo === "web" && !lead.fuente.landing;
 }
 
 /** «Anuncio de Meta · Otoño», «Google», «Instagram», «Recomendación», «Directo»… Sin fuente, "". */
 export function textoFuente(f?: FuenteLead): string {
   if (!f) return "";
+  if (f.landing) {
+    const nome = LANDINGS[f.landing]?.nome;
+    const partes = [
+      `Landing page${nome ? ` ${nome}` : ""} (${f.landing})`,
+      ...(f.campana ? [`Campanha: ${f.campana}`] : []),
+      ...(f.criativo ? [`Criativo: ${f.criativo}`] : []),
+      ...(f.conjunto ? [`Conjunto: ${f.conjunto}`] : []),
+    ];
+    return partes.join(" · ");
+  }
   switch (f.tipo) {
     case "anuncio": {
       const detalle = f.campana ?? f.anuncio;

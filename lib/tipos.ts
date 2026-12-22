@@ -50,6 +50,9 @@ export interface FuenteLead {
   anuncio?: string;    // titular del anuncio de clic a WhatsApp, ≤ 100
   anuncioId?: string;  // id del anuncio en Meta (source_id del clic a WhatsApp), ≤ 40
   ctwaClid?: string;   // id del clic a WhatsApp (referral.ctwa_clid), sin hashear; lo usa la Conversions API
+  landing?: "LP-PRETO" | "LP-MULATO"; // landing page da E.I Store que trouxe a conversa
+  criativo?: string;   // utm_content da landing page, ≤ 80
+  conjunto?: string;   // utm_term da landing page, ≤ 80
 }
 
 export interface Hueco {

@@ -3,7 +3,7 @@
 import { BellOff, ChevronDown, Contact, LoaderCircle, Paperclip, Pin, PinOff, PowerOff, Reply, SendHorizontal, ShoppingBag, Smile, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { esperaDecisaoContacto } from "@/lib/contacto-telemovel";
-import { vinoDeLaWeb } from "@/lib/fuente";
+import { textoFuente, vinoDeLaWeb } from "@/lib/fuente";
 import { textoVentana, ventana24h, volvioAEscribir } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
@@ -65,7 +65,7 @@ function useReloj(activo: boolean): number {
 
 function Chip({ children, title }: { children: React.ReactNode; title?: string }) {
   return (
-    <span title={title} className="inline-flex h-[18px] shrink-0 items-center gap-1 rounded-[5px] bg-fondo px-1.5 text-[11px] leading-4 font-medium text-tinta/75">
+    <span title={title} className="inline-flex h-[18px] max-w-full shrink items-center gap-1 truncate rounded-[5px] bg-fondo px-1.5 text-[11px] leading-4 font-medium text-tinta/75">
       {children}
     </span>
   );
@@ -99,6 +99,7 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
           </h2>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="text-[13px] leading-[18px] text-secundario tabular-nums">{linea}</p>
+            {lead.fuente?.landing && <Chip title={textoFuente(lead.fuente)}>{textoFuente(lead.fuente)}</Chip>}
             {ejemplo && <Chip>Exemplo</Chip>}
             {lead.silenciadoEn && (
               <Chip>

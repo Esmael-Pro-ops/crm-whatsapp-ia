@@ -37,6 +37,7 @@ function aplicar(m: Mutacion): void {
   } else if (m.t === "actividad" && !bd.actividad.has(m.id)) bd.actividad.set(m.id, m.texto);
   else if (m.t === "respuesta" && lead.msPrimeraRespuesta === undefined) lead.msPrimeraRespuesta = m.ms;
   else if (m.t === "dato") lead.datos[m.campo] = m.valor;
+  else if (m.t === "fuente") lead.fuente = { ...(lead.fuente ?? {}), ...structuredClone(m.fuente) } as Lead["fuente"];
 }
 
 vi.mock("./bd", () => ({
@@ -452,6 +453,37 @@ describe("procesarLote", () => {
     });
     await procesar(lote("Hola Estudio de reformas, quiero cita!"));
     expect(leadGuardado()?.fuente).toEqual({ tipo: "web" });
+  });
+
+
+  it("landing page: cliente novo guarda LP e UTM da linha de origem", async () => {
+    await procesar(lote("Quero encomendar\nOrigem: Landing page Sabão Preto (LP-PRETO) | Campanha: natal-preto | Criativo: video-1 | Conjunto: benguela"));
+    expect(leadGuardado()?.fuente).toEqual({
+      tipo: "web",
+      landing: "LP-PRETO",
+      campana: "natal-preto",
+      criativo: "video-1",
+      conjunto: "benguela",
+    });
+  });
+
+  it("landing page: cliente antigo regista a origem sem apagar o clique do anúncio", async () => {
+    existente({ fuente: { tipo: "anuncio", plataforma: "Meta", anuncioId: "120", ctwaClid: "ARclic123" } });
+    await procesar(lote("Quero outro pote\nOrigem: Landing page Sabão Mulato (LP-MULATO) | Campanha: natal-mulato | Criativo: foto-1"));
+    expect(leadGuardado()?.fuente).toEqual({
+      tipo: "anuncio",
+      plataforma: "Meta",
+      anuncioId: "120",
+      ctwaClid: "ARclic123",
+      landing: "LP-MULATO",
+      campana: "natal-mulato",
+      criativo: "foto-1",
+    });
+  });
+
+  it("landing page: código desconhecido não inventa origem", async () => {
+    await procesar(lote("Quero encomendar\nOrigem: Landing page Sabão Preto (LP-OUTRO) | Campanha: x"));
+    expect(leadGuardado()?.fuente).toBeUndefined();
   });
 
   it("resposta ao lembrete: «sim» confirma, agradece e a IA não mexe", async () => {
