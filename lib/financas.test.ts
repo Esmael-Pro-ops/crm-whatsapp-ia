@@ -9,6 +9,7 @@ import {
   calcularStock,
   calcularDinheiroLivre,
   dataCompleta,
+  ehDataCompleta,
   despesasFixasPendentes,
   despesasLancadasRecentes,
   estadosDespesasFixas,
@@ -221,7 +222,7 @@ describe("dashboard", () => {
     // Paga pelo «Paguei» a 17/12/2026: paga nesse dia e volta a 11/01/2027.
     const paga = [{ ...base, proximaData: "2027-01-11", pagamentos: [{ id: "p1", ciclo: "2026-12-05", mes: "2026-12", dia: "2026-12-17", valorKz: 10000 }] }];
     expect(estadosDespesasFixas(paga, [], "2026-12-17")).toMatchObject([
-      { estado: "paga", dataDevida: "2027-01-11", ultimoPagamentoDia: "2026-12-17", ultimoPagamentoMes: null },
+      { estado: "paga", dataDevida: "2027-01-11", ultimoPagamentoDia: "2026-12-17", ultimoPagamentoMes: null, ultimoPagamentoCiclo: "2026-12-05", ultimoLancamentoId: "fixa-net-2026-12-05" },
     ]);
     // No dia do regresso volta a ficar a pagar, guardando o último pagamento.
     expect(estadosDespesasFixas(paga, [], "2027-01-11")).toMatchObject([
@@ -230,8 +231,12 @@ describe("dashboard", () => {
     // Lançamento antigo: só o mês se sabe, o dia do pagamento não se inventa.
     const antiga = [l({ id: "fixa-net-2026-12", data: "2026-12-05", valor: 10000 })];
     expect(estadosDespesasFixas([base], antiga, "2026-12-17")).toMatchObject([
-      { estado: "paga", dataDevida: "2026-12-30", ultimoPagamentoDia: null, ultimoPagamentoMes: "2026-12" },
+      { estado: "paga", dataDevida: "2026-12-30", ultimoPagamentoDia: null, ultimoPagamentoMes: "2026-12", ultimoLancamentoId: "fixa-net-2026-12" },
     ]);
+    // Data completa tem de existir no calendário.
+    expect(ehDataCompleta("2026-12-31")).toBe(true);
+    expect(ehDataCompleta("2026-02-30")).toBe(false);
+    expect(ehDataCompleta("31/12/2026")).toBe(false);
     // Ainda por começar: fica a pagar na primeira data devida.
     expect(estadosDespesasFixas([{ ...base, desde: "2027-01" }], [], "2026-12-17")).toMatchObject([{ estado: "aguarda", dataDevida: "2027-01-05" }]);
   });

@@ -3,6 +3,7 @@ import {
   CATEGORIA_PAGAMENTO_ENTREGADOR,
   CONFIG_FINANCAS,
   despesasFixasPendentes,
+  ehDataCompleta,
   somarDias,
   type ConfigFinancas,
   type Lancamento,
@@ -3225,6 +3226,8 @@ export async function pagarDespesaFixa(
     ciclo: string;
     /** AAAA-MM confirmado. */
     mes: string;
+    /** AAAA-MM-DD do pagamento escolhido pelo dono; sem ele, hoje. É dele que contam os 25 dias. */
+    diaPagamento?: string;
     valorKz: number;
     usdCentimos?: number;
     cambio?: number;
@@ -3234,7 +3237,8 @@ export async function pagarDespesaFixa(
   ts = Date.now(),
 ): Promise<ResultadoPagamentoDespesaFixa> {
   const valorKz = Math.round(entrada.valorKz);
-  if (!entrada.id || !/^\d{4}-\d{2}-\d{2}$/.test(entrada.ciclo) || !/^\d{4}-\d{2}$/.test(entrada.mes) || !(valorKz > 0)) return { estado: "conflito" };
+  const diaPagamento = entrada.diaPagamento ?? hoy;
+  if (!entrada.id || !ehDataCompleta(entrada.ciclo) || !/^\d{4}-\d{2}$/.test(entrada.mes) || !ehDataCompleta(diaPagamento) || !(valorKz > 0)) return { estado: "conflito" };
   const chave = limparChave(entrada.chaveIdempotencia);
   let resultado: ResultadoPagamentoDespesaFixa = { estado: "nao_pendente" };
   await transaccion(async (c) => {
@@ -3262,19 +3266,21 @@ export async function pagarDespesaFixa(
     const lancamentos = (await c.filas<FilaLancamento>("SELECT * FROM lancamentos WHERE id LIKE $1", [`fixa-${fixa.id}-%`])).map(aLancamento);
     const pendente = despesasFixasPendentes([fixa], lancamentos, hoy, 0, new Set(config.fixasApagadas)).find((p) => p.ciclo === entrada.ciclo);
     if (!pendente) return;
-    const proximaData = somarDias(hoy, 25);
+    // A data escolhida manda: «Pago em» é ela e o regresso conta 25 dias a partir dela.
+    const proximaData = somarDias(diaPagamento, 25);
     const pagamento: PagamentoDespesaFixa = {
       id: `fixa-pag-${fixa.id}-${entrada.ciclo}`,
       ciclo: entrada.ciclo,
       mes: entrada.mes,
-      dia: hoy,
+      dia: diaPagamento,
       valorKz,
       ...(entrada.usdCentimos && entrada.usdCentimos > 0 ? { usdCentimos: Math.round(entrada.usdCentimos) } : {}),
       ...(entrada.cambio && entrada.cambio > 0 ? { cambio: Math.round(entrada.cambio * 100) / 100 } : {}),
       ...(chave ? { chaveIdempotencia: chave } : {}),
     };
-    // O lançamento entra no mês confirmado; se é o mês corrente, com a data de hoje.
-    const dataLancamento = entrada.mes === hoy.slice(0, 7) ? hoy : `${entrada.mes}-01`;
+    // O lançamento entra no mês confirmado, com a data completa do pagamento quando ela
+    // cai nesse mês; se o mês confirmado é outro, entra no dia 1 dele (como antes).
+    const dataLancamento = entrada.mes === diaPagamento.slice(0, 7) ? diaPagamento : `${entrada.mes}-01`;
     await c.ejecutar(
       `INSERT INTO lancamentos (id, tipo, data, descricao, categoria, fornecedor, produto, quantidade, valor, criado_em)
        VALUES ($1, 'despesa', $2, $3, $4, '', '', 0, $5, $6) ON CONFLICT (id) DO NOTHING`,
@@ -3291,6 +3297,53 @@ export async function pagarDespesaFixa(
   });
   if (resultado.estado === "pago") avisarCambio("leads");
   return resultado;
+}
+
+
+/**
+ * Apagar o último pagamento lançado de uma despesa fixa (o dono lançou-o por engano, ex.:
+ * como se não tivesse pago): sai o lançamento «fixa-…» e o registo do pagamento, os totais
+ * recalculam por derivarem dos lançamentos, e o ciclo volta a ficar a pagar para ele o lançar
+ * outra vez já com a data completa — sem ficar bloqueado em fixasApagadas. Só o último
+ * pagamento se apaga por aqui; os anteriores são histórico.
+ */
+export async function apagarPagamentoDespesaFixa(id: string, lancamentoId: string): Promise<boolean> {
+  if (!id || !lancamentoId.startsWith(`fixa-${id}-`)) return false;
+  let apagou = false;
+  await transaccion(async (c) => {
+    await c.ejecutar("INSERT INTO financas_config (id, dados) VALUES (1, $1) ON CONFLICT (id) DO NOTHING", [json(CONFIG_FINANCAS)]);
+    const [f] = await c.filas<{ dados: Partial<ConfigFinancas> }>("SELECT dados FROM financas_config WHERE id = 1 FOR UPDATE");
+    const config: ConfigFinancas = { ...CONFIG_FINANCAS, ...(f?.dados ?? {}) };
+    const fixa = config.despesasFixas.find((x) => x.id === id);
+    if (!fixa) return;
+    const pagamentos = [...(fixa.pagamentos ?? [])].sort((a, b) => a.dia.localeCompare(b.dia));
+    const ultimo = pagamentos.at(-1) ?? null;
+    const lancamentos = (await c.filas<FilaLancamento>("SELECT * FROM lancamentos WHERE id LIKE $1", [`fixa-${id}-%`])).map(aLancamento);
+    const alvo = lancamentos.find((l) => l.id === lancamentoId) ?? null;
+    const cicloAlvo = ultimo && lancamentoId === `fixa-${id}-${ultimo.ciclo}` ? ultimo.ciclo : null;
+    if (!alvo && !cicloAlvo) return;
+    // Só o último: um lançamento antigo com pagamento mais recente depois dele não se apaga aqui.
+    if (!cicloAlvo && ultimo) return;
+    if (!cicloAlvo && alvo && lancamentos.some((l) => l.data > alvo.data)) return;
+    const sufixo = lancamentoId.slice(`fixa-${id}-`.length);
+    const ciclo = cicloAlvo ?? (ehDataCompleta(sufixo) ? sufixo : /^\d{4}-\d{2}$/.test(sufixo) ? `${sufixo}-${String(Math.min(Math.max(1, fixa.dia || 1), 28)).padStart(2, "0")}` : null);
+    if (!ciclo) return;
+    if (alvo) await c.ejecutar("DELETE FROM lancamentos WHERE id = $1", [lancamentoId]);
+    const nova: ConfigFinancas = {
+      ...config,
+      // O ciclo apagado volta a ficar a pagar (não fica em fixasApagadas a bloquear).
+      fixasApagadas: config.fixasApagadas.filter((x) => x !== lancamentoId && x !== `fixa-${id}-${ciclo}` && x !== `fixa-${id}-${ciclo.slice(0, 7)}`),
+      despesasFixas: config.despesasFixas.map((x) =>
+        x.id === id
+          ? { ...x, proximaData: ciclo, pagamentos: pagamentos.filter((p) => p.ciclo !== ciclo) }
+          : x,
+      ),
+    };
+    await c.ejecutar("UPDATE financas_config SET dados = $1::text::jsonb WHERE id = 1", [json(nova)]);
+    apagou = true;
+  });
+  if (apagou) avisarCambio("leads");
+  return apagou;
 }
 
 // ---- Pagos a los entregadores ----

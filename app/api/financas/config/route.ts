@@ -1,6 +1,6 @@
 import { guardarConfigFinancas, leerConfigFinancas, leerEntregasDomicilio, leerGastoAnuncios, leerLancamentos, leerPagamentosEntregador } from "@/lib/bd";
 import { caixa } from "@/lib/financas";
-import type { DespesaFixa } from "@/lib/financas";
+import { ehDataCompleta, type DespesaFixa } from "@/lib/financas";
 
 export const dynamic = "force-dynamic";
 
@@ -91,8 +91,13 @@ export async function POST(request: Request) {
           : 0;
     if (moeda === "USD" && !(usdCentimos > 0 && usdCentimos <= 100_000_000)) return erro("Escreve o valor em dólares");
     if (moeda === "KZ" && (typeof f.valor !== "number" || !(f.valor > 0 && f.valor <= 1_000_000_000))) return erro("Escreve o valor em Kz");
-    if (typeof f.dia !== "number" || !Number.isInteger(f.dia) || f.dia < 1 || f.dia > 28) return erro("O dia do mês vai de 1 a 28");
-    if (typeof f.desde !== "string" || !MES.test(f.desde)) return erro("Escolhe a partir de que mês");
+    // Data completa (dia, mês e ano) em que fica a pagar; sem ela, o dia/mês antigos.
+    const data = typeof (f as { data?: unknown }).data === "string" && (f as { data?: string }).data ? (f as { data: string }).data : undefined;
+    if (data !== undefined && !ehDataCompleta(data)) return erro("Escolhe a data completa em que fica a pagar (dia, mês e ano)");
+    const dia = data ? Number(data.slice(8, 10)) : f.dia;
+    const desde = data ? data.slice(0, 7) : f.desde;
+    if (typeof dia !== "number" || !Number.isInteger(dia) || dia < 1 || dia > 31) return erro("Escolhe a data completa em que fica a pagar (dia, mês e ano)");
+    if (typeof desde !== "string" || !MES.test(desde)) return erro("Escolhe a partir de que mês");
     const id = typeof f.id === "string" && /^[a-z0-9]{1,20}$/.test(f.id) ? f.id : Math.random().toString(36).slice(2, 10);
     const existente = atual.despesasFixas.find((x) => x.id === id);
     const nova: DespesaFixa = {
@@ -100,12 +105,13 @@ export async function POST(request: Request) {
       descricao,
       categoria: typeof f.categoria === "string" ? f.categoria.slice(0, 60) : "Outras",
       valor: moeda === "KZ" ? Math.round(f.valor as number) : (existente?.valor ?? 0),
-      dia: f.dia,
-      desde: f.desde,
+      dia,
+      desde,
       moeda,
       ...(moeda === "USD" ? { valorUsdCentimos: usdCentimos } : {}),
-      // Editar não apaga o histórico nem o próximo ciclo; uma nova fica a pagar no seu dia.
-      proximaData: existente?.proximaData ?? `${f.desde}-${String(f.dia).padStart(2, "0")}`,
+      // Com data completa escolhida, é ela que manda no próximo ciclo. Sem ela, editar não
+      // apaga o histórico nem o próximo ciclo; uma nova fica a pagar no seu dia.
+      proximaData: data ?? existente?.proximaData ?? `${desde}-${String(Math.min(dia, 28)).padStart(2, "0")}`,
       ...(existente?.pagamentos ? { pagamentos: existente.pagamentos } : {}),
     };
     cambios.despesasFixas = [...atual.despesasFixas.filter((x) => x.id !== nova.id), nova];
