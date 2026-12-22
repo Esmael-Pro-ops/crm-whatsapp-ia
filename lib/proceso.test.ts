@@ -13,6 +13,7 @@ const bd = vi.hoisted(() => ({
   guardadas: [] as Mutacion[][],
   actividad: new Map<string, string>(),
   lembrete: null as { chave: string; entregaId: string } | null,
+  estadosEntregas: [] as string[],
   respostasLembrete: [] as { chave: string; entregaId: string; resposta: string }[],
 }));
 
@@ -50,6 +51,8 @@ vi.mock("./bd", () => ({
   leerReservas: vi.fn(async () => []),
   leerCatalogoEntregasActivo: vi.fn(async () => null),
   leerPedidoActivo: vi.fn(async () => null),
+  estadosEntregasDoLead: vi.fn(async () => bd.estadosEntregas),
+  fotosDosProdutos: vi.fn(async () => ({})),
   mensajesDeClientesDesde: vi.fn(async () =>
     [...bd.leads.values()].flatMap((l) => l.mensajes.filter((m) => m.de === "cliente").map((m) => ({ telefono: l.telefono, texto: m.texto, ts: m.ts }))),
   ),
@@ -152,6 +155,7 @@ beforeEach(() => {
   bd.actividad.clear();
   bd.lembrete = null;
   bd.respostasLembrete.length = 0;
+  bd.estadosEntregas = [];
   vi.clearAllMocks();
   vi.mocked(configuracionActiva).mockImplementation(async () => configuracion());
   vi.mocked(ejecutarAgente).mockResolvedValue(respuesta("¡Hola! ¿Qué quieres reformar?"));
@@ -472,5 +476,59 @@ describe("procesarLote", () => {
     );
     expect(avisarComercial).toHaveBeenCalled();
     expect(ejecutarAgente).not.toHaveBeenCalled();
+  });
+
+  // ---- Reprocesso ao devolver ao assistente ----
+
+  function loteReprocesso(): Lote {
+    const agora = Date.now();
+    existente({
+      estado: "conversacion",
+      mensajes: [
+        { id: "c1", de: "cliente", texto: "Têm óleo mupeque?", ts: agora - 3_600_000 },
+        { id: "a1", de: "agente", texto: "Entendido, vou passar a conversa a alguém da equipa.", ts: agora - 3_500_000 },
+      ],
+    });
+    return {
+      loteId: "lote-devolver",
+      telefono: TELEFONO,
+      mensajes: [{ wamid: "c1", telefono: TELEFONO, nombrePerfil: "", tipo: "texto", texto: "Têm óleo mupeque?", ts: agora - 3_600_000 }],
+      reprocesso: { pendenteIds: ["c1"] },
+    };
+  }
+
+  it("devolver ao assistente: responde já ao pendente, sem duplicar a mensagem do cliente", async () => {
+    vi.mocked(ejecutarAgente).mockResolvedValue(respuesta("Sim, temos óleo mupeque. Queres que entregue hoje?"));
+    await procesar(loteReprocesso());
+    expect(enviados()).toHaveLength(1);
+    expect(enviados()[0]).toContain("Sim, temos óleo mupeque. Queres que entregue hoje?");
+    expect(vi.mocked(ejecutarAgente).mock.calls[0][0].reprocessoPendente).toBe(true);
+    expect(leadGuardado()?.mensajes.filter((m) => m.id === "c1")).toHaveLength(1);
+  });
+
+  it("devolver: se a equipa já respondeu entretanto, não duplica", async () => {
+    const lote = loteReprocesso();
+    leadGuardado()?.mensajes.push({ id: "m1", de: "agente", texto: "Sim, temos.", ts: Date.now() - 60_000, manual: true });
+    await procesar(lote);
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    expect(enviarTexto).not.toHaveBeenCalled();
+  });
+
+  it("devolver: com entrega registada não responde já", async () => {
+    bd.estadosEntregas = ["agendada"];
+    await procesar(loteReprocesso());
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    expect(enviarTexto).not.toHaveBeenCalled();
+  });
+
+  it("devolver: se não sabe resolver, volta a pessoa uma vez, sem loop", async () => {
+    vi.mocked(ejecutarAgente).mockResolvedValue(
+      respuesta("Vou confirmar com a equipa e já te respondo por aqui.", [{ t: "estado", leadId: LEAD_ID, estado: "persona", ts: Date.now(), motivo: "Produto sem catálogo" }], { persona: "Produto sem catálogo" }),
+    );
+    await procesar(loteReprocesso());
+    expect(enviarTexto).toHaveBeenCalledTimes(1);
+    expect(ejecutarAgente).toHaveBeenCalledTimes(1);
+    expect(leadGuardado()?.estado).toBe("persona");
+    expect(avisarComercial).toHaveBeenCalled();
   });
 });

@@ -1629,6 +1629,28 @@ export async function leerPedidoActivo(leadId: string): Promise<EntregaDomicilio
   return f ? (await juntarEstadoLembrete([aEntregaDomicilio(f)]))[0] : null;
 }
 
+/** Os estados de todas as entregas de um cliente, para decidir sem carregar as entregas inteiras. */
+export async function estadosEntregasDoLead(leadId: string): Promise<string[]> {
+  const filasEstados = await filas<{ estado: string }>("SELECT estado FROM entregas_domicilio WHERE lead_id = $1", [leadId]);
+  return filasEstados.map((f) => f.estado);
+}
+
+/**
+ * Reclama a única tentativa de responder já ao pendente ao devolver a conversa ao assistente:
+ * a linha de atividade com esta chave só entra uma vez, por isso cliques repetidos ou duas
+ * devoluções ao mesmo tempo não geram duas respostas ao mesmo pendente. A chave leva o momento
+ * em que a conversa passou a pessoa: se voltar a passar e for devolvida outra vez, é outra
+ * devolução e pode tentar de novo.
+ */
+export async function reclamarRespostaAoDevolver(leadId: string, chave: string, ts: number): Promise<boolean> {
+  const [reclamada] = await filas<{ id: string }>(
+    `INSERT INTO actividad (id, lead_id, texto, ts) VALUES ($1, $2, $3, $4)
+     ON CONFLICT DO NOTHING RETURNING id`,
+    [chave, leadId, "Devolvido ao assistente: a responder ao que ficou pendente", ts],
+  );
+  return !!reclamada;
+}
+
 /** A entrega fechada mais recente do cliente (entregue/cancelada/remarcada), para a análise da
  * conversa saber que esse acordo já acabou e não o voltar a agendar ao reler o histórico. */
 export async function leerUltimaEntregaFechada(leadId: string): Promise<EntregaDomicilio | null> {

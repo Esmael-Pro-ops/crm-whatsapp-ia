@@ -263,4 +263,9 @@ export interface Lote {
   loteId: string;
   telefono: string;
   mensajes: Entrante[];
+  /**
+   * Reprocesso do pendente ao devolver a conversa ao assistente: as mensagens já estavam guardadas
+   * e o processo revalida (resposta manual entretanto, janela, entrega) antes de responder.
+   */
+  reprocesso?: { pendenteIds: string[] };
 }

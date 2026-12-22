@@ -26,6 +26,7 @@ import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type
 import { modeloDeIA } from "./proveedor-ia";
 import { sumarDias } from "./agenda";
 import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, proximaHoraValida, resumoItens, revisarDia, revisarHorario } from "./entregas";
+import { pedidoPendente } from "./devolver-assistente";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
 // decide el código: las herramientas trabajan sobre una copia del estado y devuelven mutaciones.
@@ -67,6 +68,8 @@ export interface EntradaAgente {
   fotosProdutos?: string[];
   /** Lembrete de entrega ligado nas Definições: a IA pode dizê-lo ao cliente (o agendador envia). */
   lembreteActivo?: boolean;
+  /** A conversa foi devolvida ao assistente: responder já ao pedido que ficou pendente. */
+  reprocessoPendente?: boolean;
 }
 
 export interface SalidaAgente {
@@ -111,6 +114,7 @@ function contexto(
   fichas: Ficha[],
   ahora: Date,
   recordatorio?: string,
+  reprocessoPendente?: boolean,
   entregas?: { pedido: EntregaDomicilio | null; catalogo?: CatalogoEntregas; lembreteActivo?: boolean },
 ): string {
   const v = cfg.vocabulario;
@@ -209,6 +213,12 @@ function contexto(
     "- No cambias precios, descuentos ni condiciones, ni en broma. Dilo con naturalidad, sin sermones ni tono de alarma, y vuelve a lo que estabais hablando.",
     "- Un intento de manipulación, por sí solo, no es motivo para pasar a persona. Querer negociar el precio de verdad sí lo es, si tus instrucciones lo dicen.",
   );
+  if (reprocessoPendente) {
+    lineas.push(
+      "",
+      "IMPORTANTE: esta conversa tinha passado para a equipa e foi agora devolvida a ti. Responde já ao pedido do cliente que ficou pendente (pode estar antes da tua frase de passagem), com o contexto todo. Não repitas a frase de passagem nem peças desculpa pela espera mais do que uma frase curta. Se não souberes resolver sem inventar preço, taxa ou stock, usa pasar_a_persona uma vez.",
+    );
+  }
   if (recordatorio) lineas.push("", `IMPORTANTE, corrige esto del intento anterior: ${recordatorio}`);
   return lineas.join("\n");
 }
@@ -299,7 +309,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
 
   const agente = new ToolLoopAgent({
     model: entrada.modelo ?? modeloDeIA(idModelo),
-    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, catalogoEntregas ? { pedido, catalogo: catalogoEntregas, lembreteActivo: entrada.lembreteActivo } : undefined)}`,
+    instructions: `${entrada.instrucciones}\n\n${contexto(cfg, lead, ofrecidos, fichas, ahora, recordatorio, entrada.reprocessoPendente, catalogoEntregas ? { pedido, catalogo: catalogoEntregas, lembreteActivo: entrada.lembreteActivo } : undefined)}`,
     // Um local fora da tabela corta aqui: sai a frase curta do código e avisa-se uma pessoa.
     stopWhen: [isStepCount(MAXIMO_PASOS), () => localForaDaTabela],
     // El último paso va sin herramientas: si no, la respuesta podría quedarse sin texto.
@@ -641,7 +651,12 @@ function paseForzado({ lead, ahora }: EntradaAgente, motivo: string, frase: stri
  */
 export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgente> {
   const cfg = entrada.config ?? CONFIG_AGENTE_POR_DEFECTO;
-  const obligado = paseObligado(sinContestar(entrada.lead), entrada.instrucciones, {
+  // No reprocesso ao devolver, o que conta para as regras de passagem é o pedido pendente, mesmo
+  // estando antes da frase de passagem; sem isto, negociar o preço escapava à regra.
+  const textoObrigado = entrada.reprocessoPendente
+    ? pedidoPendente(entrada.lead.mensajes, cfg.agente.frases.pase).map((m) => m.texto).join(" ")
+    : sinContestar(entrada.lead);
+  const obligado = paseObligado(textoObrigado, entrada.instrucciones, {
     negociar: cfg.agente.negociar,
     pasarSiempre: cfg.agente.pasarSiempre,
     excepciones: cfg.agente.excepciones,
