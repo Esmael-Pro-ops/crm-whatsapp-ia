@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esMensajeDeLaWeb, fuenteDeReferido, fuenteDeUtm, textoFuente, vinoDeLaWeb } from "./fuente";
+import { combinarFuenteLanding, esMensajeDeLaWeb, fuenteDeLanding, fuenteDeReferido, fuenteDeUtm, textoFuente, vinoDeLaWeb } from "./fuente";
 
 describe("fuenteDeUtm: una fila de la tabla por prueba", () => {
   it("sin ningún parámetro reconocido, o sin objeto: ninguna fuente", () => {
@@ -111,6 +111,45 @@ describe("fuenteDeReferido", () => {
   it("sin anuncio no hay fuente, y el titular se recorta a 100", () => {
     expect(fuenteDeReferido(undefined)).toBeUndefined();
     expect(fuenteDeReferido({ source_type: "ad", headline: "t".repeat(150) })?.anuncio).toHaveLength(100);
+  });
+});
+
+
+describe("fuenteDeLanding: a linha de origem das landing pages", () => {
+  it("reconhece LP-PRETO e LP-MULATO, com campanha, criativo e conjunto", () => {
+    expect(fuenteDeLanding("Quero encomendar\nOrigem: Landing page Sabão Preto (LP-PRETO)")).toEqual({ tipo: "web", landing: "LP-PRETO" });
+    expect(
+      fuenteDeLanding("Olá\nOrigem: Landing page Sabão Mulato (LP-MULATO) | Campanha: natal-mulato | Criativo: video-antes-depois | Conjunto: benguela-25-44"),
+    ).toEqual({ tipo: "web", landing: "LP-MULATO", campana: "natal-mulato", criativo: "video-antes-depois", conjunto: "benguela-25-44" });
+  });
+
+  it("sem linha, com código desconhecido ou apagada pelo cliente: nenhuma origem", () => {
+    expect(fuenteDeLanding("Quero encomendar um pote")).toBeUndefined();
+    expect(fuenteDeLanding("Origem: Landing page Sabão Preto (LP-OUTRO) | Campanha: x")).toBeUndefined();
+    expect(fuenteDeLanding(undefined)).toBeUndefined();
+  });
+
+  it("limpa e limita valores, ignora segmentos desconhecidos e duplicados", () => {
+    const larga = "a".repeat(120);
+    const f = fuenteDeLanding(
+      `Origem: Landing page Sabão Preto (LP-PRETO) | Campanha: ${larga} | Campanha: segunda | Foo: bar | Criativo:  video   novo `,
+    );
+    expect(f?.campana).toHaveLength(80);
+    expect(f?.criativo).toBe("video novo");
+    expect(f).not.toHaveProperty("foo");
+  });
+
+  it("combinar com clique forte preserva ctwa_clid/anuncioId e junta a landing", () => {
+    const actual = { tipo: "anuncio" as const, plataforma: "Meta", anuncioId: "120", ctwaClid: "ARclic123", campana: "original" };
+    const landing = fuenteDeLanding("Origem: Landing page Sabão Preto (LP-PRETO) | Campanha: lp | Criativo: v1")!;
+    expect(combinarFuenteLanding(actual, landing)).toEqual({ ...actual, landing: "LP-PRETO", criativo: "v1" });
+  });
+
+  it("textoFuente mostra landing, campanha, criativo e conjunto", () => {
+    expect(textoFuente({ tipo: "web", landing: "LP-MULATO", campana: "natal", criativo: "v1", conjunto: "benguela" })).toBe(
+      "Landing page Sabão Mulato (LP-MULATO) · Campanha: natal · Criativo: v1 · Conjunto: benguela",
+    );
+    expect(vinoDeLaWeb({ origen: "whatsapp", fuente: { tipo: "web", landing: "LP-PRETO" } })).toBe(false);
   });
 });
 
