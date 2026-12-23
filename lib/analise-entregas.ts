@@ -4,7 +4,7 @@ import { fechaEn, sumarDias } from "./agenda";
 import { guardarCatalogoEntregas, guardarMutaciones, leadsAtendidosPorPessoaDesde, leadsComMensagensDesde, leerCatalogoEntregasActivo, leerLead, leerPedidoActivo, leerUltimaEntregaFechada, marcarAnalise, ultimaAnalise } from "./bd";
 import { comZonaAprendida, extrairLocalAprendido } from "./aprender-local";
 import { configuracionActiva } from "./configuracion-servidor";
-import { calcularEntrega, type CatalogoEntregas, type Entrega, horaValida, nomeDoDia, resumoItens, revisarDia } from "./entregas";
+import { calcularEntrega, type CatalogoEntregas, diaFechado, type Entrega, horaValida, nomeDoDia, resumoItens, revisarDia } from "./entregas";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { log, logError } from "./log";
 import { esEjemplo } from "./negocio";
@@ -53,7 +53,7 @@ function transcricao(lead: Lead, zona: string): string {
 function instrucoes(cat: CatalogoEntregas, pedido: Entrega | null, hoy: string, fechada?: Entrega | null): string {
   const dias = Array.from({ length: 8 }, (_, i) => {
     const d = sumarDias(hoy, i);
-    return `${i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(d)} (${nomeDoDia(d)}) = ${d}`;
+    return `${i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(d)} (${nomeDoDia(d)}) = ${d}${diaFechado(d) ? " (loja fechada pelo Natal: sem entregas)" : ""}`;
   });
   return [
     "Analisas uma conversa de WhatsApp de uma loja que vende com entrega e pagamento na entrega.",
@@ -101,6 +101,9 @@ export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | 
   const h = (d.hora ?? (d.dia && d.dia !== pedido?.dia ? "" : (pedido?.hora ?? ""))).trim();
   const local = (d.local ?? pedido?.local ?? "").trim();
   if (!dia || revisarDia(dia, hoy)) return nada("dia inválido ou passado");
+  // Natal 25/26: a análise nunca agenda nem remarca para dia fechado. Confirmar local/hora de
+  // uma entrega antiga já marcada para esse dia não a move: fica como está, decide o dono.
+  if (diaFechado(dia) && dia !== pedido?.dia) return nada("loja fechada pelo Natal (25 e 26)");
   if (!horaValida(h)) return nada("hora inválida");
   // Un sitio que no está en la tabla no impide apuntarla: queda con el local por confirmar.
   let r = calcularEntrega({ producto: produto, cantidad: quantidade, local: local || undefined }, cat);

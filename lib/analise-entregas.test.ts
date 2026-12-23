@@ -72,6 +72,15 @@ describe("aplicarDecisao", () => {
     expect(aplicarDecisao(decisao({ acao: "remarcar", certeza: "baixa", local: "Lobito" }), lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10).mutaciones).toEqual([]);
   });
 
+  it("Natal: análise não agenda nem remarca para 25/26; 28 agenda", () => {
+    for (const dia of ["2026-12-25", "2026-12-26"]) {
+      const r = aplicarDecisao(decisao({ dia }), lead, null, CATALOGO_POR_DEFECTO, "2026-12-23", 1);
+      expect(r.mutaciones).toEqual([]);
+      expect(r.resultado.detalhe).toContain("Natal");
+    }
+    expect(aplicarDecisao(decisao({ dia: "2026-12-28" }), lead, null, CATALOGO_POR_DEFECTO, "2026-12-23", 1).resultado.feito).toBe("agendada");
+  });
+
   it("un local que no está en la tabla queda por confirmar, guardando lo que dijo", () => {
     const { mutaciones } = aplicarDecisao(decisao({ local: "Huambo" }), lead, null, CATALOGO_POR_DEFECTO, HOY, 1);
     expect(mutaciones[0]).toMatchObject({ entrega: { local: "Huambo", localPorConfirmar: true, taxa: 0 } });
@@ -92,7 +101,11 @@ describe("analisarConversa", () => {
       { t: "mensaje", leadId: lead.id, mensaje: { id: "m1", de: "cliente", texto: "Quero 1 sabão preto quarta às 15h no Lobito", ts: ahora - 3000 } },
       { t: "mensaje", leadId: lead.id, mensaje: { id: "m2", de: "agente", texto: "Combinado, quarta às 15h", ts: ahora - 2000, manual: true } },
     ]);
-    const dia = new Date(ahora + 2 * 86_400_000).toISOString().slice(0, 10);
+    // Dia aberto daqui a 2 dias (salta domingo e o Natal 25/26, que a análise recusa).
+    let dia = new Date(ahora + 2 * 86_400_000).toISOString().slice(0, 10);
+    while (new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 || dia === "2026-12-25" || dia === "2026-12-26") {
+      dia = new Date(Date.parse(`${dia}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    }
     const decidir = vi.fn(async () => decisao({ dia }));
     expect((await analisarConversa(lead.id, { decidir })).feito).toBe("agendada");
     expect((await leerEntregasDomicilio()).map((e) => [e.estado, e.dia, e.total])).toEqual([["agendada", dia, 9000]]);

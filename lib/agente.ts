@@ -25,7 +25,7 @@ import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
 import { cap, formas, nombresInternos, normalizarClave, seccionesDelPrompt, type Sustantivo } from "./vocabulario";
 import { modeloDeIA } from "./proveedor-ia";
 import { sumarDias } from "./agenda";
-import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, proximaHoraValida, resumoItens, revisarDia, revisarHorario } from "./entregas";
+import { buscarProducto, calcularEntrega, type CatalogoEntregas, type Entrega as EntregaDomicilio, diaFechado, HORARIO_ENTREGAS, horaValida, importesDeCalculo, nomeDoDia, normalizarTexto, proximaHoraValida, resumoItens, revisarDia, revisarHorario } from "./entregas";
 import { pedidoPendente } from "./devolver-assistente";
 
 // El modelo solo conversa. Qué huecos hay, qué está reservado y qué piso se puede visitar lo
@@ -102,7 +102,7 @@ function proximosDias(ahora: Date, zona: string): string[] {
   return Array.from({ length: 7 }, (_, i) => {
     const dia = sumarDias(hoy, i);
     const nome = i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(dia);
-    const semEntregas = revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
+    const semEntregas = diaFechado(dia) ? " (loja fechada pelo Natal: sem entregas; retoma segunda 28)" : revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
     return `  - ${nome}${i <= 1 ? ` (${nomeDoDia(dia)})` : ""}: ${dia}${semEntregas}`;
   });
 }

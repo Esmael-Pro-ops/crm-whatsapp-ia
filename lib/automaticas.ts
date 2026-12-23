@@ -13,7 +13,7 @@
 //   hora, às 09:00 do dia). Fora da janela de 24 h, só com a template «lembrete_entrega» aprovada.
 
 import { fechaEn, momentoDeHueco, sumarDias } from "./agenda";
-import { normalizarTexto, resumoItens, type Entrega } from "./entregas";
+import { diaFechado, normalizarTexto, resumoItens, type Entrega } from "./entregas";
 import { ventana24h } from "./hilo";
 import type { Lead } from "./tipos";
 
@@ -35,7 +35,7 @@ function momento(fecha: string, hora: string): number {
 /** Se o instante cai em horário de atendimento (seg–sáb 09:00–17:00 de Luanda). */
 export function emHorarioAtendimento(ts: number): boolean {
   const { fecha, hora } = fechaEn(new Date(ts), ZONA_LUANDA);
-  return (ATENDIMENTO.dias as readonly number[]).includes(diaSemana(fecha)) && hora >= ATENDIMENTO.desde && hora < ATENDIMENTO.hasta;
+  return !diaFechado(fecha) && (ATENDIMENTO.dias as readonly number[]).includes(diaSemana(fecha)) && hora >= ATENDIMENTO.desde && hora < ATENDIMENTO.hasta;
 }
 
 /** O próprio instante se já está em horário; senão a abertura seguinte (09:00 do próximo dia aberto). */
@@ -43,7 +43,7 @@ export function proximaAbertura(ts: number): number {
   if (emHorarioAtendimento(ts)) return ts;
   let { fecha } = fechaEn(new Date(ts), ZONA_LUANDA);
   for (let i = 0; i < 8; i++) {
-    if ((ATENDIMENTO.dias as readonly number[]).includes(diaSemana(fecha))) {
+    if (!diaFechado(fecha) && (ATENDIMENTO.dias as readonly number[]).includes(diaSemana(fecha))) {
       const abertura = momento(fecha, ATENDIMENTO.desde);
       if (abertura > ts) return abertura;
     }
@@ -147,6 +147,9 @@ export interface LembreteDevido {
  */
 export function lembreteDevido(entrega: Entrega, lead: Lead, agora: number): LembreteDevido | null {
   if (entrega.estado !== "agendada" || lead.ejemplo || lead.estado === "spam" || lead.silenciadoEn) return null;
+  // Natal (25 e 26 dez 2026): a loja fecha e o lembrete não dispara nesses dias, nem para uma
+  // entrega antiga ainda marcada para 25/26 (não se apaga nem remarca sozinha: decide o dono).
+  if (diaFechado(entrega.dia) || diaFechado(fechaEn(new Date(agora), ZONA_LUANDA).fecha)) return null;
   const abertura = momento(entrega.dia, ATENDIMENTO.desde);
   let devido: number;
   let limite: number;

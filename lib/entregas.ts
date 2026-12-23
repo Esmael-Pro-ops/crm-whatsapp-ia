@@ -258,6 +258,19 @@ export function revisarDia(dia: string, hoy: string): string {
 
 /** Cuándo se reparte: de lunes a sábado (0 = domingo), de 09:00 a 17:00. Lo decide el código, no el modelo. */
 export const HORARIO_ENTREGAS = { dias: [1, 2, 3, 4, 5, 6], desde: "09:00", hasta: "17:00" } as const;
+
+/**
+ * Exceção datada decidida por Esmael (2026-12-23): a E.I Store fecha no Natal,
+ * sexta 25 e sábado 26 de dezembro de 2026, e retoma segunda 28 no horário normal.
+ * Não é mudança permanente de horário: passadas estas datas, nada fica para desligar.
+ */
+export const DIAS_FECHADOS: readonly string[] = ["2026-12-25", "2026-12-26"];
+export const TEXTO_NATAL_CLIENTE =
+  "Fechamos dia 25 e 26 pelo Natal. A tua entrega pode ficar para segunda, dia 28: entrega gratuita em Benguela e pagas só na entrega. Confirmas para segunda?";
+
+export function diaFechado(dia: string): boolean {
+  return DIAS_FECHADOS.includes(dia);
+}
 const DIAS_PT = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"];
 
 export function diaDaSemana(dia: string): number {
@@ -275,6 +288,9 @@ export function nomeDoDia(dia: string): string {
  */
 export function revisarHorario(dia: string, hora: string, agora?: { fecha: string; hora: string }): string {
   const texto = `trabalhamos de segunda a sábado, das ${HORARIO_ENTREGAS.desde} às ${HORARIO_ENTREGAS.hasta}`;
+  if (diaFechado(dia)) {
+    return `${dia} a loja está fechada pelo Natal (fechamos dia 25 e 26, retomamos segunda 28): não fazemos entregas nesse dia. Não marques: diz ao cliente «${TEXTO_NATAL_CLIENTE}»`;
+  }
   if (!(HORARIO_ENTREGAS.dias as readonly number[]).includes(diaDaSemana(dia))) {
     return `${dia} é ${nomeDoDia(dia)}: não fazemos entregas nesse dia (${texto}). Não marques: diz-lho e pede outro dia.`;
   }
@@ -289,6 +305,7 @@ export function revisarHorario(dia: string, hora: string, agora?: { fecha: strin
 
 /** A próxima hora redonda de hoje ainda dentro do horário de entregas, ou null se já não há. */
 export function proximaHoraValida(agora: { fecha: string; hora: string }): string | null {
+  if (diaFechado(agora.fecha)) return null;
   if (!(HORARIO_ENTREGAS.dias as readonly number[]).includes(diaDaSemana(agora.fecha))) return null;
   if (agora.hora < HORARIO_ENTREGAS.desde) return HORARIO_ENTREGAS.desde;
   const seguinte = `${String(Number(agora.hora.slice(0, 2)) + 1).padStart(2, "0")}:00`;
@@ -314,6 +331,7 @@ export function erroRemarcar(
   if (dia === actual.dia && hora === actual.hora) {
     return "Escolhe um dia ou uma hora diferente da atual para remarcar.";
   }
+  if (diaFechado(dia)) return "A loja fecha dia 25 e 26 pelo Natal. Escolhe segunda, dia 28, ou outro dia aberto para remarcar.";
   if (dia < agora.fecha) return "Esse dia já passou. Escolhe um dia de hoje em diante para remarcar.";
   if (dia === agora.fecha && hora && hora <= agora.hora) {
     return `Hoje às ${hora} já passou (agora são ${agora.hora}). Escolhe uma hora ainda futura ou outro dia.`;
