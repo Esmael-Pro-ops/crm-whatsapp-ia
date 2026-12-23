@@ -83,6 +83,15 @@ describe("horário de atendimento (Luanda)", () => {
     expect(emHorarioAtendimento(luanda("2026-12-16", "08:59"))).toBe(false);
   });
 
+  it("Natal 25 e 26 fechados; abertura seguinte é segunda 28 às 09:00", () => {
+    expect(emHorarioAtendimento(luanda("2026-12-24", "10:00"))).toBe(true);
+    expect(emHorarioAtendimento(luanda("2026-12-25", "10:00"))).toBe(false);
+    expect(emHorarioAtendimento(luanda("2026-12-26", "10:00"))).toBe(false);
+    expect(emHorarioAtendimento(luanda("2026-12-28", "10:00"))).toBe(true);
+    expect(proximaAbertura(luanda("2026-12-24", "18:00"))).toBe(luanda("2026-12-28", "09:00"));
+    expect(proximaAbertura(luanda("2026-12-25", "10:00"))).toBe(luanda("2026-12-28", "09:00"));
+  });
+
   it("a abertura seguinte salta a noite e o domingo", () => {
     expect(proximaAbertura(luanda("2026-12-16", "18:00"))).toBe(luanda("2026-12-17", "09:00"));
     expect(proximaAbertura(luanda("2026-12-19", "18:00"))).toBe(luanda("2026-12-21", "09:00"));
@@ -164,6 +173,18 @@ describe("follow-up", () => {
   });
 });
 
+describe("follow-up no Natal", () => {
+  it("não dispara 25/26; vai na abertura de segunda 28 dentro das regras", () => {
+    const l = lead({}, [
+      msg("cliente", "Quero o Sabão Preto", luanda("2026-12-24", "10:00")),
+      msg("agente", "O Sabão Preto custa 6.000 Kz, com entrega grátis em Benguela e pagamento na entrega.", luanda("2026-12-24", "10:01")),
+    ]);
+    expect(followupDevido(l, [], luanda("2026-12-25", "10:00"), ["Sabão Preto"])).toBeNull();
+    expect(followupDevido(l, [], luanda("2026-12-26", "10:00"), ["Sabão Preto"])).toBeNull();
+    expect(followupDevido(l, [], luanda("2026-12-28", "09:05"), ["Sabão Preto"])).not.toBeNull();
+  });
+});
+
 describe("lembrete de entrega", () => {
   it("cerca de 2 h antes da hora marcada, dentro da janela em texto livre", () => {
     const l = lead({}, [msg("cliente", "Confirmo a morada", luanda("2026-12-16", "08:00"))]);
@@ -205,6 +226,16 @@ describe("lembrete de entrega", () => {
     expect(lembreteDevido(entrega(), lead({ silenciadoEn: agora }), agora)).toBeNull();
     expect(lembreteDevido(entrega({ estado: "cancelada" }), lead(), agora)).toBeNull();
     expect(lembreteDevido(entrega({ estado: "entregue" }), lead(), agora)).toBeNull();
+  });
+
+  it("Natal: lembrete não dispara dia 25/26, nem para entrega antiga marcada nesses dias; dia 28 normal", () => {
+    const l = lead({}, [msg("cliente", "Confirmo", luanda("2026-12-24", "10:00"))]);
+    const e25 = entrega({ dia: "2026-12-25", hora: "14:00", creadoEn: luanda("2026-12-23", "10:00") });
+    const e26 = entrega({ dia: "2026-12-26", hora: "14:00", creadoEn: luanda("2026-12-23", "10:00") });
+    expect(lembreteDevido(e25, l, luanda("2026-12-25", "12:30"))).toBeNull();
+    expect(lembreteDevido(e26, l, luanda("2026-12-26", "12:30"))).toBeNull();
+    const e28 = entrega({ dia: "2026-12-28", hora: "14:00", creadoEn: luanda("2026-12-23", "10:00") });
+    expect(lembreteDevido(e28, l, luanda("2026-12-28", "12:30"))).not.toBeNull();
   });
 
   it("texto confirma produto, local, valor e pede «confirmas?»", () => {

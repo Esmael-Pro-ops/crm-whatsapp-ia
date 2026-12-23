@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buscarZona, calcularEntrega, erroRemarcar, CATALOGO_POR_DEFECTO, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, trocaLocalEntrega, type CatalogoEntregas } from "./entregas";
+import { buscarZona, calcularEntrega, diaFechado, erroRemarcar, CATALOGO_POR_DEFECTO, proximaHoraValida, fundirCatalogo, horaValida, importesDeCalculo, revisarCatalogo, revisarDia, revisarHorario, trocaLocalEntrega, type CatalogoEntregas } from "./entregas";
 import { importesCitados } from "./guion";
 
 describe("zonas", () => {
@@ -86,6 +86,29 @@ describe("días, horas y catálogo", () => {
     expect(erroRemarcar(actual, "2026-12-07", null, agora)).toContain("diferente");
     expect(erroRemarcar(actual, "2026-12-07", "08:30", agora)).toContain("já passou");
     expect(erroRemarcar(actual, "2026-12-06", "16:00", agora)).toContain("já passou");
+  });
+
+  it("Natal 25 e 26 fechados: IA recusa e propõe segunda 28; 24 e 28 normais", () => {
+    expect(diaFechado("2026-12-25")).toBe(true);
+    expect(diaFechado("2026-12-26")).toBe(true);
+    expect(diaFechado("2026-12-24")).toBe(false);
+    expect(diaFechado("2026-12-28")).toBe(false);
+    for (const dia of ["2026-12-25", "2026-12-26"]) {
+      expect(revisarHorario(dia, "10:00")).toContain("Fechamos dia 25 e 26 pelo Natal");
+      expect(revisarHorario(dia, "")).toContain("segunda, dia 28");
+    }
+    expect(revisarHorario("2026-12-24", "10:00")).toBe("");
+    expect(revisarHorario("2026-12-28", "10:00")).toBe("");
+    expect(proximaHoraValida({ fecha: "2026-12-25", hora: "10:00" })).toBeNull();
+    expect(proximaHoraValida({ fecha: "2026-12-24", hora: "10:00" })).toBe("11:00");
+  });
+
+  it("remarcar para 25/26 recusa com mensagem clara; para 28 vale", () => {
+    const actual = { dia: "2026-12-24", hora: "10:00" };
+    const agora = { fecha: "2026-12-23", hora: "09:00" };
+    expect(erroRemarcar(actual, "2026-12-25", "10:00", agora)).toContain("fecha dia 25 e 26 pelo Natal");
+    expect(erroRemarcar(actual, "2026-12-26", null, agora)).toContain("segunda, dia 28");
+    expect(erroRemarcar(actual, "2026-12-28", "10:00", agora)).toBe("");
   });
 
   it("el catálogo por defecto es válido y uno roto no", () => {
