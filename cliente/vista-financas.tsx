@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, dataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TaxaAdicionalSemana, type TipoLancamento } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, dataCompleta, ehDataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TaxaAdicionalSemana, type TipoLancamento } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
@@ -122,6 +122,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
   // Um dia em concreto (opcional): o básico é o mês.
   const [dia, setDia] = useState<string | null>(null);
   const [escolherDia, setEscolherDia] = useState(false);
+  const [diaEscolhido, setDiaEscolhido] = useState("");
   const [d, setD] = useState<Dados | null>(null);
   const [saldoAberto, setSaldoAberto] = useState(false);
   const [empresaMinimizado, setEmpresaMinimizado] = useState(false);
@@ -168,6 +169,14 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
     setDia(null);
     setMes(mudarMes(mes, n));
   };
+  // Só aplica quando ele acaba de escrever (Enter, sair do campo ou «Ver»): aplicar a cada
+  // tecla fechava o campo no primeiro dígito — escrever 10 parava no dia 1.
+  const aplicarDia = () => {
+    if (!ehDataCompleta(diaEscolhido)) return;
+    setDia(diaEscolhido);
+    setMes(diaEscolhido.slice(0, 7));
+    setEscolherDia(false);
+  };
   return (
     <section className="flex flex-col gap-4" aria-label="Dashboard">
       <div className="flex flex-wrap items-center gap-2">
@@ -185,22 +194,47 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             Ver o mês <X className="size-3.5" aria-hidden />
           </button>
         ) : escolherDia ? (
-          <input
-            type="date"
-            autoFocus
-            defaultValue={d?.hoy}
-            onChange={(e) => {
-              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) {
-                setDia(e.target.value);
-                setMes(e.target.value.slice(0, 7));
-                setEscolherDia(false);
-              }
-            }}
-            onBlur={() => setEscolherDia(false)}
-            className="rounded-full border border-linea bg-white px-3 py-1.5 text-[14px]"
-          />
+          <span className="flex items-center gap-1.5">
+            <input
+              type="date"
+              autoFocus
+              value={diaEscolhido}
+              onChange={(e) => setDiaEscolhido(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") aplicarDia();
+                if (e.key === "Escape") setEscolherDia(false);
+              }}
+              onBlur={() => (ehDataCompleta(diaEscolhido) ? aplicarDia() : setEscolherDia(false))}
+              aria-label="Dia a ver"
+              className="rounded-full border border-linea bg-white px-3 py-1.5 text-[14px]"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={aplicarDia}
+              className="cursor-pointer rounded-full bg-tinta px-3 py-2 text-[13px] font-medium text-white"
+            >
+              Ver
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setEscolherDia(false)}
+              aria-label="Cancelar escolha do dia"
+              className="cursor-pointer rounded-full border border-linea bg-white p-2 hover:bg-lienzo"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          </span>
         ) : (
-          <button type="button" onClick={() => setEscolherDia(true)} className="flex cursor-pointer items-center gap-1.5 rounded-full border border-linea bg-white px-3 py-2 text-[13px] hover:bg-lienzo">
+          <button
+            type="button"
+            onClick={() => {
+              setDiaEscolhido(d?.hoy ?? `${mes}-01`);
+              setEscolherDia(true);
+            }}
+            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-linea bg-white px-3 py-2 text-[13px] hover:bg-lienzo"
+          >
             <CalendarDays className="size-4" aria-hidden /> Dia
           </button>
         )}

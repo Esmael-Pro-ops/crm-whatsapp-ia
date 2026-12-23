@@ -237,6 +237,9 @@ describe("dashboard", () => {
     expect(ehDataCompleta("2026-12-31")).toBe(true);
     expect(ehDataCompleta("2026-02-30")).toBe(false);
     expect(ehDataCompleta("31/12/2026")).toBe(false);
+    // Filtro de dia do Dashboard: dias de um e de dois dígitos, 1 a 31.
+    for (const dia of ["01", "09", "10", "22", "31"]) expect(ehDataCompleta(`2026-12-${dia}`)).toBe(true);
+    for (const invalida of ["2026-12-00", "2026-12-32", "2026-12-1", "dezembro", ""]) expect(ehDataCompleta(invalida)).toBe(false);
     // Ainda por começar: fica a pagar na primeira data devida.
     expect(estadosDespesasFixas([{ ...base, desde: "2027-01" }], [], "2026-12-17")).toMatchObject([{ estado: "aguarda", dataDevida: "2027-01-05" }]);
   });
