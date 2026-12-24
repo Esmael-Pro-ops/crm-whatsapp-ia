@@ -776,9 +776,9 @@ function BotaoMinimizar({ titulo, minimizado, alternar, claro = false }: { titul
       aria-expanded={!minimizado}
       aria-label={minimizado ? `Maximizar ${titulo}` : `Minimizar ${titulo}`}
       onClick={alternar}
-      className={`ml-auto cursor-pointer rounded-full p-1 ${claro ? "text-white/80 hover:bg-white/10" : "hover:bg-lienzo"}`}
+      className={`ml-auto cursor-pointer rounded-full p-1 ${claro ? "text-[#ffffff] hover:bg-[#ffffff]/15" : "hover:bg-lienzo"}`}
     >
-      <ChevronDown aria-hidden className={`size-5 transition-transform ${claro ? "" : "text-secundario"} ${minimizado ? "" : "rotate-180"}`} />
+      <ChevronDown aria-hidden strokeWidth={claro ? 2.75 : undefined} className={`size-5 transition-transform ${claro ? "text-[#ffffff]" : "text-secundario"} ${minimizado ? "" : "rotate-180"}`} />
     </button>
   );
 }
