@@ -783,6 +783,85 @@ export interface ReparticaoSaldo {
  * entregador move o valor de «com os entregadores» para «em mão comigo»; depositar move de
  * «em mão» para «na conta».
  */
+/**
+ * Quanto do dinheiro que entrou na conta ainda lá está, seguindo os movimentos por ordem
+ * de data. As saídas sem origem registada (despesas, compras, carregamento RedotPay,
+ * pagamentos aos entregadores) assumem-se pagas do físico primeiro NA DATA em que
+ * aconteceram; só o que passar do físico desse momento sai da conta. Os pagamentos à
+ * Meta saem da conta primeiro. Assim, entradas antigas na conta já gastas não
+ * reaparecem (regressão 2026-12-24: depositar 17 622 arrastou todo o «Com a empresa»
+ * para a conta, porque a repartição somava depósitos e fechos desde sempre), e um
+ * depósito novo faz a conta subir exatamente o valor depositado.
+ */
+export function contaCronologica(d: {
+  entregas: Entrega[];
+  lancamentos: Lancamento[];
+  pagamentos: { valor: number; ts: number }[];
+  gastoAnuncios: GastoDia[];
+  config: ConfigFinancas;
+  depositos: { valor: number; ts: number }[];
+}): number {
+  type Movimento = { ts: number; ordem: number; fisico?: number; conta?: number; transferencia?: number; saida?: number; saidaConta?: number };
+  const diaTs = (dia: string) => Date.parse(`${dia}T12:00:00Z`) || 0;
+  const movimentos: Movimento[] = [];
+  for (const e of d.entregas) {
+    if (e.estado !== "entregue") continue;
+    // Dinheiro (ou sem registo): físico. Transferência e TPA: conta (o fecho do TPA só
+    // reclassifica o pendente, que a repartição já desconta à parte).
+    if (e.pagamento === "transferencia" || e.pagamento === "tpa") movimentos.push({ ts: diaTs(e.dia), ordem: 0, conta: e.total });
+    else movimentos.push({ ts: diaTs(e.dia), ordem: 0, fisico: e.total });
+  }
+  for (const l of d.lancamentos) {
+    const ts = l.criadoEm || diaTs(l.data);
+    if (l.tipo === "entrada") movimentos.push({ ts, ordem: 0, conta: l.valor });
+    else if (l.tipo === "compra" && l.categoria !== CATEGORIA_STOCK_INICIAL) movimentos.push({ ts, ordem: 2, saida: l.valor });
+    else if (l.tipo === "despesa" && l.categoria !== CATEGORIA_PAGAMENTO_ENTREGADOR) movimentos.push({ ts, ordem: 2, saida: l.valor });
+    else if (l.tipo === "redotpay" && l.valor > 0) movimentos.push({ ts, ordem: 2, saida: l.valor });
+  }
+  for (const p of d.pagamentos) movimentos.push({ ts: p.ts, ordem: 2, saida: p.valor });
+  for (const dep of d.depositos) movimentos.push({ ts: dep.ts, ordem: 1, transferencia: dep.valor });
+  // Anúncios: os pagamentos à Meta (sem RedotPay, que já saiu no carregamento) saem da
+  // conta na data do pagamento; o resto da saída de caixa dos anúncios (gasto antigo sem
+  // pagamento registado) sai na data do último gasto que ele cobre.
+  const pagamentosMeta = (d.config.pagamentosMeta ?? []).filter((p) => !p.redotpay);
+  for (const p of pagamentosMeta) movimentos.push({ ts: diaTs(p.dia), ordem: 2, saidaConta: p.kz });
+  const restoAnuncios = custoDosAnuncios(d.gastoAnuncios, d.config, "9999-12-31").saidaCaixa - pagamentosMeta.reduce((s, p) => s + p.kz, 0);
+  if (restoAnuncios > 0) {
+    const ultimoPagamento = pagamentosMeta.map((p) => p.dia).sort().at(-1);
+    const diasGasto = d.gastoAnuncios.map((g) => g.dia).filter((dia) => !ultimoPagamento || dia <= ultimoPagamento).sort();
+    movimentos.push({ ts: diaTs(diasGasto.at(-1) ?? ultimoPagamento ?? "1970-01-01"), ordem: 2, saidaConta: restoAnuncios });
+  }
+  const acerto = d.config.acertoCaixa;
+  if (acerto && acerto.ajuste !== 0) {
+    if (acerto.ajuste > 0) movimentos.push({ ts: acerto.em, ordem: 0, fisico: acerto.ajuste });
+    else movimentos.push({ ts: acerto.em, ordem: 2, saida: -acerto.ajuste });
+  }
+  let fisico = 0;
+  let conta = 0;
+  for (const m of movimentos.sort((a, b) => a.ts - b.ts || a.ordem - b.ordem)) {
+    if (m.fisico) fisico += m.fisico;
+    if (m.conta) conta += m.conta;
+    if (m.transferencia) { fisico -= m.transferencia; conta += m.transferencia; }
+    if (m.saida) {
+      const doFisico = Math.min(Math.max(0, fisico), m.saida);
+      fisico -= doFisico;
+      const resto = m.saida - doFisico;
+      const daConta = Math.min(Math.max(0, conta), resto);
+      conta -= daConta;
+      fisico -= resto - daConta;
+    }
+    if (m.saidaConta) {
+      const daConta = Math.min(Math.max(0, conta), m.saidaConta);
+      conta -= daConta;
+      const resto = m.saidaConta - daConta;
+      const doFisico = Math.min(Math.max(0, fisico), resto);
+      fisico -= doFisico;
+      conta -= resto - doFisico;
+    }
+  }
+  return Math.max(0, Math.round(conta * 100) / 100);
+}
+
 export function repartirSaldo(d: {
   saldoCaixa: number;
   /** Dinheiro em mão com os entregadores (só pagamento em dinheiro). */
@@ -797,22 +876,28 @@ export function repartirSaldo(d: {
   fechoPendente?: number;
   /** Total já fechado no TPA (caiu na conta), desde sempre. */
   fechosTpa?: number;
+  /**
+   * Quanto das entradas na conta ainda lá está, pela ordem dos movimentos
+   * (contaCronologica). Sem isto, vale a soma de depósitos e fechos desde sempre —
+   * que faz entradas antigas já gastas reaparecerem; as rotas passam sempre este valor.
+   */
+  contaCronologica?: number;
 }): ReparticaoSaldo {
   const fechoPendente = d.fechoPendente ?? 0;
   const emMaoBruto = d.recebidoDosEntregadores + d.dinheiroSemEntregador - d.depositos;
   const naContaBruta = d.saldoCaixa - d.comEntregadores - emMaoBruto - fechoPendente;
-  // A conta nunca fica negativa. E as entradas reais na conta (depósitos «Depositei» +
-  // fechos TPA realizados) nunca desaparecem da repartição: quando as saídas sem origem
-  // registada (despesas, compras, anúncios) esgotam o resto bancário, assumem-se pagas do
-  // físico primeiro, para depositar fazer sempre «Na conta bancária» subir e «Com a
-  // empresa» baixar o mesmo valor. Antes disto, com o resto esgotado, depositar não mexia
-  // em nada no ecrã (regressão reportada em 2026-12-24). As quatro parcelas somam sempre
+  // A conta nunca fica negativa. E o dinheiro que entrou na conta e ainda lá está
+  // (contaCronologica: depósitos, fechos, transferências e TPA, menos as saídas que
+  // tiveram de sair da conta na data em que aconteceram) nunca desaparece da repartição:
+  // depositar faz sempre «Na conta bancária» subir e «Com a empresa» baixar o mesmo
+  // valor, sem arrastar o resto do físico nem fazer reaparecer entradas antigas já
+  // gastas (duas regressões reportadas em 2026-12-24). As quatro parcelas somam sempre
   // o saldo, sem inventar dinheiro. (Se o próprio saldo for menor que o dinheiro com os
   // entregadores mais o pendente, «com a empresa» fica negativo: é o défice real, mostrado
   // em vez de escondido.)
   const disponivel = d.saldoCaixa - d.comEntregadores - fechoPendente;
-  const entradasNaConta = Math.max(0, d.depositos) + Math.max(0, d.fechosTpa ?? 0);
-  const naConta = Math.round(Math.max(naContaBruta, Math.min(entradasNaConta, Math.max(0, disponivel))) * 100) / 100;
+  const entradasNaConta = d.contaCronologica ?? Math.max(0, d.depositos) + Math.max(0, d.fechosTpa ?? 0);
+  const naConta = Math.round(Math.max(naContaBruta, Math.min(Math.max(0, entradasNaConta), Math.max(0, disponivel))) * 100) / 100;
   return {
     comEntregadores: d.comEntregadores,
     emMaoComigo: Math.round((disponivel - naConta) * 100) / 100,

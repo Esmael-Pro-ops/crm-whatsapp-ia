@@ -19,6 +19,7 @@ import { configuracionActiva } from "@/lib/configuracion-servidor";
 import {
   caixa,
   calcularDashboard,
+  contaCronologica,
   calcularDinheiroLivre,
   calcularStock,
   cambioDoDia,
@@ -123,6 +124,7 @@ export async function GET(request: Request) {
         depositos: empresa.depositos,
         fechoPendente: fechoTpa.pendente,
         fechosTpa: fechoTpa.fechos,
+        contaCronologica: contaCronologica({ entregas, lancamentos, pagamentos, gastoAnuncios, config, depositos: empresa.movimentosDepositos }),
       }),
       ultimosDepositos: empresa.ultimosDepositos,
       ultimosFechosTpa: fechoTpa.ultimosFechos,
