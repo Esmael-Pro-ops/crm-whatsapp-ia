@@ -40,7 +40,7 @@ import {
   remarcarEntregaDomicilio,
 } from "./bd";
 import { CATALOGO_POR_DEFECTO, trocaLocalEntrega, type Entrega } from "./entregas";
-import { ganhosDosEntregadores } from "./financas";
+import { calcularStock, criarAjusteStock, ganhosDosEntregadores } from "./financas";
 import { crearLead } from "./negocio";
 
 const lead = crearLead({ telefono: "244923000000", perfilId: "p", perfilNombre: "E.I Store", nombre: "Ana", origen: "whatsapp", creadoEn: 1 });
@@ -233,6 +233,22 @@ describe("limpeza e finanças na base de dados", () => {
     expect((await leerLancamentos({ desde: "2026-12-01", hasta: "2026-12-31" })).map((x) => [x.fornecedor, x.quantidade, x.valor])).toEqual([["Mercado", 10, 30000]]);
     expect(await apagarLancamento("l1")).toBe(true);
     expect(await leerLancamentos()).toEqual([]);
+  });
+
+  it("ajuste direto de stock guarda na base: 5 → 0 regista a saída e relê 0", async () => {
+    const { guardarLancamento, leerLancamentos } = await import("./bd");
+    await guardarLancamento({ id: "c1", tipo: "compra", data: "2026-12-20", descricao: "", categoria: "", fornecedor: "Mercado", produto: "Clareador labial", quantidade: 5, valor: 5000, criadoEm: 1 });
+    const ajuste = criarAjusteStock(await leerLancamentos(), [], ["Clareador labial"], "Clareador labial", 0, "2026-12-24", 100);
+    if (typeof ajuste === "string" || !ajuste.lancamento) throw new Error("ajuste devia registar a saída");
+    expect(ajuste).toMatchObject({ antes: 5, depois: 0, diferenca: -5 });
+    await guardarLancamento(ajuste.lancamento);
+    const relidos = await leerLancamentos();
+    expect(relidos.find((l) => l.tipo === "ajuste")).toMatchObject({ produto: "Clareador labial", quantidade: -5, valor: 0 });
+    expect(calcularStock(relidos, [], ["Clareador labial"])[0].stock).toBe(0);
+    // O reinício entre testes não apaga lançamentos: limpar os deste teste.
+    const { apagarLancamento } = await import("./bd");
+    expect(await apagarLancamento(ajuste.lancamento.id)).toBe(true);
+    expect(await apagarLancamento("c1")).toBe(true);
   });
 });
 
