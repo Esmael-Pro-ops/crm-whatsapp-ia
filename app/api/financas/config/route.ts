@@ -34,14 +34,10 @@ export async function POST(request: Request) {
   }
   if (typeof c.apagarCambio === "string") cambios.cambio = atual.cambio.filter((y) => y.desde !== c.apagarCambio);
   if (c.pagamentoMeta !== undefined) {
-    // Um pagamento à Meta: os dólares comprados nesse dia e o que custaram em Kz.
-    const x = c.pagamentoMeta as { dia?: unknown; usd?: unknown; kz?: unknown };
-    if (typeof x?.dia !== "string" || !DIA.test(x.dia)) return erro("Escolhe o dia do pagamento");
-    // Sem dólares: paga tudo o que estava por pagar até esse dia.
-    if (x.usd !== undefined && x.usd !== null && (typeof x.usd !== "number" || !(x.usd >= 0 && x.usd <= 1_000_000))) return erro("Os dólares não são válidos");
-    if (typeof x.kz !== "number" || !(x.kz > 0 && x.kz <= 10_000_000_000)) return erro("Escreve quantos Kz te custaram");
-    const novo = { id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, dia: x.dia, usd: typeof x.usd === "number" ? Math.round(x.usd * 100) : 0, kz: Math.round(x.kz) };
-    cambios.pagamentosMeta = [...atual.pagamentosMeta, novo].slice(-500);
+    // Um só caminho de pagamento à Meta: em dólares, a sair do saldo RedotPay
+    // (/api/financas/redotpay). O registo manual antigo em Kz já não se aceita, para não
+    // haver duas fontes nem dupla contagem. Pagamentos antigos continuam a contar.
+    return erro("Regista o pagamento à Meta em dólares, em «Pagamentos à Meta» — sai do saldo RedotPay");
   }
   if (c.saldoCaixaReal !== undefined) {
     // O dinheiro contado agora: a diferença para o calculado fica como acerto.
@@ -76,7 +72,12 @@ export async function POST(request: Request) {
     cambios.cargasEntregador = [...atual.cargasEntregador, nova].slice(-1000);
   }
   if (typeof c.apagarCarga === "string") cambios.cargasEntregador = atual.cargasEntregador.filter((x) => x.id !== c.apagarCarga);
-  if (typeof c.apagarPagamentoMeta === "string") cambios.pagamentosMeta = atual.pagamentosMeta.filter((p) => p.id !== c.apagarPagamentoMeta);
+  if (typeof c.apagarPagamentoMeta === "string") {
+    // Pagamento RedotPay apaga-se pelo movimento (devolve os dólares); aqui só os antigos.
+    const alvo = atual.pagamentosMeta.find((p) => p.id === c.apagarPagamentoMeta);
+    if (alvo?.redotpay) return erro("Esse pagamento saiu do saldo RedotPay: apaga-o no Histórico RedotPay");
+    cambios.pagamentosMeta = atual.pagamentosMeta.filter((p) => p.id !== c.apagarPagamentoMeta);
+  }
   if (c.despesaFixa !== undefined) {
     const f = c.despesaFixa as Partial<DespesaFixa> & { valorUsd?: unknown };
     const descricao = typeof f?.descricao === "string" ? f.descricao.trim().slice(0, 120) : "";
