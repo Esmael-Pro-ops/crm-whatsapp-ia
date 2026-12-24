@@ -235,6 +235,40 @@ describe("dashboard", () => {
     ]);
   });
 
+  it("RedotPay reorganizado: $8 a 1.265 + $8 a 1.300, pagar $4 à Meta custa 5.130 Kz ao câmbio médio", () => {
+    const hoje = "2026-12-24";
+    const caixaAntes = caixa({ lancamentos: lanc, entregas: ents, gastoAnuncios: [], config, pagamentos: [] });
+    const lucroAntes = calcularDashboard({ lancamentos: lanc, entregas: ents, gastoAnuncios: [], config }, "2026-12-01", "2026-12-31").lucro;
+    const c1 = criarMovimentoRedotPay(lanc, { acao: "carregamento", dia: hoje, usd: 8, cambio: 1265, chaveIdempotencia: "carga-1265" }, hoje, 100);
+    if (typeof c1 === "string" || !c1.lancamento) throw new Error("primeiro carregamento devia registar");
+    // $8 × 1.265 = 10.120 Kz fora da caixa; lucro intacto (transferência).
+    expect(c1.lancamento.valor).toBe(10120);
+    const com1 = [...lanc, c1.lancamento];
+    expect(caixa({ lancamentos: com1, entregas: ents, gastoAnuncios: [], config, pagamentos: [] })).toBe(caixaAntes - 10120);
+    const c2 = criarMovimentoRedotPay(com1, { acao: "carregamento", dia: hoje, usd: 8, cambio: 1300, chaveIdempotencia: "carga-1300" }, hoje, 200);
+    if (typeof c2 === "string" || !c2.lancamento) throw new Error("segundo carregamento devia registar");
+    const com2 = [...com1, c2.lancamento];
+    expect(saldoRedotPayCentimos(com2)).toBe(1600);
+    // Câmbio médio ponderado dos $16 disponíveis: (10.120 + 10.400) / 16 = 1.282,5 — não o último.
+    expect(cambioMedioRedotPay(com2)).toBe(1282.5);
+    expect(calcularDashboard({ lancamentos: com2, entregas: ents, gastoAnuncios: [], config }, "2026-12-01", "2026-12-31").lucro).toBe(lucroAntes);
+    const caixaComCargas = caixa({ lancamentos: com2, entregas: ents, gastoAnuncios: [], config, pagamentos: [] });
+    expect(caixaComCargas).toBe(caixaAntes - 10120 - 10400);
+    // Pagar $4 à Meta (pelo sítio dos pagamentos, a sair do saldo): custo 4 × 1.282,5 = 5.130 Kz.
+    const pag = criarMovimentoRedotPay(com2, { acao: "pagamento", dia: hoje, usd: 4, chaveIdempotencia: "pag-meta-04" }, hoje, 300);
+    if (typeof pag === "string" || !pag.lancamento) throw new Error("pagamento devia registar");
+    expect(pag.pagamentoMeta).toMatchObject({ usd: 400, kz: 5130, redotpay: true });
+    const comPag = [...com2, pag.lancamento];
+    expect(saldoRedotPayCentimos(comPag)).toBe(1200);
+    const configPag = { ...config, pagamentosMeta: [...config.pagamentosMeta, pag.pagamentoMeta!] };
+    // Caixa intacta no pagamento; lucro baixa só pelo custo do pagamento.
+    expect(caixa({ lancamentos: comPag, entregas: ents, gastoAnuncios: [], config: configPag, pagamentos: [] })).toBe(caixaComCargas);
+    expect(calcularDashboard({ lancamentos: comPag, entregas: ents, gastoAnuncios: [], config: configPag }, "2026-12-01", "2026-12-31").lucro).toBe(lucroAntes - 5130);
+    // Sem saldo suficiente recusa e nada regista.
+    const grande = criarMovimentoRedotPay(comPag, { acao: "pagamento", dia: hoje, usd: 13, chaveIdempotencia: "pag-meta-13" }, hoje, 400);
+    expect(typeof grande === "string" && grande).toContain("Saldo RedotPay insuficiente");
+  });
+
   it("RedotPay: pagamento maior que o saldo recusa; ajuste acerta sem mexer na caixa; inválidos recusam", () => {
     const hoje = "2026-12-24";
     const carga = criarMovimentoRedotPay([], { acao: "carregamento", dia: hoje, usd: 20, cambio: 1200, chaveIdempotencia: "carga-0002" }, hoje, 100);

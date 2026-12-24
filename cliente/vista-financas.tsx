@@ -67,7 +67,7 @@ interface Dados {
   meta?: {
     porPagar: { usd: number; kz: number } | null;
     cambioAtual: number;
-    pagamentos: { id: string; dia: string; usd: number; kz: number; cambio: number }[];
+    pagamentos: { id: string; dia: string; usd: number; kz: number; cambio: number; redotpay?: boolean }[];
   };
 }
 
@@ -469,10 +469,13 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
             <NovoLancamento produtos={d.produtos} fornecedores={d.fornecedores} hoje={d.hoy} despesas={d.despesasLancadas ?? []} kz={kz} apagar={apagar} feito={carregar} />
           </Recolhivel>
           <Recolhivel id="meta" titulo="Pagamentos à Meta (anúncios)" detalhe={d.meta?.porPagar && d.meta.porPagar.kz > 0 ? `Por pagar: ${kz(d.meta.porPagar.kz)}` : undefined}>
-            <PagamentosMeta meta={d.meta} hoje={d.hoy} kz={kz} feito={carregar} />
+            <PagamentosMeta meta={d.meta} redotpay={d.redotpay} hoje={d.hoy} kz={kz} feito={carregar} />
           </Recolhivel>
           <Recolhivel id="redotpay" titulo="Saldo RedotPay" detalhe={dolar(d.redotpay?.saldoCentimos ?? 0)}>
             <SaldoRedotPay redotpay={d.redotpay} hoje={d.hoy} kz={kz} feito={carregar} />
+          </Recolhivel>
+          <Recolhivel id="historico-redotpay" titulo="Histórico RedotPay">
+            <HistoricoRedotPay redotpay={d.redotpay} kz={kz} feito={carregar} />
           </Recolhivel>
           <Recolhivel id="cargas" titulo="Produtos dados ao entregador">
             <CargasEntregador cargas={d.graficos?.cargas ?? []} produtos={d.produtos} hoje={d.hoy} repor={d.config.reporQuando} feito={carregar} />
@@ -493,25 +496,24 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 }
 
 /**
- * Saldo RedotPay em dólares, à parte do Saldo de caixa. Adicionar saldo desconta dólares ×
- * câmbio da caixa; registar pagamento à Meta tira dólares daqui sem mexer na caixa outra vez;
- * ajustar acerta o registado para o real da app. Histórico com Apagar para erros.
+ * Cartão Saldo RedotPay, sozinho: saldo em dólares à parte do Saldo de caixa, adicionar saldo
+ * (desconta dólares × câmbio da caixa) e ajustar para o real da app. O pagamento à Meta vive
+ * no sítio dos pagamentos e o histórico tem secção própria.
  */
 function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpay"]; hoje: string; kz: (n: number) => string; feito: () => Promise<void> }) {
   const [dia, setDia] = useState(hoje);
   const [usdCarga, setUsdCarga] = useState("");
   const [cambio, setCambio] = useState("");
-  const [usdPagamento, setUsdPagamento] = useState("");
   const [saldoFinal, setSaldoFinal] = useState("");
   const [msg, setMsg] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
   // Uma chave por formulário, nascida ao abrir: duplo clique/retry não duplica o movimento.
-  const chaves = useRef({ carregamento: crypto.randomUUID(), pagamento: crypto.randomUUID(), ajuste: crypto.randomUUID() });
+  const chaves = useRef({ carregamento: crypto.randomUUID(), ajuste: crypto.randomUUID() });
   const n = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
   const saldoCentimos = redotpay?.saldoCentimos ?? 0;
   const kzCarga = n(usdCarga) > 0 && n(cambio) > 0 ? Math.round(n(usdCarga) * n(cambio)) : 0;
   const campo = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
-  const enviar = async (acao: "carregamento" | "pagamento" | "ajuste", corpo: Record<string, unknown>, ok: string, limpar: () => void) => {
+  const enviar = async (acao: "carregamento" | "ajuste", corpo: Record<string, unknown>, ok: string, limpar: () => void) => {
     setMsg("");
     setAGuardar(true);
     try {
@@ -526,18 +528,6 @@ function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpa
       setAGuardar(false);
     }
   };
-  const apagarMovimento = async (id: string) => {
-    setMsg("");
-    try {
-      await pedir(`/api/financas/redotpay?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      setMsg("Movimento apagado.");
-      await feito();
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const rotuloMovimento = (m: MovimentoRedotPay) =>
-    m.tipo === "carregamento" ? "Carregamento" : m.tipo === "pagamento" ? "Pagamento à Meta" : "Ajuste de saldo";
   return (
     <Bloco titulo="Saldo RedotPay">
       <div className="rounded-[10px] bg-lienzo px-3 py-2.5">
@@ -546,7 +536,7 @@ function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpa
           {dolar(saldoCentimos)}
           {redotpay && redotpay.cambioMedio > 0 && <span className="text-[14px] font-normal text-secundario"> · câmbio médio {kz(Math.round(redotpay.cambioMedio))}/USD</span>}
         </p>
-        <p className="text-[12px] text-secundario">Adicionar saldo desconta os Kz da caixa. Pagar à Meta com este saldo não desconta outra vez.</p>
+        <p className="text-[12px] text-secundario">Adicionar saldo desconta os Kz da caixa. O pagamento à Meta regista-se em «Pagamentos à Meta» e sai deste saldo.</p>
       </div>
 
       <label className="flex flex-col gap-1 text-[12px] text-secundario">
@@ -580,23 +570,6 @@ function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpa
         {kzCarga > 0 && <p className="w-full text-[12px] text-secundario">Sai do Saldo de caixa: {kz(kzCarga)}</p>}
       </form>
 
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(ev) => {
-          ev.preventDefault();
-          if (!(n(usdPagamento) > 0)) return setMsg("Escreve quantos dólares pagaste à Meta");
-          void enviar("pagamento", { usd: n(usdPagamento) }, "Pagamento registado.", () => setUsdPagamento(""));
-        }}
-      >
-        <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Registar pagamento à Meta — dólares
-          <input inputMode="decimal" value={usdPagamento} onChange={(e) => setUsdPagamento(e.target.value)} placeholder="3" className={`${campo} w-32`} />
-        </label>
-        <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] border border-linea bg-white px-4 py-2 text-[14px] font-semibold disabled:opacity-50">
-          Registar pagamento
-        </button>
-        <p className="w-full text-[12px] text-secundario">Sai do saldo RedotPay; a caixa não mexe outra vez.</p>
-      </form>
 
       <form
         className="flex flex-wrap items-end gap-2"
@@ -618,7 +591,31 @@ function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpa
 
       {msg && <p className="text-[12px] text-secundario">{msg}</p>}
 
-      {redotpay && redotpay.movimentos.length > 0 && (
+    </Bloco>
+  );
+}
+
+/**
+ * Histórico próprio da RedotPay, à parte: carregamentos, pagamentos à Meta e ajustes, com
+ * Apagar para erros (os totais recalculam; apagar saldo já gasto recusa no servidor).
+ */
+function HistoricoRedotPay({ redotpay, kz, feito }: { redotpay: Dados["redotpay"]; kz: (n: number) => string; feito: () => Promise<void> }) {
+  const [msg, setMsg] = useState("");
+  const apagarMovimento = async (id: string) => {
+    setMsg("");
+    try {
+      await pedir(`/api/financas/redotpay?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      setMsg("Movimento apagado.");
+      await feito();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const rotuloMovimento = (m: MovimentoRedotPay) =>
+    m.tipo === "carregamento" ? "Carregamento" : m.tipo === "pagamento" ? "Pagamento à Meta" : "Ajuste de saldo";
+  return (
+    <Bloco titulo="Histórico RedotPay">
+      {redotpay && redotpay.movimentos.length > 0 ? (
         <ul className="flex flex-col text-[13px]">
           {redotpay.movimentos.map((m) => (
             <li key={m.id} className="flex items-center gap-3 border-t border-linea py-1.5 tabular-nums">
@@ -639,32 +636,47 @@ function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpa
             </li>
           ))}
         </ul>
+      ) : (
+        <p className="text-[13px] text-secundario">Ainda sem movimentos. Adiciona saldo no cartão «Saldo RedotPay».</p>
       )}
+      {msg && <p className="text-[12px] text-secundario">{msg}</p>}
     </Bloco>
   );
 }
 
 /**
- * Los pagos a Meta: cada vez que la cuenta se bloquea al límite, compras dólares al cambio del día y
- * pagas. Aquí se apunta cuánto (USD) y cuánto costó (Kz); el coste de los anuncios sale de eso.
+ * Pagamentos à Meta (anúncios), no sítio deles — um só caminho: regista-se em dólares e o
+ * valor sai automaticamente do saldo RedotPay, ao câmbio médio dos carregamentos, sem mexer
+ * outra vez no Saldo de caixa. Sem saldo suficiente recusa: a dívida fica acumulada na Meta
+ * até carregar a RedotPay. Pagamentos antigos (antes da RedotPay) continuam listados.
  */
-function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: string; kz: (n: number) => string; feito: () => Promise<void> }) {
+function PagamentosMeta({ meta, redotpay, hoje, kz, feito }: { meta: Dados["meta"]; redotpay: Dados["redotpay"]; hoje: string; kz: (n: number) => string; feito: () => Promise<void> }) {
   const [dia, setDia] = useState(hoje);
   const [usd, setUsd] = useState("");
-  const [valorKz, setValorKz] = useState("");
   const [msg, setMsg] = useState("");
   const [aGuardar, setAGuardar] = useState(false);
+  const chave = useRef(crypto.randomUUID());
   const n = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
   const usdN = n(usd);
-  const kzN = n(valorKz);
-  const cambio = usdN > 0 && kzN > 0 ? kzN / usdN : 0;
-  const dolar = (v: number) => `${v.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
-  const enviar = async (corpo: unknown, ok: string) => {
+  const saldoCentimos = redotpay?.saldoCentimos ?? 0;
+  const cambioMedio = redotpay?.cambioMedio ?? 0;
+  const custoKz = usdN > 0 && cambioMedio > 0 ? Math.round(usdN * cambioMedio) : 0;
+  const dolarUsd = (v: number) => `${v.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`;
+  const campo = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
+  const registar = async () => {
     setMsg("");
+    if (!(usdN > 0)) return setMsg("Escreve quantos dólares pagaste à Meta");
+    if (Math.round(usdN * 100) > saldoCentimos)
+      return setMsg(`Saldo RedotPay insuficiente: tens ${dolar(saldoCentimos)} registados. Carrega primeiro ou ajusta o saldo para o real da app — a dívida fica acumulada na Meta até lá.`);
     setAGuardar(true);
     try {
-      await pedir("/api/financas/config", { method: "POST", body: JSON.stringify(corpo) });
-      setMsg(ok);
+      await pedir("/api/financas/redotpay", {
+        method: "POST",
+        body: JSON.stringify({ acao: "pagamento", dia, usd: usdN, chaveIdempotencia: chave.current }),
+      });
+      chave.current = crypto.randomUUID();
+      setUsd("");
+      setMsg("Pagamento registado — saiu do saldo RedotPay.");
       await feito();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
@@ -672,32 +684,45 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
       setAGuardar(false);
     }
   };
-  const campo = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
+  const apagar = async (p: NonNullable<Dados["meta"]>["pagamentos"][number]) => {
+    setMsg("");
+    try {
+      // Pagamento RedotPay apaga-se pelo movimento (devolve os dólares e tira o custo);
+      // pagamento antigo, de antes da RedotPay, apaga-se como sempre.
+      if (p.redotpay) await pedir(`/api/financas/redotpay?id=${encodeURIComponent(p.id.replace(/^pm-/, ""))}`, { method: "DELETE" });
+      else await pedir("/api/financas/config", { method: "POST", body: JSON.stringify({ apagarPagamentoMeta: p.id }) });
+      setMsg("Pagamento apagado.");
+      await feito();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
   return (
     <Bloco titulo="Pagamentos à Meta (anúncios)">
       {meta?.porPagar ? (
         <div className="rounded-[10px] bg-lienzo px-3 py-2.5">
           <p className="text-[13px] text-secundario">Por pagar à Meta desde o último pagamento</p>
           <p className="text-[20px] font-medium tabular-nums">
-            {dolar(meta.porPagar.usd)} <span className="text-[14px] font-normal text-secundario">≈ {kz(meta.porPagar.kz)}</span>
+            {dolarUsd(meta.porPagar.usd)} <span className="text-[14px] font-normal text-secundario">≈ {kz(meta.porPagar.kz)}</span>
           </p>
           <p className="text-[12px] text-secundario">Estimado ao câmbio do último pagamento ({kz(meta.cambioAtual)} por dólar). Passa a real quando registares o pagamento.</p>
         </div>
       ) : (
         <p className="text-[13px] leading-5 text-secundario">
-          Quando pagares a Meta, regista aqui os dólares e quanto te custaram em Kz. Cada dólar gasto passa a contar ao câmbio do pagamento que o pagou: o lucro mostra o que saiu mesmo do teu bolso.
+          Quando pagares a Meta, regista aqui os dólares. Saem do saldo RedotPay ao câmbio médio dos teus carregamentos; a caixa não mexe outra vez.
         </p>
       )}
+
+      <p className="text-[13px] text-secundario">
+        Fonte: <strong>saldo RedotPay</strong> — tens {dolar(saldoCentimos)} registados
+        {cambioMedio > 0 && <> · câmbio médio {kz(Math.round(cambioMedio))}/USD</>}.
+      </p>
 
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={(ev) => {
           ev.preventDefault();
-          if (!(kzN > 0)) return setMsg("Escreve quantos Kz pagaste");
-          void enviar({ pagamentoMeta: { dia, ...(usdN > 0 ? { usd: usdN } : {}), kz: kzN } }, "Pagamento registado.").then(() => {
-            setUsd("");
-            setValorKz("");
-          });
+          void registar();
         }}
       >
         <label className="flex flex-col gap-1 text-[12px] text-secundario">
@@ -705,18 +730,16 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
           <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} className={campo} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Dólares (opcional)
-          <input inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} placeholder="13" className={`${campo} w-28`} />
-        </label>
-        <label className="flex flex-col gap-1 text-[12px] text-secundario">
-          Custou (Kz)
-          <input inputMode="numeric" value={valorKz} onChange={(e) => setValorKz(e.target.value)} placeholder="18200" className={`${campo} w-32`} />
+          Dólares pagos à Meta
+          <input inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} placeholder="4" className={`${campo} w-32`} />
         </label>
         <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50">
           Registar pagamento
         </button>
         <p className="w-full text-[12px] text-secundario">
-          {cambio > 0 ? `Câmbio deste pagamento: ${kz(Math.round(cambio * 100) / 100)} por dólar` : "Sem os dólares, o pagamento conta como tudo o que estava por pagar à Meta até esse dia."}
+          {custoKz > 0
+            ? `Custo ao câmbio médio: ${kz(custoKz)} — sai do saldo RedotPay, a caixa não baixa outra vez.`
+            : "Sai do saldo RedotPay; a caixa não baixa outra vez. Sem carregamento registado, carrega primeiro no cartão «Saldo RedotPay»."}
         </p>
       </form>
       {msg && <p className="text-[12px] text-secundario">{msg}</p>}
@@ -729,10 +752,11 @@ function PagamentosMeta({ meta, hoje, kz, feito }: { meta: Dados["meta"]; hoje: 
                 {p.dia.slice(8, 10)}/{p.dia.slice(5, 7)}/{p.dia.slice(2, 4)}
               </span>
               <span className="flex-1">
-                {p.usd > 0 ? `${dolar(p.usd / 100)} · ` : ""}
+                {p.usd > 0 ? `${dolarUsd(p.usd / 100)} · ` : ""}
                 {kz(p.kz)} {p.cambio > 0 && <span className="text-secundario">({kz(p.cambio)}/USD)</span>}
+                {p.redotpay && <span className="text-secundario"> · RedotPay</span>}
               </span>
-              <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={() => enviar({ apagarPagamentoMeta: p.id }, "Pagamento apagado.")} />
+              <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={() => apagar(p)} />
             </li>
           ))}
         </ul>
