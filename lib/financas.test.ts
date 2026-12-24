@@ -6,6 +6,7 @@ import {
   CONFIG_FINANCAS,
   caixa,
   calcularDashboard,
+  contaCronologica,
   cambioMedioRedotPay,
   criarAjusteStock,
   criarMovimentoRedotPay,
@@ -541,6 +542,54 @@ describe("repartição do saldo de caixa", () => {
   it("fecho TPA realizado também cai na conta quando o resto bancário está esgotado", () => {
     const r = repartirSaldo({ saldoCaixa: 20000, comEntregadores: 0, recebidoDosEntregadores: 30000, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: 0, fechosTpa: 7000 });
     expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 13000, fechoPendente: 0, naConta: 7000 });
+  });
+
+  it("depósito parcial de 17 622 não arrasta todo o físico: entradas antigas já gastas não reaparecem", () => {
+    // Regressão 2026-12-24 (depois do PR #46): depositar 17 622 pôs TODO o «Com a
+    // empresa» na conta, porque a repartição somava depósitos e fechos desde sempre
+    // (60 000 + 30 000) e tapava o disponível inteiro. Pela ordem dos movimentos:
+    // vendas 100 000 em dinheiro + 30 000 TPA, depósito antigo 42 378, despesa de
+    // 130 000 que esgota físico e conta, venda nova 50 000 e depósito de 17 622.
+    const ts = (dia: string) => Date.parse(`${dia}T12:00:00Z`);
+    const conta = contaCronologica({
+      entregas: [
+        e({ id: "a", dia: "2026-12-01", total: 100000, pagamento: "dinheiro" }),
+        e({ id: "b", dia: "2026-12-01", total: 30000, pagamento: "tpa" }),
+        e({ id: "c", dia: "2026-12-04", total: 50000, pagamento: "dinheiro" }),
+      ],
+      lancamentos: [l({ id: "d", tipo: "despesa", valor: 130000, data: "2026-12-03", criadoEm: ts("2026-12-03") })],
+      pagamentos: [],
+      gastoAnuncios: [],
+      config: CONFIG_FINANCAS,
+      depositos: [
+        { valor: 42378, ts: ts("2026-12-02") },
+        { valor: 17622, ts: ts("2026-12-05") },
+      ],
+    });
+    expect(conta).toBe(17622);
+    const r = repartirSaldo({
+      saldoCaixa: 50000, comEntregadores: 0, recebidoDosEntregadores: 150000, dinheiroSemEntregador: 0,
+      depositos: 60000, fechosTpa: 30000, contaCronologica: conta,
+    });
+    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 32378, fechoPendente: 0, naConta: 17622 });
+  });
+
+  it("pela ordem dos movimentos, o depósito do PR #46 continua a cair na conta", () => {
+    const ts = (dia: string) => Date.parse(`${dia}T12:00:00Z`);
+    const conta = contaCronologica({
+      entregas: [e({ id: "a", dia: "2026-12-01", total: 50000, pagamento: "dinheiro" })],
+      lancamentos: [l({ id: "d", tipo: "despesa", valor: 15000, data: "2026-12-02", criadoEm: ts("2026-12-02") })],
+      pagamentos: [],
+      gastoAnuncios: [],
+      config: CONFIG_FINANCAS,
+      depositos: [{ valor: 10000, ts: ts("2026-12-03") }],
+    });
+    expect(conta).toBe(10000);
+    const r = repartirSaldo({
+      saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0,
+      depositos: 10000, contaCronologica: conta,
+    });
+    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 25000, fechoPendente: 0, naConta: 10000 });
   });
 
   it("TPA pendente sai da conta; o fecho move-o para a conta sem mudar o total", () => {

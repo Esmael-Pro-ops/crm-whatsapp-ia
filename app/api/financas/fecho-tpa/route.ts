@@ -10,7 +10,7 @@ import {
   leerPagamentosEntregador,
   registarFechoTpa,
 } from "@/lib/bd";
-import { caixa, repartirSaldo } from "@/lib/financas";
+import { caixa, contaCronologica, repartirSaldo } from "@/lib/financas";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +53,7 @@ export async function POST(request: Request) {
       depositos: empresa.depositos,
       fechoPendente: fechoTpa.pendente,
       fechosTpa: fechoTpa.fechos,
+      contaCronologica: contaCronologica({ entregas, lancamentos, pagamentos, gastoAnuncios, config, depositos: empresa.movimentosDepositos }),
     });
     // Pendente negativo pós-fecho com a conta a zero: ajustar para 0 tem de ser possível.
     const maximo = Math.max(0, fechoTpa.pendente + Math.max(0, reparticao.naConta));

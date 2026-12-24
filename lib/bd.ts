@@ -2658,6 +2658,8 @@ export interface DinheiroEmpresa {
   /** Em mão com a empresa agora. */
   emMao: number;
   ultimosDepositos: { valor: number; ts: number }[];
+  /** Todos os depósitos, por ordem: a repartição do saldo segue os movimentos por data. */
+  movimentosDepositos: { valor: number; ts: number }[];
 }
 
 export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
@@ -2671,6 +2673,9 @@ export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
   const ultimos = await filas<{ valor: string | number; criado_em: string | number }>(
     "SELECT valor, criado_em FROM depositos_banco ORDER BY criado_em DESC LIMIT 5",
   );
+  const movimentos = await filas<{ valor: string | number; criado_em: string | number }>(
+    "SELECT valor, criado_em FROM depositos_banco ORDER BY criado_em",
+  );
   const recebidoDosEntregadores = Number(totais?.acertos ?? 0);
   const dinheiroSemEntregador = Number(totais?.sem_entregador ?? 0);
   const depositos = Number(totais?.depositos ?? 0);
@@ -2680,6 +2685,7 @@ export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
     depositos,
     emMao: recebidoDosEntregadores + dinheiroSemEntregador - depositos,
     ultimosDepositos: ultimos.map((d) => ({ valor: Number(d.valor), ts: Number(d.criado_em) })),
+    movimentosDepositos: movimentos.map((d) => ({ valor: Number(d.valor), ts: Number(d.criado_em) })),
   };
 }
 
