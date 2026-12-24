@@ -6,6 +6,7 @@ import {
   CONFIG_FINANCAS,
   caixa,
   calcularDashboard,
+  criarAjusteStock,
   calcularStock,
   calcularDinheiroLivre,
   dataCompleta,
@@ -46,8 +47,8 @@ describe("finanças", () => {
 
   it("o stock: comprado menos vendido, com o custo médio", () => {
     expect(calcularStock(lancamentos, entregas, ["Sabão preto", "Clareador labial"])).toEqual([
-      { produto: "Sabão preto", comprado: 10, vendido: 3, stock: 7, custoMedio: 3000 },
-      { produto: "Clareador labial", comprado: 0, vendido: 0, stock: 0, custoMedio: 0 },
+      { produto: "Sabão preto", comprado: 10, vendido: 3, ajuste: 0, stock: 7, custoMedio: 3000 },
+      { produto: "Clareador labial", comprado: 0, vendido: 0, ajuste: 0, stock: 0, custoMedio: 0 },
     ]);
   });
 
@@ -61,12 +62,39 @@ describe("finanças", () => {
     });
     const compras = [...lancamentos, l({ id: "c2", tipo: "compra", produto: "Clareador labial", quantidade: 5, valor: 10000 })];
     expect(calcularStock(compras, [multi], ["Sabão preto", "Clareador labial"])).toEqual([
-      { produto: "Sabão preto", comprado: 10, vendido: 2, stock: 8, custoMedio: 3000 },
-      { produto: "Clareador labial", comprado: 5, vendido: 1, stock: 4, custoMedio: 2000 },
+      { produto: "Sabão preto", comprado: 10, vendido: 2, ajuste: 0, stock: 8, custoMedio: 3000 },
+      { produto: "Clareador labial", comprado: 5, vendido: 1, ajuste: 0, stock: 4, custoMedio: 2000 },
     ]);
     const dash = calcularDashboard({ lancamentos: compras, entregas: [multi], gastoAnuncios: [], config: CONFIG_FINANCAS }, "2026-12-01", "2026-12-31");
     expect(dash.custoProdutos).toBe(2 * 3000 + 1 * 2000);
     expect(dash.faturamento).toBe(19000);
+  });
+
+  it("ajuste direto de stock: quantidade final manda, diferença com o sinal certo e sem dinheiro", () => {
+    const compras = [l({ id: "c9", tipo: "compra", produto: "Clareador labial", quantidade: 5, valor: 10000 })];
+    const catalogo = ["Clareador labial"];
+    // 5 → 0: saída de −5 (nunca +5), valor 0, nota com antes → depois.
+    const paraZero = criarAjusteStock(compras, [], catalogo, "Clareador labial", 0, "2026-12-24", 99);
+    expect(paraZero).toMatchObject({ produto: "Clareador labial", antes: 5, depois: 0, diferenca: -5 });
+    if (typeof paraZero === "string" || !paraZero.lancamento) throw new Error("devia registar");
+    expect(paraZero.lancamento).toMatchObject({ tipo: "ajuste", categoria: "Ajuste de stock", quantidade: -5, valor: 0, data: "2026-12-24", descricao: "Ajuste de stock: 5 → 0 un" });
+    const comAjuste = [...compras, paraZero.lancamento];
+    expect(calcularStock(comAjuste, [], catalogo)).toEqual([
+      { produto: "Clareador labial", comprado: 5, vendido: 0, ajuste: -5, stock: 0, custoMedio: 2000 },
+    ]);
+    // Sem dinheiro: resumo e caixa iguais com e sem o ajuste; apagar volta a 5.
+    expect(resumirFinancas(comAjuste, [], "2026-12-01", "2026-12-31")).toEqual(resumirFinancas(compras, [], "2026-12-01", "2026-12-31"));
+    expect(saldoDeCaixa(comAjuste, [])).toBe(saldoDeCaixa(compras, []));
+    // Maior que o atual: entrada positiva. Igual: não regista nada.
+    expect(criarAjusteStock(comAjuste, [], catalogo, "clareador labial", 3, "2026-12-24", 100)).toMatchObject({ antes: 0, depois: 3, diferenca: 3 });
+    expect(criarAjusteStock(compras, [], catalogo, "Clareador labial", 5, "2026-12-24", 101)).toMatchObject({ antes: 5, depois: 5, diferenca: 0, lancamento: null });
+    // Inválidos recusam sem alterar nada; produto desconhecido também.
+    for (const q of [-1, 1.5, "0", null, NaN]) {
+      expect(typeof criarAjusteStock(compras, [], catalogo, "Clareador labial", q, "2026-12-24", 102)).toBe("string");
+    }
+    expect(typeof criarAjusteStock(compras, [], catalogo, "Produto que não existe", 0, "2026-12-24", 103)).toBe("string");
+    // O formulário genérico nunca cria ajuste: o tipo não é aceite por lancamentoDeCorpo.
+    expect(lancamentoDeCorpo({ tipo: "ajuste", data: "2026-12-24", produto: "Clareador labial", quantidade: -5, valor: 0 }, 9)).toBe("Escolhe o tipo: compra, despesa ou entrada");
   });
 
   it("revê o que chega do painel", () => {

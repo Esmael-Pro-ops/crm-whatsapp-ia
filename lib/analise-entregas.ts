@@ -101,9 +101,9 @@ export function aplicarDecisao(d: DecisaoAnalise, lead: Lead, pedido: Entrega | 
   const h = (d.hora ?? (d.dia && d.dia !== pedido?.dia ? "" : (pedido?.hora ?? ""))).trim();
   const local = (d.local ?? pedido?.local ?? "").trim();
   if (!dia || revisarDia(dia, hoy)) return nada("dia inválido ou passado");
-  // Natal 25/26: a análise nunca agenda nem remarca para dia fechado. Confirmar local/hora de
+  // Natal (só 25): a análise nunca agenda nem remarca para dia fechado. Confirmar local/hora de
   // uma entrega antiga já marcada para esse dia não a move: fica como está, decide o dono.
-  if (diaFechado(dia) && dia !== pedido?.dia) return nada("loja fechada pelo Natal (25 e 26)");
+  if (diaFechado(dia) && dia !== pedido?.dia) return nada("loja fechada pelo Natal (só dia 25)");
   if (!horaValida(h)) return nada("hora inválida");
   // Un sitio que no está en la tabla no impide apuntarla: queda con el local por confirmar.
   let r = calcularEntrega({ producto: produto, cantidad: quantidade, local: local || undefined }, cat);

@@ -132,7 +132,7 @@ function proximosDias(agora: Date, zona: string): string[] {
     d.setUTCDate(d.getUTCDate() + i);
     const dia = d.toISOString().slice(0, 10);
     const nome = i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(dia);
-    const sem = diaFechado(dia) ? " (loja fechada pelo Natal: sem entregas; retoma segunda 28)" : revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
+    const sem = diaFechado(dia) ? " (loja fechada pelo Natal: sem entregas; sábado 26 é dia normal)" : revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
     return `- ${nome} (${nomeDoDia(dia)}): ${dia}${sem}`;
   });
 }

@@ -5,7 +5,9 @@ import { itensDaEntrega, type Entrega, normalizarTexto } from "./entregas";
 // Sin imports del servidor: lo usan el panel y las rutas.
 
 export const TIPOS_LANCAMENTO = ["compra", "despesa", "entrada"] as const;
-export type TipoLancamento = (typeof TIPOS_LANCAMENTO)[number];
+export type TipoLancamentoManual = (typeof TIPOS_LANCAMENTO)[number];
+/** «ajuste»: acerto direto de stock, sem dinheiro; só nasce do ajuste de stock, nunca do formulário. */
+export type TipoLancamento = TipoLancamentoManual | "ajuste";
 
 /** Gastos personales del dueño: salen de la caja, pero no son de la empresa (no cuentan en el beneficio). */
 export const CATEGORIA_PESSOAL = "Pessoal (retiradas do dono)";
@@ -22,6 +24,9 @@ export const CATEGORIAS_DESPESA = ["Transporte e entregas", "Publicidade", "Sal�
 
 /** Compras que solo dicen lo que había en el almacén al empezar: suman stock y coste, no salen de la caja. */
 export const CATEGORIA_STOCK_INICIAL = "Stock inicial";
+
+/** Ajuste direto de stock: só quantidade (com sinal), valor sempre 0 — não mexe em dinheiro nenhum. */
+export const CATEGORIA_AJUSTE_STOCK = "Ajuste de stock";
 
 /** Lo que cobra un entregador por entrega entregada, antes de la tasa de la zona y la adicional. */
 export const PAGAMENTO_BASE_ENTREGADOR = 1000;
@@ -293,7 +298,7 @@ export function despesasLancadasRecentes(lancamentos: Lancamento[], limite = 30)
 export function lancamentoDeCorpo(c: unknown, agora: number): Lancamento | string {
   const x = c as Record<string, unknown> | null;
   if (!x) return "Faltam os dados";
-  const tipo = x.tipo as TipoLancamento;
+  const tipo = x.tipo as TipoLancamentoManual;
   if (!TIPOS_LANCAMENTO.includes(tipo)) return "Escolhe o tipo: compra, despesa ou entrada";
   const data = typeof x.data === "string" ? x.data : "";
   if (!DIA.test(data)) return "Escolhe a data";
@@ -364,6 +369,8 @@ export interface LinhaStock {
   produto: string;
   comprado: number;
   vendido: number;
+  /** Soma dos ajustes diretos de stock (com sinal: saída negativa, entrada positiva). */
+  ajuste: number;
   stock: number;
   /** Lo que costó, de media, cada unidad comprada (0 si no se sabe). */
   custoMedio: number;
@@ -378,18 +385,81 @@ export function calcularStock(lancamentos: Lancamento[], entregas: Entrega[], pr
   const linha = (nome: string) => {
     const k = normalizarTexto(nome);
     let l = linhas.get(k);
-    if (!l) linhas.set(k, (l = { produto: nome, nome, comprado: 0, vendido: 0, stock: 0, custoMedio: 0, gasto: 0 }));
+    if (!l) linhas.set(k, (l = { produto: nome, nome, comprado: 0, vendido: 0, ajuste: 0, stock: 0, custoMedio: 0, gasto: 0 }));
     return l;
   };
   for (const p of produtosDoCatalogo) linha(p);
   for (const l of lancamentos) {
-    if (l.tipo !== "compra" || !l.produto || l.quantidade <= 0) continue;
-    const x = linha(l.produto);
-    x.comprado += l.quantidade;
-    x.gasto += l.valor;
+    if (!l.produto) continue;
+    if (l.tipo === "compra" && l.quantidade > 0) {
+      const x = linha(l.produto);
+      x.comprado += l.quantidade;
+      x.gasto += l.valor;
+    } else if (l.tipo === "ajuste" && l.quantidade !== 0) {
+      // O sinal manda tal como está guardado: negativo sai, positivo entra. Nunca absoluto.
+      linha(l.produto).ajuste += l.quantidade;
+    }
   }
   for (const e of entregas) if (e.estado === "entregue") for (const i of itensDaEntrega(e)) linha(i.producto).vendido += i.cantidad;
-  return [...linhas.values()].map(({ produto, comprado, vendido, gasto }) => ({ produto, comprado, vendido, stock: comprado - vendido, custoMedio: comprado > 0 ? Math.round(gasto / comprado) : 0 }));
+  return [...linhas.values()].map(({ produto, comprado, vendido, ajuste, gasto }) => ({ produto, comprado, vendido, ajuste, stock: comprado + ajuste - vendido, custoMedio: comprado > 0 ? Math.round(gasto / comprado) : 0 }));
+}
+
+export interface AjusteStock {
+  produto: string;
+  /** Stock disponível antes do ajuste, relido dos movimentos. */
+  antes: number;
+  /** Quantidade final pedida. */
+  depois: number;
+  /** Diferença registada, com sinal (negativa = saída). 0 quando já estava certo. */
+  diferenca: number;
+  /** O lançamento a guardar, ou null quando a quantidade já era a pedida. */
+  lancamento: Lancamento | null;
+}
+
+/**
+ * Ajuste direto de stock: o dono escreve a quantidade final certa (ex.: 0) e o sistema calcula
+ * a diferença com o sinal certo — menor que a atual regista saída, maior regista entrada, igual
+ * não faz nada. Sem dinheiro (valor 0): não mexe em despesas, lucro, caixa nem «Dinheiro livre»,
+ * e apagar o lançamento volta à quantidade anterior. Só o stock disponível; o que está com o
+ * entregador não muda por aqui. Quantidade final negativa ou inválida recusa sem alterar nada.
+ */
+export function criarAjusteStock(
+  lancamentos: Lancamento[],
+  entregas: Entrega[],
+  produtosDoCatalogo: string[],
+  produtoPedido: unknown,
+  quantidadeFinal: unknown,
+  hoje: string,
+  agora: number,
+): AjusteStock | string {
+  const nome = typeof produtoPedido === "string" ? produtoPedido.trim() : "";
+  if (!nome) return "Escolhe o produto";
+  if (typeof quantidadeFinal !== "number" || !Number.isInteger(quantidadeFinal) || quantidadeFinal < 0 || quantidadeFinal > 1_000_000) {
+    return "Escreve a quantidade certa em stock (um número inteiro, 0 ou mais)";
+  }
+  const linha = calcularStock(lancamentos, entregas, produtosDoCatalogo).find((s) => normalizarTexto(s.produto) === normalizarTexto(nome));
+  if (!linha) return "Esse produto não está no catálogo nem no stock";
+  const antes = linha.stock;
+  const diferenca = quantidadeFinal - antes;
+  if (diferenca === 0) return { produto: linha.produto, antes, depois: quantidadeFinal, diferenca: 0, lancamento: null };
+  return {
+    produto: linha.produto,
+    antes,
+    depois: quantidadeFinal,
+    diferenca,
+    lancamento: {
+      id: `ajuste-${agora}-${Math.random().toString(36).slice(2, 8)}`,
+      tipo: "ajuste",
+      data: hoje,
+      descricao: `Ajuste de stock: ${antes} → ${quantidadeFinal} un`,
+      categoria: CATEGORIA_AJUSTE_STOCK,
+      fornecedor: "",
+      produto: linha.produto,
+      quantidade: diferenca,
+      valor: 0,
+      criadoEm: agora,
+    },
+  };
 }
 
 /** El coste medio de cada producto (por nombre normalizado), de las compras con cantidad y precio. */

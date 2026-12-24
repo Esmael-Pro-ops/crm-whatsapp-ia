@@ -72,12 +72,11 @@ describe("aplicarDecisao", () => {
     expect(aplicarDecisao(decisao({ acao: "remarcar", certeza: "baixa", local: "Lobito" }), lead, pedido, CATALOGO_POR_DEFECTO, HOY, 10).mutaciones).toEqual([]);
   });
 
-  it("Natal: análise não agenda nem remarca para 25/26; 28 agenda", () => {
-    for (const dia of ["2026-12-25", "2026-12-26"]) {
-      const r = aplicarDecisao(decisao({ dia }), lead, null, CATALOGO_POR_DEFECTO, "2026-12-23", 1);
-      expect(r.mutaciones).toEqual([]);
-      expect(r.resultado.detalhe).toContain("Natal");
-    }
+  it("Natal: análise não agenda nem remarca para 25; 26 e 28 agendam", () => {
+    const r = aplicarDecisao(decisao({ dia: "2026-12-25" }), lead, null, CATALOGO_POR_DEFECTO, "2026-12-23", 1);
+    expect(r.mutaciones).toEqual([]);
+    expect(r.resultado.detalhe).toContain("Natal");
+    expect(aplicarDecisao(decisao({ dia: "2026-12-26" }), lead, null, CATALOGO_POR_DEFECTO, "2026-12-23", 1).resultado.feito).toBe("agendada");
     expect(aplicarDecisao(decisao({ dia: "2026-12-28" }), lead, null, CATALOGO_POR_DEFECTO, "2026-12-23", 1).resultado.feito).toBe("agendada");
   });
 
@@ -101,9 +100,9 @@ describe("analisarConversa", () => {
       { t: "mensaje", leadId: lead.id, mensaje: { id: "m1", de: "cliente", texto: "Quero 1 sabão preto quarta às 15h no Lobito", ts: ahora - 3000 } },
       { t: "mensaje", leadId: lead.id, mensaje: { id: "m2", de: "agente", texto: "Combinado, quarta às 15h", ts: ahora - 2000, manual: true } },
     ]);
-    // Dia aberto daqui a 2 dias (salta domingo e o Natal 25/26, que a análise recusa).
+    // Dia aberto daqui a 2 dias (salta domingo e o Natal dia 25, que a análise recusa).
     let dia = new Date(ahora + 2 * 86_400_000).toISOString().slice(0, 10);
-    while (new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 || dia === "2026-12-25" || dia === "2026-12-26") {
+    while (new Date(`${dia}T00:00:00Z`).getUTCDay() === 0 || dia === "2026-12-25") {
       dia = new Date(Date.parse(`${dia}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
     }
     const decidir = vi.fn(async () => decisao({ dia }));

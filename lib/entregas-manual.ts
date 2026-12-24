@@ -39,7 +39,7 @@ export async function crearEntregaManual(
   const hoy = fechaEn(ahora, config.calendario.zona).fecha;
   const errorDia = revisarDia(dia, hoy);
   if (errorDia) return { ok: false, status: 400, error: errorDia === "Ese día ya ha pasado." ? "Esse dia já passou" : "Escolhe o dia", campo: "dia" };
-  if (diaFechado(dia)) return { ok: false, status: 400, error: "A loja fecha dia 25 e 26 pelo Natal. Escolhe segunda, dia 28, ou outro dia aberto.", campo: "dia" };
+  if (diaFechado(dia)) return { ok: false, status: 400, error: "A loja fecha dia 25 pelo Natal. Escolhe sábado, dia 26, ou outro dia aberto.", campo: "dia" };
   const hora = texto(p.hora, 5);
   if (!horaValida(hora)) return { ok: false, status: 400, error: "A hora tem de ser HH:MM", campo: "hora" };
   const local = texto(p.local, 300);
