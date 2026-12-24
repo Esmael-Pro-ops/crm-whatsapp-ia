@@ -270,7 +270,6 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 <span className="block text-[32px] leading-9 font-bold text-[#ffffff] tabular-nums">
                   <Contador valor={d.saldoCaixa} formato={kz} />
                 </span>
-                {!saldoAberto && <span className="mt-1 block text-[13px] text-[#ffffff]/80">Toca para ver onde está e o Dinheiro livre</span>}
               </button>
               {saldoAberto && (
                 <>
