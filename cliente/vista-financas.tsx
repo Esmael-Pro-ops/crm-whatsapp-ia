@@ -257,17 +257,20 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
               <div aria-hidden className="absolute -top-10 -right-10 size-32 rounded-full bg-[#f97316]/25 blur-2xl" />
               <div className="relative flex items-center gap-2 pr-8">
                 <button type="button" aria-expanded={saldoAberto} onClick={() => setSaldoAberto(!saldoAberto)} className="flex cursor-pointer items-center gap-2 text-left">
-                  <span className="flex items-center gap-2 text-[15px] font-semibold text-white">
-                    <Wallet className="size-5" aria-hidden /> Saldo de caixa
+                  <span className="flex items-center gap-2 text-[15px] font-bold tracking-wide text-[#ffffff]">
+                    <span className="flex size-8 items-center justify-center rounded-[10px] bg-[#f97316] text-[#ffffff]">
+                      <Wallet className="size-4" aria-hidden />
+                    </span>
+                    Saldo de caixa
                   </span>
                 </button>
                 <BotaoMinimizar titulo="Saldo de caixa" minimizado={!saldoAberto} alternar={() => setSaldoAberto(!saldoAberto)} claro />
               </div>
               <button type="button" aria-expanded={saldoAberto} onClick={() => setSaldoAberto(!saldoAberto)} className="relative mt-1 block cursor-pointer text-left">
-                <span className="block text-[32px] leading-9 font-bold tabular-nums">
+                <span className="block text-[32px] leading-9 font-bold text-[#ffffff] tabular-nums">
                   <Contador valor={d.saldoCaixa} formato={kz} />
                 </span>
-                {!saldoAberto && <span className="mt-1 block text-[13px] text-white/70">Toca para ver onde está e o Dinheiro livre</span>}
+                {!saldoAberto && <span className="mt-1 block text-[13px] text-[#ffffff]/80">Toca para ver onde está e o Dinheiro livre</span>}
               </button>
               {saldoAberto && (
                 <>
@@ -276,7 +279,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                     <CartaoEntregadores total={d.comEntregadores} kz={kz} feito={carregar} bd={bd} />
                     {d.reparticao && (
                       <>
-              <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "270ms" }}>
+              <div className="dash-entra rounded-[16px] border px-4 py-4 text-tinta shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ background: "color-mix(in oklab, #2f9e6e 13%, #ffffff)", borderColor: "color-mix(in oklab, #2f9e6e 38%, #ffffff)", animationDelay: "270ms" }}>
                 <div className="flex items-center gap-2">
                   <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
                     <Building2 className="size-4" aria-hidden />
@@ -308,7 +311,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 )}
               </div>
                       <CartaoFechoPendente pendente={d.reparticao.fechoPendente} ultimo={d.ultimosFechosTpa?.[0]} kz={kz} feito={carregar} />
-                      <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel tituloForte />
+                      <Kpi icone={Landmark} titulo="Na conta bancária" valor={d.reparticao.naConta} kz={kz} cor="#3b82c4" atraso={300} minimizavel tituloForte fundoTintado />
                       </>
                     )}
                     {d.dinheiroLivre && <CartaoDinheiroLivre livre={d.dinheiroLivre} kz={kz} />}
@@ -1693,7 +1696,7 @@ function CartaoDinheiroLivre({ livre, kz }: { livre: DinheiroLivre; kz: (n: numb
     </p>
   );
   return (
-    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "330ms" }}>
+    <div className="dash-entra rounded-[16px] border px-4 py-4 text-tinta shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ background: "color-mix(in oklab, #1f8a70 13%, #ffffff)", borderColor: "color-mix(in oklab, #1f8a70 38%, #ffffff)", animationDelay: "330ms" }}>
       <div className="flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #2f9e6e 16%, transparent)", color: "#2f9e6e" }}>
           <Sparkles className="size-4" aria-hidden />
@@ -1726,7 +1729,7 @@ function CartaoDinheiroLivre({ livre, kz }: { livre: DinheiroLivre; kz: (n: numb
 function CartaoTaxaAdicionalSemana({ taxa, kz }: { taxa: TaxaAdicionalSemana; kz: (n: number) => string }) {
   const [minimizado, setMinimizado] = useState(false);
   return (
-    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "360ms" }}>
+    <div className="dash-entra rounded-[16px] border px-4 py-4 text-tinta shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ background: "color-mix(in oklab, #d9932f 13%, #ffffff)", borderColor: "color-mix(in oklab, #d9932f 38%, #ffffff)", animationDelay: "360ms" }}>
       <div className="flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d9932f 16%, transparent)", color: "#d9932f" }}>
           <Bike className="size-4" aria-hidden />
@@ -1971,7 +1974,7 @@ function CartaoEntregadores({ total, kz, feito, bd }: { total: number; kz: (n: n
     }
   };
   return (
-    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "240ms" }}>
+    <div className="dash-entra rounded-[16px] border px-4 py-4 text-tinta shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ background: "color-mix(in oklab, #d97706 13%, #ffffff)", borderColor: "color-mix(in oklab, #d97706 38%, #ffffff)", animationDelay: "240ms" }}>
       <div className="flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #d97706 16%, transparent)", color: "#d97706" }}>
           <Bike className="size-4" aria-hidden />
@@ -2050,7 +2053,7 @@ function CartaoFechoPendente({ pendente, ultimo, kz, feito }: { pendente: number
     }
   };
   return (
-    <div className="dash-entra rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ animationDelay: "285ms" }}>
+    <div className="dash-entra rounded-[16px] border px-4 py-4 text-tinta shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]" style={{ background: "color-mix(in oklab, #7c5cbf 13%, #ffffff)", borderColor: "color-mix(in oklab, #7c5cbf 38%, #ffffff)", animationDelay: "285ms" }}>
       <div className="flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: "color-mix(in oklab, #7c5cbf 16%, transparent)", color: "#7c5cbf" }}>
           <CreditCard className="size-4" aria-hidden />

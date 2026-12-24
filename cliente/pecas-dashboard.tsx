@@ -43,6 +43,7 @@ export function Kpi({
   destaque,
   minimizavel = false,
   tituloForte = false,
+  fundoTintado = false,
 }: {
   icone: LucideIcon;
   titulo: string;
@@ -55,12 +56,19 @@ export function Kpi({
   minimizavel?: boolean;
   /** Fragmentos do Saldo de caixa: título forte e legível nos dois temas. */
   tituloForte?: boolean;
+  /** Fragmentos do Saldo de caixa: fundo tintado com a cor do indicador, nunca branco puro. */
+  fundoTintado?: boolean;
 }) {
   const [minimizado, setMinimizado] = useState(false);
   return (
     <div
-      className="dash-entra group rounded-[16px] border border-linea bg-white px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)]"
-      style={{ animationDelay: `${atraso}ms` }}
+      className={`dash-entra group rounded-[16px] border px-4 py-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:-translate-y-0.5 hover:shadow-[0_8px_20px_rgba(0,0,0,0.08)] ${fundoTintado ? "text-tinta" : "border-linea bg-white"}`}
+      style={{
+        animationDelay: `${atraso}ms`,
+        ...(fundoTintado
+          ? { background: `color-mix(in oklab, ${cor} 13%, #ffffff)`, borderColor: `color-mix(in oklab, ${cor} 38%, #ffffff)` }
+          : {}),
+      }}
     >
       <div className="flex items-center gap-2">
         <span className="flex size-8 items-center justify-center rounded-[10px]" style={{ background: `color-mix(in oklab, ${cor} 16%, transparent)`, color: cor }}>
