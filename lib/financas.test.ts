@@ -525,6 +525,24 @@ describe("repartição do saldo de caixa", () => {
     expect(depois).toEqual({ comEntregadores: 0, emMaoComigo: 0, fechoPendente: 0, naConta: 35000 });
   });
 
+  it("depósito parcial cai na conta mesmo quando as saídas esgotaram o resto bancário", () => {
+    // Regressão 2026-12-24: saldo 35 000, físico bruto 50 000 (15 000 já saíram sem origem
+    // registada). Depositar 10 000 não mexia em nada no ecrã: «Com a empresa» ficava 35 000
+    // e «Na conta bancária» 0, porque o limite da conta nunca negativa escondia o depósito.
+    const antes = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 0 });
+    expect(antes).toEqual({ comEntregadores: 0, emMaoComigo: 35000, fechoPendente: 0, naConta: 0 });
+    const parcial = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 10000 });
+    expect(parcial).toEqual({ comEntregadores: 0, emMaoComigo: 25000, fechoPendente: 0, naConta: 10000 });
+    // Depositar todo o físico mostrado (35 000) põe os 35 000 na conta e zera a empresa.
+    const tudo = repartirSaldo({ saldoCaixa: 35000, comEntregadores: 0, recebidoDosEntregadores: 50000, dinheiroSemEntregador: 0, depositos: 35000 });
+    expect(tudo).toEqual({ comEntregadores: 0, emMaoComigo: 0, fechoPendente: 0, naConta: 35000 });
+  });
+
+  it("fecho TPA realizado também cai na conta quando o resto bancário está esgotado", () => {
+    const r = repartirSaldo({ saldoCaixa: 20000, comEntregadores: 0, recebidoDosEntregadores: 30000, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: 0, fechosTpa: 7000 });
+    expect(r).toEqual({ comEntregadores: 0, emMaoComigo: 13000, fechoPendente: 0, naConta: 7000 });
+  });
+
   it("TPA pendente sai da conta; o fecho move-o para a conta sem mudar o total", () => {
     // Saldo 50 000: 7 000 de TPA ainda por fechar não estão na conta.
     const antes = repartirSaldo({ saldoCaixa: 50000, comEntregadores: 0, recebidoDosEntregadores: 0, dinheiroSemEntregador: 0, depositos: 0, fechoPendente: 7000 });

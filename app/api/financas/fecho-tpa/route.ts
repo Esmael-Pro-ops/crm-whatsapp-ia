@@ -52,6 +52,7 @@ export async function POST(request: Request) {
       dinheiroSemEntregador: empresa.dinheiroSemEntregador,
       depositos: empresa.depositos,
       fechoPendente: fechoTpa.pendente,
+      fechosTpa: fechoTpa.fechos,
     });
     // Pendente negativo pós-fecho com a conta a zero: ajustar para 0 tem de ser possível.
     const maximo = Math.max(0, fechoTpa.pendente + Math.max(0, reparticao.naConta));

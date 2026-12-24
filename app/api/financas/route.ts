@@ -122,6 +122,7 @@ export async function GET(request: Request) {
         dinheiroSemEntregador: empresa.dinheiroSemEntregador,
         depositos: empresa.depositos,
         fechoPendente: fechoTpa.pendente,
+        fechosTpa: fechoTpa.fechos,
       }),
       ultimosDepositos: empresa.ultimosDepositos,
       ultimosFechosTpa: fechoTpa.ultimosFechos,

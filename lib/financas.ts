@@ -795,25 +795,29 @@ export function repartirSaldo(d: {
   depositos: number;
   /** TPA entregue ainda por fechar (botão «Fecho realizado» move-o para a conta). */
   fechoPendente?: number;
+  /** Total já fechado no TPA (caiu na conta), desde sempre. */
+  fechosTpa?: number;
 }): ReparticaoSaldo {
   const fechoPendente = d.fechoPendente ?? 0;
   const emMaoBruto = d.recebidoDosEntregadores + d.dinheiroSemEntregador - d.depositos;
   const naContaBruta = d.saldoCaixa - d.comEntregadores - emMaoBruto - fechoPendente;
-  // As saídas (despesas, compras, anúncios) baixam primeiro da conta, mas a conta nunca fica
-  // negativa: quando o resto bancário se esgota, o que falta sai do dinheiro físico com a
-  // empresa. Ex.: saldo 35 000 todo em físico → com a empresa 35 000, na conta 0. As quatro
-  // parcelas somam sempre o saldo, sem inventar dinheiro. (Se o próprio saldo for menor que
-  // o dinheiro com os entregadores mais o pendente, «com a empresa» fica negativo: é o
-  // défice real, mostrado em vez de escondido. O pendente também pode ficar negativo se uma
-  // entrega TPA for corrigida depois do fecho; mostra-se e acerta-se no ajuste manual.)
-  if (naContaBruta >= 0) {
-    return { comEntregadores: d.comEntregadores, emMaoComigo: emMaoBruto, fechoPendente, naConta: Math.round(naContaBruta * 100) / 100 };
-  }
+  // A conta nunca fica negativa. E as entradas reais na conta (depósitos «Depositei» +
+  // fechos TPA realizados) nunca desaparecem da repartição: quando as saídas sem origem
+  // registada (despesas, compras, anúncios) esgotam o resto bancário, assumem-se pagas do
+  // físico primeiro, para depositar fazer sempre «Na conta bancária» subir e «Com a
+  // empresa» baixar o mesmo valor. Antes disto, com o resto esgotado, depositar não mexia
+  // em nada no ecrã (regressão reportada em 2026-12-24). As quatro parcelas somam sempre
+  // o saldo, sem inventar dinheiro. (Se o próprio saldo for menor que o dinheiro com os
+  // entregadores mais o pendente, «com a empresa» fica negativo: é o défice real, mostrado
+  // em vez de escondido.)
+  const disponivel = d.saldoCaixa - d.comEntregadores - fechoPendente;
+  const entradasNaConta = Math.max(0, d.depositos) + Math.max(0, d.fechosTpa ?? 0);
+  const naConta = Math.round(Math.max(naContaBruta, Math.min(entradasNaConta, Math.max(0, disponivel))) * 100) / 100;
   return {
     comEntregadores: d.comEntregadores,
-    emMaoComigo: Math.round((d.saldoCaixa - d.comEntregadores - fechoPendente) * 100) / 100,
+    emMaoComigo: Math.round((disponivel - naConta) * 100) / 100,
     fechoPendente,
-    naConta: 0,
+    naConta,
   };
 }
 
