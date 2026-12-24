@@ -147,8 +147,8 @@ export interface LembreteDevido {
  */
 export function lembreteDevido(entrega: Entrega, lead: Lead, agora: number): LembreteDevido | null {
   if (entrega.estado !== "agendada" || lead.ejemplo || lead.estado === "spam" || lead.silenciadoEn) return null;
-  // Natal (25 e 26 dez 2026): a loja fecha e o lembrete não dispara nesses dias, nem para uma
-  // entrega antiga ainda marcada para 25/26 (não se apaga nem remarca sozinha: decide o dono).
+  // Natal (só 25 dez 2026): a loja fecha e o lembrete não dispara nesse dia, nem para uma
+  // entrega antiga ainda marcada para 25 (não se apaga nem remarca sozinha: decide o dono).
   if (diaFechado(entrega.dia) || diaFechado(fechaEn(new Date(agora), ZONA_LUANDA).fecha)) return null;
   const abertura = momento(entrega.dia, ATENDIMENTO.desde);
   let devido: number;

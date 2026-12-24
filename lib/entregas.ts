@@ -260,13 +260,13 @@ export function revisarDia(dia: string, hoy: string): string {
 export const HORARIO_ENTREGAS = { dias: [1, 2, 3, 4, 5, 6], desde: "09:00", hasta: "17:00" } as const;
 
 /**
- * Exceção datada decidida por Esmael (2026-12-23): a E.I Store fecha no Natal,
- * sexta 25 e sábado 26 de dezembro de 2026, e retoma segunda 28 no horário normal.
+ * Exceção datada decidida por Esmael (2026-12-23, ajustada em 2026-12-24): a E.I Store
+ * fecha só na sexta 25 de dezembro de 2026; sábado 26 é dia normal de entregas.
  * Não é mudança permanente de horário: passadas estas datas, nada fica para desligar.
  */
-export const DIAS_FECHADOS: readonly string[] = ["2026-12-25", "2026-12-26"];
+export const DIAS_FECHADOS: readonly string[] = ["2026-12-25"];
 export const TEXTO_NATAL_CLIENTE =
-  "Fechamos dia 25 e 26 pelo Natal. A tua entrega pode ficar para segunda, dia 28: entrega gratuita em Benguela e pagas só na entrega. Confirmas para segunda?";
+  "Fechamos dia 25 pelo Natal. A tua entrega pode ficar para sábado, dia 26: entrega gratuita em Benguela e pagas só na entrega. Confirmas para sábado?";
 
 export function diaFechado(dia: string): boolean {
   return DIAS_FECHADOS.includes(dia);
@@ -289,7 +289,7 @@ export function nomeDoDia(dia: string): string {
 export function revisarHorario(dia: string, hora: string, agora?: { fecha: string; hora: string }): string {
   const texto = `trabalhamos de segunda a sábado, das ${HORARIO_ENTREGAS.desde} às ${HORARIO_ENTREGAS.hasta}`;
   if (diaFechado(dia)) {
-    return `${dia} a loja está fechada pelo Natal (fechamos dia 25 e 26, retomamos segunda 28): não fazemos entregas nesse dia. Não marques: diz ao cliente «${TEXTO_NATAL_CLIENTE}»`;
+    return `${dia} a loja está fechada pelo Natal (fechamos só dia 25; sábado 26 é dia normal): não fazemos entregas nesse dia. Não marques: diz ao cliente «${TEXTO_NATAL_CLIENTE}»`;
   }
   if (!(HORARIO_ENTREGAS.dias as readonly number[]).includes(diaDaSemana(dia))) {
     return `${dia} é ${nomeDoDia(dia)}: não fazemos entregas nesse dia (${texto}). Não marques: diz-lho e pede outro dia.`;
@@ -331,7 +331,7 @@ export function erroRemarcar(
   if (dia === actual.dia && hora === actual.hora) {
     return "Escolhe um dia ou uma hora diferente da atual para remarcar.";
   }
-  if (diaFechado(dia)) return "A loja fecha dia 25 e 26 pelo Natal. Escolhe segunda, dia 28, ou outro dia aberto para remarcar.";
+  if (diaFechado(dia)) return "A loja fecha dia 25 pelo Natal. Escolhe sábado, dia 26, ou outro dia aberto para remarcar.";
   if (dia < agora.fecha) return "Esse dia já passou. Escolhe um dia de hoje em diante para remarcar.";
   if (dia === agora.fecha && hora && hora <= agora.hora) {
     return `Hoje às ${hora} já passou (agora são ${agora.hora}). Escolhe uma hora ainda futura ou outro dia.`;

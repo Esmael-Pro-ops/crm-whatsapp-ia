@@ -102,7 +102,7 @@ function proximosDias(ahora: Date, zona: string): string[] {
   return Array.from({ length: 7 }, (_, i) => {
     const dia = sumarDias(hoy, i);
     const nome = i === 0 ? "hoje" : i === 1 ? "amanhã" : nomeDoDia(dia);
-    const semEntregas = diaFechado(dia) ? " (loja fechada pelo Natal: sem entregas; retoma segunda 28)" : revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
+    const semEntregas = diaFechado(dia) ? " (loja fechada pelo Natal: sem entregas; sábado 26 é dia normal)" : revisarHorario(dia, "") ? " (domingo: sem entregas)" : "";
     return `  - ${nome}${i <= 1 ? ` (${nomeDoDia(dia)})` : ""}: ${dia}${semEntregas}`;
   });
 }

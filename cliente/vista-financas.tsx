@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, dataCompleta, ehDataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TaxaAdicionalSemana, type TipoLancamento } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, dataCompleta, ehDataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TaxaAdicionalSemana, type TipoLancamentoManual } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
@@ -96,7 +96,7 @@ function textoDatasDespesaFixa(e: DespesaFixaEstado, hoje: string): string {
   }
   return [ultimo, `Fica a pagar em ${dataCompleta(e.dataDevida)}`].filter(Boolean).join(" · ");
 }
-const TIPOS: { id: TipoLancamento; texto: string }[] = [
+const TIPOS: { id: TipoLancamentoManual; texto: string }[] = [
   { id: "compra", texto: "Compra de produtos" },
   { id: "despesa", texto: "Despesa" },
   { id: "entrada", texto: "Entrada de dinheiro" },
@@ -355,7 +355,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
 
           <div className="grid gap-3 lg:grid-cols-2">
             <Painel titulo="Stock disponível" atraso={280}>
-              <StockGrafico stock={d.stock} kz={kz} />
+              <StockGrafico stock={d.stock} aoAjustar={carregar} />
             </Painel>
             <Painel titulo="Despesas por categoria" atraso={320}>
               {r.porCategoria.length === 0 ? (
@@ -378,18 +378,19 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       {l.data.slice(8, 10)}/{l.data.slice(5, 7)}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-[14px]">{l.tipo === "compra" ? `${l.quantidade > 0 ? `${l.quantidade}× ` : ""}${l.produto || l.descricao}` : l.descricao}</p>
+                      <p className="truncate text-[14px]">{l.tipo === "compra" ? `${l.quantidade > 0 ? `${l.quantidade}× ` : ""}${l.produto || l.descricao}` : l.tipo === "ajuste" ? l.produto : l.descricao}</p>
                       <p className="truncate text-[12px] text-secundario">
                         {l.tipo === "compra"
                           ? `Compra${l.fornecedor ? ` · ${l.fornecedor}` : ""}${l.produto && l.descricao ? ` · ${l.descricao}` : ""}`
-                          : l.tipo === "despesa"
-                            ? `Despesa · ${l.categoria}${l.id.startsWith("fixa-") ? " · fixa" : ""}`
-                            : `Entrada${l.categoria ? ` · ${l.categoria}` : ""}`}
+                          : l.tipo === "ajuste"
+                            ? l.descricao
+                            : l.tipo === "despesa"
+                              ? `Despesa · ${l.categoria}${l.id.startsWith("fixa-") ? " · fixa" : ""}`
+                              : `Entrada${l.categoria ? ` · ${l.categoria}` : ""}`}
                       </p>
                     </div>
                     <span className={`shrink-0 text-[14px] font-medium tabular-nums ${l.tipo === "entrada" ? "text-ok-texto" : ""}`}>
-                      {l.tipo === "entrada" ? "+" : "−"}
-                      {kz(l.valor)}
+                      {l.tipo === "ajuste" ? `${l.quantidade > 0 ? "+" : "−"}${Math.abs(l.quantidade)} un` : `${l.tipo === "entrada" ? "+" : "−"}${kz(l.valor)}`}
                     </span>
                     {l.categoria === "Pagamento a entregadores" ? (
                       <span className="shrink-0 rounded-full bg-lienzo px-2 py-0.5 text-[11px] text-secundario" title="Nasceu do botão Paguei; não se apaga sozinha">
@@ -797,7 +798,7 @@ function Ajustes({ config, estadosFixas, hoje, cambioHoje, kz, feito }: { config
 }
 
 function NovoLancamento({ produtos, fornecedores, hoje, despesas, kz, apagar, feito }: { produtos: string[]; fornecedores: string[]; hoje: string; despesas: Lancamento[]; kz: (n: number) => string; apagar: (id: string) => Promise<void>; feito: () => Promise<void> }) {
-  const [tipo, setTipo] = useState<TipoLancamento>("compra");
+  const [tipo, setTipo] = useState<TipoLancamentoManual>("compra");
   const [data, setData] = useState(hoje);
   const [produto, setProduto] = useState("");
   const [quantidade, setQuantidade] = useState("");
@@ -1111,24 +1112,109 @@ function FaturamentoGrafico({ linhas, kz }: { linhas: { produto: string; valor: 
   );
 }
 
-/** El stock de cada producto en barras: lo que queda frente a lo que se ha comprado. */
-function StockGrafico({ stock, kz }: { stock: LinhaStock[]; kz: (n: number) => string }) {
-  const linhas = stock.filter((s) => s.comprado > 0 || s.vendido > 0);
+/**
+ * El stock de cada producto en barras, con ajuste direto: escreve-se a quantidade certa
+ * (ex.: 0), vê-se o antes → depois e confirma-se; o servidor regista a diferença com o
+ * sinal certo, sem dinheiro. Só o stock disponível — o do entregador não muda por aqui.
+ */
+function StockGrafico({ stock, aoAjustar }: { stock: LinhaStock[]; aoAjustar: () => Promise<void> }) {
+  const linhas = stock.filter((s) => s.comprado > 0 || s.vendido > 0 || s.ajuste !== 0);
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [final, setFinal] = useState("");
+  const [msg, setMsg] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
   if (linhas.length === 0) return <p className="text-[13px] text-secundario">—</p>;
   const maximo = Math.max(1, ...linhas.map((s) => Math.max(0, s.stock)));
+
+  const confirmar = async (s: LinhaStock) => {
+    const quantidadeFinal = Number(final);
+    if (!Number.isInteger(quantidadeFinal) || quantidadeFinal < 0) {
+      setMsg("Escreve a quantidade certa em stock (um número inteiro, 0 ou mais).");
+      return;
+    }
+    setMsg("");
+    setAGuardar(true);
+    try {
+      const r = await pedir<{ produto: string; antes: number; depois: number; registado: boolean }>("/api/financas/ajuste-stock", {
+        method: "POST",
+        body: JSON.stringify({ produto: s.produto, quantidadeFinal }),
+      });
+      setMsg(r.registado ? `${r.produto}: ${r.antes} → ${r.depois} un. Stock ajustado.` : `${r.produto} já estava em ${r.depois} un. Nada mudou.`);
+      setAberto(null);
+      setFinal("");
+      await aoAjustar();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-2.5">
-      {linhas.map((s) => (
-        <div key={s.produto} className="flex flex-col gap-1">
-          <p className="flex justify-between gap-2 text-[13px] tabular-nums">
-            <span className="truncate">
-              {s.produto}
-            </span>
-            <span className={`shrink-0 font-medium ${s.stock < 0 ? "text-error-texto" : s.stock <= 5 ? "text-atencion-texto" : ""}`}>{s.stock} un</span>
-          </p>
-          <BarraPct pct={Math.max(0, s.stock) / maximo} cor={s.stock <= 5 ? AMARELO : GRADIENTE_H} etiqueta="" />
-        </div>
-      ))}
+      {linhas.map((s) => {
+        const quantidadeFinal = Number(final);
+        const valido = final.trim() !== "" && Number.isInteger(quantidadeFinal) && quantidadeFinal >= 0;
+        return (
+          <div key={s.produto} className="flex flex-col gap-1">
+            <p className="flex items-center justify-between gap-2 text-[13px] tabular-nums">
+              <span className="truncate">{s.produto}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                <span className={`font-medium ${s.stock < 0 ? "text-error-texto" : s.stock <= 5 ? "text-atencion-texto" : ""}`}>{s.stock} un</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAberto(aberto === s.produto ? null : s.produto);
+                    setFinal(String(Math.max(0, s.stock)));
+                    setMsg("");
+                  }}
+                  className="cursor-pointer rounded-[8px] border border-linea px-2 py-0.5 text-[12px] text-secundario hover:text-inherit"
+                >
+                  Ajustar
+                </button>
+              </span>
+            </p>
+            <BarraPct pct={Math.max(0, s.stock) / maximo} cor={s.stock <= 5 ? AMARELO : GRADIENTE_H} etiqueta="" />
+            {aberto === s.produto && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 rounded-[8px] bg-lienzo px-3 py-2">
+                <label className="text-[13px]" htmlFor={`ajuste-${s.produto}`}>
+                  Quantidade certa:
+                </label>
+                <input
+                  id={`ajuste-${s.produto}`}
+                  type="number"
+                  min={0}
+                  step={1}
+                  inputMode="numeric"
+                  value={final}
+                  onChange={(e) => setFinal(e.target.value)}
+                  className="w-20 rounded-[8px] border border-linea bg-white px-2 py-1 text-[14px] tabular-nums"
+                />
+                <span className="text-[13px] text-secundario tabular-nums">
+                  {valido ? `${s.stock} → ${quantidadeFinal} un${quantidadeFinal === s.stock ? " (sem mudança)" : quantidadeFinal < s.stock ? ` (saem ${s.stock - quantidadeFinal})` : ` (entram ${quantidadeFinal - s.stock})`}` : "número inteiro, 0 ou mais"}
+                </span>
+                <button
+                  type="button"
+                  disabled={aGuardar || !valido}
+                  onClick={() => void confirmar(s)}
+                  className="cursor-pointer rounded-[8px] bg-lienzo px-3 py-1 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {aGuardar ? "A guardar…" : "Confirmar ajuste"}
+                </button>
+                <button
+                  type="button"
+                  disabled={aGuardar}
+                  onClick={() => setAberto(null)}
+                  className="cursor-pointer rounded-[8px] px-2 py-1 text-[13px] text-secundario"
+                >
+                  Cancelar
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {msg && <p className="text-[13px] text-secundario">{msg}</p>}
     </div>
   );
 }
