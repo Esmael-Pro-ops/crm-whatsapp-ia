@@ -6,7 +6,12 @@ import {
   CONFIG_FINANCAS,
   caixa,
   calcularDashboard,
+  cambioMedioRedotPay,
   criarAjusteStock,
+  criarMovimentoRedotPay,
+  erroAoApagarRedotPay,
+  movimentosRedotPay,
+  saldoRedotPayCentimos,
   calcularStock,
   calcularDinheiroLivre,
   dataCompleta,
@@ -188,6 +193,90 @@ describe("dashboard", () => {
 
   it("a caixa desconta as compras, os pagamentos e o pessoal", () => {
     expect(caixa({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config, pagamentos: [{ valor: 4200 }] })).toBe(15000 - 30000 - 7000 - 4200 - 21000);
+  });
+
+  it("RedotPay: carregar tira dólares × câmbio da caixa sem baixar o lucro; pagar não tira outra vez", () => {
+    const hoje = "2026-12-24";
+    const carga = criarMovimentoRedotPay(lanc, { acao: "carregamento", dia: hoje, usd: 20, cambio: 1200, chaveIdempotencia: "carga-0001" }, hoje, 100);
+    if (typeof carga === "string" || !carga.lancamento) throw new Error("carregamento devia registar");
+    // $20 a 1.200 Kz/$: +2 000 cêntimos no cartão, 24 000 Kz fora da caixa.
+    expect(carga.lancamento).toMatchObject({ tipo: "redotpay", quantidade: 2000, valor: 24000, data: hoje });
+    expect(carga).toMatchObject({ antesCentimos: 0, depoisCentimos: 2000, jaRegistado: false });
+    const comCarga = [...lanc, carga.lancamento];
+    expect(saldoRedotPayCentimos(comCarga)).toBe(2000);
+    expect(cambioMedioRedotPay(comCarga)).toBe(1200);
+    // Sem gasto de anúncios no meio: o que se prova é só o efeito RedotPay na caixa.
+    const caixaAntes = caixa({ lancamentos: lanc, entregas: ents, gastoAnuncios: [], config, pagamentos: [] });
+    expect(caixa({ lancamentos: comCarga, entregas: ents, gastoAnuncios: [], config, pagamentos: [] })).toBe(caixaAntes - 24000);
+    expect(saldoDeCaixa(comCarga, ents)).toBe(saldoDeCaixa(lanc, ents) - 24000);
+    // Transferência, não despesa: lucro e despesas do mês intactos.
+    const dashAntes = calcularDashboard({ lancamentos: lanc, entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31");
+    const dashCarga = calcularDashboard({ lancamentos: comCarga, entregas: ents, gastoAnuncios: gasto, config }, "2026-12-01", "2026-12-31");
+    expect(dashCarga.lucro).toBe(dashAntes.lucro);
+    expect(dashCarga.despesas).toBe(dashAntes.despesas);
+
+    // Pagamento à Meta de $3: sai do cartão, caixa e lucro não mexem outra vez; o custo dos
+    // anúncios fica registado ao câmbio médio, marcado para não sair da caixa.
+    const pagamento = criarMovimentoRedotPay(comCarga, { acao: "pagamento", dia: hoje, usd: 3, chaveIdempotencia: "pag-000001" }, hoje, 200);
+    if (typeof pagamento === "string" || !pagamento.lancamento) throw new Error("pagamento devia registar");
+    expect(pagamento.lancamento).toMatchObject({ tipo: "redotpay", quantidade: -300, valor: 0 });
+    expect(pagamento.pagamentoMeta).toMatchObject({ usd: 300, kz: 3600, redotpay: true });
+    const comPagamento = [...comCarga, pagamento.lancamento];
+    expect(saldoRedotPayCentimos(comPagamento)).toBe(1700);
+    const configComPagamento = { ...config, pagamentosMeta: [...config.pagamentosMeta, pagamento.pagamentoMeta!] };
+    expect(caixa({ lancamentos: comPagamento, entregas: ents, gastoAnuncios: [], config: configComPagamento, pagamentos: [] })).toBe(caixaAntes - 24000);
+    // No lucro só muda o custo real dos anúncios: os $3 pagos a 1.200 valem mais 300 Kz que
+    // a estimativa a 1.100 — o carregamento em si não baixa o lucro outra vez.
+    expect(calcularDashboard({ lancamentos: comPagamento, entregas: ents, gastoAnuncios: gasto, config: configComPagamento }, "2026-12-01", "2026-12-31").lucro).toBe(dashAntes.lucro - 300);
+    // Histórico: pagamento primeiro (mais recente), com dólares e Kz.
+    expect(movimentosRedotPay(comPagamento).map((m) => [m.tipo, m.usdCentimos, m.kz])).toEqual([
+      ["pagamento", -300, 0],
+      ["carregamento", 2000, 24000],
+    ]);
+  });
+
+  it("RedotPay: pagamento maior que o saldo recusa; ajuste acerta sem mexer na caixa; inválidos recusam", () => {
+    const hoje = "2026-12-24";
+    const carga = criarMovimentoRedotPay([], { acao: "carregamento", dia: hoje, usd: 20, cambio: 1200, chaveIdempotencia: "carga-0002" }, hoje, 100);
+    if (typeof carga === "string" || !carga.lancamento) throw new Error("carregamento devia registar");
+    const comCarga = [carga.lancamento];
+    const grande = criarMovimentoRedotPay(comCarga, { acao: "pagamento", dia: hoje, usd: 25, chaveIdempotencia: "pag-000002" }, hoje, 200);
+    expect(typeof grande === "string" && grande).toContain("Saldo RedotPay insuficiente");
+    // Ajuste para o real da app ($17,50): diferença negativa, valor 0, caixa intacta.
+    const ajuste = criarMovimentoRedotPay(comCarga, { acao: "ajuste", dia: hoje, saldoFinalUsd: 17.5, chaveIdempotencia: "ajuste-001" }, hoje, 300);
+    if (typeof ajuste === "string" || !ajuste.lancamento) throw new Error("ajuste devia registar");
+    expect(ajuste.lancamento).toMatchObject({ quantidade: -250, valor: 0 });
+    expect(saldoRedotPayCentimos([...comCarga, ajuste.lancamento])).toBe(1750);
+    // Ajuste igual ao registado não regista nada.
+    const igual = criarMovimentoRedotPay([...comCarga, ajuste.lancamento], { acao: "ajuste", dia: hoje, saldoFinalUsd: 17.5, chaveIdempotencia: "ajuste-002" }, hoje, 400);
+    expect(typeof igual !== "string" && igual.lancamento).toBeNull();
+    // Inválidos: sem dólares, sem câmbio, data futura, ação desconhecida.
+    expect(typeof criarMovimentoRedotPay([], { acao: "carregamento", usd: 0, cambio: 1200 }, hoje, 1)).toBe("string");
+    expect(typeof criarMovimentoRedotPay([], { acao: "carregamento", usd: 20, cambio: 0 }, hoje, 1)).toBe("string");
+    expect(typeof criarMovimentoRedotPay([], { acao: "carregamento", dia: "2026-12-25", usd: 20, cambio: 1200 }, hoje, 1)).toBe("string");
+    expect(typeof criarMovimentoRedotPay([], { acao: "outra", usd: 20 }, hoje, 1)).toBe("string");
+    // O formulário genérico nunca cria redotpay.
+    expect(lancamentoDeCorpo({ tipo: "redotpay", data: hoje, descricao: "x", valor: 0 }, 9)).toBe("Escolhe o tipo: compra, despesa ou entrada");
+  });
+
+  it("RedotPay: duplo clique com a mesma chave não duplica; apagar recalcula e nunca deixa saldo negativo", () => {
+    const hoje = "2026-12-24";
+    const corpo = { acao: "carregamento", dia: hoje, usd: 20, cambio: 1200, chaveIdempotencia: "carga-0003" };
+    const primeira = criarMovimentoRedotPay([], corpo, hoje, 100);
+    if (typeof primeira === "string" || !primeira.lancamento) throw new Error("carregamento devia registar");
+    const repetida = criarMovimentoRedotPay([primeira.lancamento], corpo, hoje, 101);
+    expect(typeof repetida !== "string" && repetida.jaRegistado).toBe(true);
+    expect(typeof repetida !== "string" && repetida.depoisCentimos).toBe(2000);
+    const pagamento = criarMovimentoRedotPay([primeira.lancamento], { acao: "pagamento", dia: hoje, usd: 20, chaveIdempotencia: "pag-000003" }, hoje, 200);
+    if (typeof pagamento === "string" || !pagamento.lancamento) throw new Error("pagamento devia registar");
+    const todos = [primeira.lancamento, pagamento.lancamento];
+    // Apagar o carregamento com o saldo já gasto deixaria −$20: recusa com explicação.
+    expect(erroAoApagarRedotPay(todos, primeira.lancamento.id)).toContain("ficaria negativo");
+    // Apagar o pagamento primeiro devolve o saldo; depois o carregamento já pode sair.
+    expect(erroAoApagarRedotPay(todos, pagamento.lancamento.id)).toBeNull();
+    expect(saldoRedotPayCentimos(todos.filter((x) => x.id !== pagamento.lancamento!.id))).toBe(2000);
+    expect(erroAoApagarRedotPay([primeira.lancamento], primeira.lancamento.id)).toBeNull();
+    expect(erroAoApagarRedotPay(todos, "nao-existe")).toContain("já não existe");
   });
 
   it("os ganhos do entregador: fixo por produto + taxa da zona + adicional; falhadas não contam", () => {

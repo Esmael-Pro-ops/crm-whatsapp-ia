@@ -24,14 +24,18 @@ import {
   cambioDoDia,
   cambioDoPagamento,
   custoDosAnuncios,
+  cambioMedioRedotPay,
   despesasFixasPendentes,
   despesasLancadasRecentes,
+  erroAoApagarRedotPay,
   estadosDespesasFixas,
   faturamentoPorDia,
   faturamentoPorProduto,
   ganhosDosEntregadores,
   lancamentoDeCorpo,
   metaDoDia,
+  movimentosRedotPay,
+  saldoRedotPayCentimos,
   repartirSaldo,
   stockComEntregador,
   taxaAdicionalDaSemana,
@@ -122,6 +126,13 @@ export async function GET(request: Request) {
       ultimosDepositos: empresa.ultimosDepositos,
       ultimosFechosTpa: fechoTpa.ultimosFechos,
       dinheiroLivre,
+      // Saldo RedotPay em dólares, à parte do Saldo de caixa: carregamentos tiram Kz da caixa,
+      // pagamentos e ajustes só mexem nos dólares. Histórico recente para apagar erros.
+      redotpay: {
+        saldoCentimos: saldoRedotPayCentimos(lancamentos),
+        cambioMedio: Math.round(cambioMedioRedotPay(lancamentos) * 100) / 100,
+        movimentos: movimentosRedotPay(lancamentos),
+      },
       // Só informativa, dentro do Saldo de caixa: a taxa adicional já está nos ganhos do
       // entregador, não muda caixa, lucro nem «Dinheiro livre».
       taxaAdicionalSemana: taxaAdicionalDaSemana(entregas, semana),
@@ -174,6 +185,19 @@ export async function POST(request: Request) {
 /** ?id=…: borra un lanzamiento. */
 export async function DELETE(request: Request) {
   const id = new URL(request.url).searchParams.get("id") ?? "";
+  // Movimento RedotPay: mesma proteção do cartão (nunca saldo negativo) e o pagamento à Meta
+  // ligado sai com ele, mesmo apagando pela lista geral de lançamentos.
+  const lancamentos = await leerLancamentos();
+  if (lancamentos.some((l) => l.id === id && l.tipo === "redotpay")) {
+    const problema = erroAoApagarRedotPay(lancamentos, id);
+    if (problema) return Response.json({ ok: false, error: problema }, { status: 400, ...SEM_CACHE });
+    if (!(await apagarLancamento(id))) return Response.json({ ok: false, error: "Esse lançamento já não existe" }, { status: 404, ...SEM_CACHE });
+    const config = await leerConfigFinancas();
+    if (config.pagamentosMeta.some((p) => p.id === `pm-${id}`)) {
+      await guardarConfigFinancas({ pagamentosMeta: config.pagamentosMeta.filter((p) => p.id !== `pm-${id}`) });
+    }
+    return Response.json({ ok: true }, SEM_CACHE);
+  }
   if (!(await apagarLancamento(id))) return Response.json({ ok: false, error: "Esse lançamento já não existe" }, { status: 404, ...SEM_CACHE });
   // Un gasto fijo borrado a mano no vuelve a aparecer ese mes.
   if (id.startsWith("fixa-")) {

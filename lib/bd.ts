@@ -223,7 +223,7 @@ const ESQUEMA = [
   // Finanzas: compras de producto (con proveedor), gastos y otras entradas. Las ventas salen de las entregas.
   `CREATE TABLE IF NOT EXISTS lancamentos (
     id text PRIMARY KEY,
-    tipo text NOT NULL CHECK (tipo IN ('compra', 'despesa', 'entrada', 'ajuste')),
+    tipo text NOT NULL CHECK (tipo IN ('compra', 'despesa', 'entrada', 'ajuste', 'redotpay')),
     data text NOT NULL,
     descricao text NOT NULL DEFAULT '',
     categoria text NOT NULL DEFAULT '',
@@ -234,10 +234,11 @@ const ESQUEMA = [
     criado_em bigint NOT NULL
   )`,
   "CREATE INDEX IF NOT EXISTS lancamentos_por_data ON lancamentos (data)",
-  // Base de antes do ajuste direto de stock: a regra antiga só admite compra/despesa/entrada e
-  // rejeita o lançamento «ajuste» (Erro 500 no painel). Tira-se e volta a pôr-se com o tipo novo.
+  // Base antiga: a regra de tipos só admitia os tipos de então e rejeita os novos (foi o
+  // Erro 500 do ajuste de stock). Em cada arranque tira-se e volta a pôr-se com todos os
+  // tipos atuais — bases antigas migram sozinhas, repetir é inofensivo.
   "ALTER TABLE lancamentos DROP CONSTRAINT IF EXISTS lancamentos_tipo_check",
-  "ALTER TABLE lancamentos ADD CONSTRAINT lancamentos_tipo_check CHECK (tipo IN ('compra', 'despesa', 'entrada', 'ajuste'))",
+  "ALTER TABLE lancamentos ADD CONSTRAINT lancamentos_tipo_check CHECK (tipo IN ('compra', 'despesa', 'entrada', 'ajuste', 'redotpay'))",
   // Ajustes de las finanzas (pago por entrega, cambio del dólar, cuenta de anuncios, gastos fijos).
   "CREATE TABLE IF NOT EXISTS financas_config (id integer PRIMARY KEY CHECK (id = 1), dados jsonb NOT NULL)",
   // Lo que se paga a cada entregador (por nombre, como las entregas).

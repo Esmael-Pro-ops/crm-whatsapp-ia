@@ -40,7 +40,7 @@ import {
   remarcarEntregaDomicilio,
 } from "./bd";
 import { CATALOGO_POR_DEFECTO, trocaLocalEntrega, type Entrega } from "./entregas";
-import { calcularStock, criarAjusteStock, ganhosDosEntregadores } from "./financas";
+import { calcularStock, criarAjusteStock, criarMovimentoRedotPay, ganhosDosEntregadores, saldoRedotPayCentimos } from "./financas";
 import { crearLead } from "./negocio";
 
 const lead = crearLead({ telefono: "244923000000", perfilId: "p", perfilNombre: "E.I Store", nombre: "Ana", origen: "whatsapp", creadoEn: 1 });
@@ -249,6 +249,23 @@ describe("limpeza e finanças na base de dados", () => {
     const { apagarLancamento } = await import("./bd");
     expect(await apagarLancamento(ajuste.lancamento.id)).toBe(true);
     expect(await apagarLancamento("c1")).toBe(true);
+  });
+
+  it("movimento RedotPay guarda na base: carregar $20 e pagar $3 relê saldo $17", async () => {
+    const { guardarLancamento, leerLancamentos, apagarLancamento } = await import("./bd");
+    // Tipo novo «redotpay»: sem a migração da regra de tipos, a base recusava (Erro 500).
+    const carga = criarMovimentoRedotPay([], { acao: "carregamento", dia: "2026-12-24", usd: 20, cambio: 1200, chaveIdempotencia: "carga-bd01" }, "2026-12-24", 100);
+    if (typeof carga === "string" || !carga.lancamento) throw new Error("carregamento devia registar");
+    await guardarLancamento(carga.lancamento);
+    const pagamento = criarMovimentoRedotPay(await leerLancamentos(), { acao: "pagamento", dia: "2026-12-24", usd: 3, chaveIdempotencia: "pag-bd0001" }, "2026-12-24", 200);
+    if (typeof pagamento === "string" || !pagamento.lancamento) throw new Error("pagamento devia registar");
+    await guardarLancamento(pagamento.lancamento);
+    const relidos = await leerLancamentos();
+    expect(relidos.filter((l) => l.tipo === "redotpay")).toHaveLength(2);
+    expect(saldoRedotPayCentimos(relidos)).toBe(1700);
+    // O reinício entre testes não apaga lançamentos: limpar os deste teste.
+    expect(await apagarLancamento(pagamento.lancamento.id)).toBe(true);
+    expect(await apagarLancamento(carga.lancamento.id)).toBe(true);
   });
 });
 
