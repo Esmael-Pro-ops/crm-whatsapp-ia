@@ -7,7 +7,8 @@ import { itensDaEntrega, type Entrega, normalizarTexto } from "./entregas";
 export const TIPOS_LANCAMENTO = ["compra", "despesa", "entrada"] as const;
 export type TipoLancamentoManual = (typeof TIPOS_LANCAMENTO)[number];
 /** «ajuste»: acerto direto de stock, sem dinheiro; só nasce do ajuste de stock, nunca do formulário. */
-export type TipoLancamento = TipoLancamentoManual | "ajuste";
+/** «redotpay»: movimentos do saldo RedotPay em dólares; só nascem do cartão RedotPay. */
+export type TipoLancamento = TipoLancamentoManual | "ajuste" | "redotpay";
 
 /** Gastos personales del dueño: salen de la caja, pero no son de la empresa (no cuentan en el beneficio). */
 export const CATEGORIA_PESSOAL = "Pessoal (retiradas do dono)";
@@ -27,6 +28,17 @@ export const CATEGORIA_STOCK_INICIAL = "Stock inicial";
 
 /** Ajuste direto de stock: só quantidade (com sinal), valor sempre 0 — não mexe em dinheiro nenhum. */
 export const CATEGORIA_AJUSTE_STOCK = "Ajuste de stock";
+
+/**
+ * Saldo RedotPay: dólares guardados à parte, fora do Saldo de caixa. Num lançamento «redotpay»,
+ * `quantidade` são os cêntimos de dólar com sinal (+ entra, − sai) e `valor` os Kz que saíram
+ * da caixa — só no carregamento; pagamento e ajuste têm valor 0, porque o dinheiro já saiu da
+ * caixa quando os dólares foram comprados. Carregar é transferência caixa → dólares, não é
+ * despesa: não baixa o lucro outra vez.
+ */
+export const CATEGORIA_REDOT_PAY_CARREGAMENTO = "RedotPay · carregamento";
+export const CATEGORIA_REDOT_PAY_PAGAMENTO = "RedotPay · pagamento à Meta";
+export const CATEGORIA_REDOT_PAY_AJUSTE = "RedotPay · ajuste de saldo";
 
 /** Lo que cobra un entregador por entrega entregada, antes de la tasa de la zona y la adicional. */
 export const PAGAMENTO_BASE_ENTREGADOR = 1000;
@@ -78,6 +90,11 @@ export interface PagamentoMeta {
   usd: number;
   /** Kz que costaron esos dólares. */
   kz: number;
+  /**
+   * Pago com o saldo RedotPay: os Kz já saíram da caixa no carregamento, por isso este
+   * pagamento conta para o custo dos anúncios mas NÃO volta a sair da caixa.
+   */
+  redotpay?: boolean;
 }
 
 /** Una carga de producto que se da al entregador (o una devolución, en negativo). */
@@ -238,7 +255,8 @@ export function custoDosAnuncios(gastos: GastoDia[], config: Pick<ConfigFinancas
     const x = porDia.get(dia) ?? { kz: 0, estimado: 0 };
     porDia.set(dia, { kz: Math.round(x.kz + kz), estimado: x.estimado });
   }
-  const pagos = pagamentos.reduce((s, p) => s + p.kz, 0);
+  // Pagos com saldo RedotPay não saem da caixa outra vez: já saíram no carregamento.
+  const pagos = pagamentos.filter((p) => !p.redotpay).reduce((s, p) => s + p.kz, 0);
   const emKwanzas = dias.filter((d) => d.moeda === "AOA").reduce((s, d) => s + d.real, 0);
   return {
     porDia,
@@ -362,7 +380,9 @@ export function resumirFinancas(lancamentos: Lancamento[], entregas: Entrega[], 
 /** Todo lo que ha entrado menos todo lo que ha salido, desde el principio. */
 export function saldoDeCaixa(lancamentos: Lancamento[], entregas: Entrega[]): number {
   const r = resumirFinancas(lancamentos, entregas, "0000-00-00", "9999-99-99");
-  return r.lucro;
+  // Carregar a RedotPay tira Kz da caixa (viram dólares à parte), mas não é despesa do resumo.
+  const redotpay = lancamentos.filter((l) => l.tipo === "redotpay").reduce((s, l) => s + l.valor, 0);
+  return r.lucro - redotpay;
 }
 
 export interface LinhaStock {
@@ -460,6 +480,179 @@ export function criarAjusteStock(
       criadoEm: agora,
     },
   };
+}
+
+// ---- Saldo RedotPay ----
+
+export type MovimentoRedotPayTipo = "carregamento" | "pagamento" | "ajuste";
+
+export interface MovimentoRedotPay {
+  id: string;
+  tipo: MovimentoRedotPayTipo;
+  /** AAAA-MM-DD */
+  dia: string;
+  /** Cêntimos de dólar com sinal: positivo entra no saldo, negativo sai. */
+  usdCentimos: number;
+  /** Kz que saíram da caixa (só carregamento; pagamento e ajuste são 0). */
+  kz: number;
+  /** Kz por dólar do carregamento; 0 nos outros movimentos. */
+  cambio: number;
+  descricao: string;
+}
+
+/** O saldo RedotPay registado, em cêntimos de dólar: soma de todos os movimentos. */
+export function saldoRedotPayCentimos(lancamentos: Lancamento[]): number {
+  return lancamentos.filter((l) => l.tipo === "redotpay").reduce((s, l) => s + l.quantidade, 0);
+}
+
+/** Câmbio médio dos carregamentos (Kz por dólar); 0 se ainda não houve carregamento. */
+export function cambioMedioRedotPay(lancamentos: Lancamento[]): number {
+  const cargas = lancamentos.filter((l) => l.tipo === "redotpay" && l.categoria === CATEGORIA_REDOT_PAY_CARREGAMENTO && l.quantidade > 0);
+  const centimos = cargas.reduce((s, l) => s + l.quantidade, 0);
+  return centimos > 0 ? cargas.reduce((s, l) => s + l.valor, 0) / (centimos / 100) : 0;
+}
+
+/** Os movimentos RedotPay para o histórico, mais recentes primeiro. */
+export function movimentosRedotPay(lancamentos: Lancamento[], limite = 30): MovimentoRedotPay[] {
+  return lancamentos
+    .filter((l) => l.tipo === "redotpay")
+    .sort((a, b) => b.data.localeCompare(a.data) || b.criadoEm - a.criadoEm || b.id.localeCompare(a.id))
+    .slice(0, limite)
+    .map((l) => ({
+      id: l.id,
+      tipo: l.categoria === CATEGORIA_REDOT_PAY_PAGAMENTO ? "pagamento" : l.categoria === CATEGORIA_REDOT_PAY_AJUSTE ? "ajuste" : "carregamento",
+      dia: l.data,
+      usdCentimos: l.quantidade,
+      kz: l.valor,
+      cambio: l.categoria === CATEGORIA_REDOT_PAY_CARREGAMENTO && l.quantidade > 0 ? Math.round((l.valor / (l.quantidade / 100)) * 100) / 100 : 0,
+      descricao: l.descricao,
+    }));
+}
+
+const dolarTexto = (centimos: number) => `$${(Math.abs(centimos) / 100).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export interface NovoMovimentoRedotPay {
+  /** O lançamento a guardar, ou null quando o ajuste já estava certo. */
+  lancamento: Lancamento | null;
+  /**
+   * No pagamento à Meta: o registo para o custo dos anúncios (dólares ao câmbio médio dos
+   * carregamentos), marcado redotpay para não sair da caixa outra vez. Null sem câmbio conhecido
+   * ou fora do pagamento — aí o custo fica como estava, sem inventar câmbio.
+   */
+  pagamentoMeta: PagamentoMeta | null;
+  /** Saldo antes e depois, em cêntimos de dólar. */
+  antesCentimos: number;
+  depoisCentimos: number;
+  /** True quando a chave de idempotência já tinha este movimento: nada novo se regista. */
+  jaRegistado: boolean;
+}
+
+/**
+ * Um movimento RedotPay a partir do que o dono escreveu, revisto no servidor:
+ * - carregamento {usd, cambio}: entram dólares, saem usd × câmbio Kz da caixa;
+ * - pagamento {usd}: saem dólares para a Meta, caixa não mexe; maior que o saldo registado
+ *   recusa (nunca saldo negativo em silêncio — primeiro carrega ou ajusta o saldo);
+ * - ajuste {saldoFinalUsd}: acerta o saldo registado para o real da app, sem mexer na caixa.
+ * A chave de idempotência vem do formulário: duplo clique/retry devolve o já registado.
+ */
+export function criarMovimentoRedotPay(
+  lancamentos: Lancamento[],
+  corpo: unknown,
+  hoje: string,
+  agora: number,
+  cambioFallback = 0,
+): NovoMovimentoRedotPay | string {
+  const x = corpo as Record<string, unknown> | null;
+  if (!x) return "Faltam os dados";
+  const acao = x.acao;
+  if (acao !== "carregamento" && acao !== "pagamento" && acao !== "ajuste") return "Escolhe: adicionar saldo, registar pagamento ou ajustar saldo";
+  const dia = typeof x.dia === "string" && x.dia ? x.dia : hoje;
+  if (!ehDataCompleta(dia)) return "Escolhe a data";
+  if (dia > hoje) return "A data não pode ser no futuro";
+  const chave = typeof x.chaveIdempotencia === "string" && /^[a-z0-9-]{8,80}$/i.test(x.chaveIdempotencia) ? x.chaveIdempotencia.toLowerCase() : null;
+  const id = chave ? `redotpay-${chave}` : `redotpay-${agora}-${Math.random().toString(36).slice(2, 8)}`;
+  const antesCentimos = saldoRedotPayCentimos(lancamentos);
+  const existente = lancamentos.find((l) => l.id === id && l.tipo === "redotpay");
+  if (existente) {
+    return { lancamento: existente, pagamentoMeta: null, antesCentimos: antesCentimos - existente.quantidade, depoisCentimos: antesCentimos, jaRegistado: true };
+  }
+  const centimosDe = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) : NaN);
+  const base = { id, tipo: "redotpay" as const, data: dia, fornecedor: "", produto: "", criadoEm: agora };
+  if (acao === "carregamento") {
+    const centimos = centimosDe(x.usd);
+    if (!(centimos > 0 && centimos <= 100_000_000)) return "Escreve quantos dólares compraste";
+    const cambio = typeof x.cambio === "number" && Number.isFinite(x.cambio) ? x.cambio : NaN;
+    if (!(cambio > 0 && cambio < 100_000)) return "Escreve o câmbio que pagaste (Kz por dólar)";
+    const kz = Math.round((centimos / 100) * cambio);
+    if (!(kz > 0)) return "O câmbio é demasiado baixo para esses dólares";
+    return {
+      lancamento: {
+        ...base,
+        descricao: `Carregamento RedotPay: ${dolarTexto(centimos)} a ${Math.round(cambio).toLocaleString("pt-PT")} Kz/$`,
+        categoria: CATEGORIA_REDOT_PAY_CARREGAMENTO,
+        quantidade: centimos,
+        valor: kz,
+      },
+      pagamentoMeta: null,
+      antesCentimos,
+      depoisCentimos: antesCentimos + centimos,
+      jaRegistado: false,
+    };
+  }
+  if (acao === "pagamento") {
+    const centimos = centimosDe(x.usd);
+    if (!(centimos > 0 && centimos <= 100_000_000)) return "Escreve quantos dólares pagaste à Meta";
+    if (centimos > antesCentimos) {
+      return `Saldo RedotPay insuficiente: tens ${dolarTexto(antesCentimos)} registados e o pagamento é ${dolarTexto(centimos)}. Carrega primeiro ou ajusta o saldo para o real da app.`;
+    }
+    const cambio = cambioMedioRedotPay(lancamentos) || (cambioFallback > 0 ? cambioFallback : 0);
+    const kz = cambio > 0 ? Math.round((centimos / 100) * cambio) : 0;
+    return {
+      lancamento: {
+        ...base,
+        descricao: `Pagamento à Meta com saldo RedotPay: ${dolarTexto(centimos)}`,
+        categoria: CATEGORIA_REDOT_PAY_PAGAMENTO,
+        quantidade: -centimos,
+        valor: 0,
+      },
+      pagamentoMeta: kz > 0 ? { id: `pm-${id}`, dia, usd: centimos, kz, redotpay: true } : null,
+      antesCentimos,
+      depoisCentimos: antesCentimos - centimos,
+      jaRegistado: false,
+    };
+  }
+  const finalCentimos = centimosDe(x.saldoFinalUsd);
+  if (!(finalCentimos >= 0 && finalCentimos <= 100_000_000)) return "Escreve o saldo real que tens na app RedotPay, em dólares";
+  const diferenca = finalCentimos - antesCentimos;
+  if (diferenca === 0) return { lancamento: null, pagamentoMeta: null, antesCentimos, depoisCentimos: finalCentimos, jaRegistado: false };
+  return {
+    lancamento: {
+      ...base,
+      descricao: `Ajuste de saldo RedotPay: ${dolarTexto(antesCentimos)} → ${dolarTexto(finalCentimos)}`,
+      categoria: CATEGORIA_REDOT_PAY_AJUSTE,
+      quantidade: diferenca,
+      valor: 0,
+    },
+    pagamentoMeta: null,
+    antesCentimos,
+    depoisCentimos: finalCentimos,
+    jaRegistado: false,
+  };
+}
+
+/**
+ * Apagar um movimento RedotPay errado: os totais recalculam sozinhos. Recusa quando apagar
+ * deixaria o saldo negativo (ex.: apagar o carregamento depois de já ter pago com ele —
+ * apaga-se primeiro o pagamento). Devolve o erro, ou null se pode apagar.
+ */
+export function erroAoApagarRedotPay(lancamentos: Lancamento[], id: string): string | null {
+  const alvo = lancamentos.find((l) => l.id === id && l.tipo === "redotpay");
+  if (!alvo) return "Esse movimento RedotPay já não existe";
+  const depois = saldoRedotPayCentimos(lancamentos) - alvo.quantidade;
+  if (depois < 0) {
+    return `Não dá para apagar: o saldo RedotPay ficaria negativo (${dolarTexto(depois)}). Apaga primeiro o pagamento feito com este saldo.`;
+  }
+  return null;
 }
 
 /** El coste medio de cada producto (por nombre normalizado), de las compras con cantidad y precio. */
@@ -566,7 +759,10 @@ export function caixa(d: { lancamentos: Lancamento[]; entregas: Entrega[]; gasto
   // Los anuncios salen de la caja cuando se paga a Meta, no cuando se gasta.
   const anuncios = custoDosAnuncios(d.gastoAnuncios, d.config, "9999-12-31").saidaCaixa;
   const pagos = d.pagamentos.reduce((s, p) => s + p.valor, 0);
-  return Math.round((vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios + (d.config.acertoCaixa?.ajuste ?? 0)) * 100) / 100;
+  // Carregar a RedotPay: os Kz saem da caixa e ficam em dólares no cartão à parte. O pagamento
+  // à Meta com esse saldo tem valor 0 aqui — não sai outra vez.
+  const redotpay = soma("redotpay");
+  return Math.round((vendas + soma("entrada") - soma("compra") - soma("despesa") - pagos - anuncios - redotpay + (d.config.acertoCaixa?.ajuste ?? 0)) * 100) / 100;
 }
 
 /** Onde está o saldo de caixa: entregadores, em mão com a empresa, fecho pendente do TPA ou na conta. */

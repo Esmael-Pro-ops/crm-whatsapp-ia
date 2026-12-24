@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { Bd } from "@/lib/tipos";
-import { CATEGORIAS_DESPESA, dataCompleta, ehDataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type TaxaAdicionalSemana, type TipoLancamentoManual } from "@/lib/financas";
+import { CATEGORIAS_DESPESA, dataCompleta, ehDataCompleta, somarDias, type CargaEntregador, type ConfigFinancas, type LinhaEntregador, type LinhaMeta, type Dashboard, type DespesaFixaEstado, type DespesaFixaPendente, type DinheiroLivre, type GanhosEntregador, type Lancamento, type LinhaStock, type MovimentoRedotPay, type TaxaAdicionalSemana, type TipoLancamentoManual } from "@/lib/financas";
 import { formatoImporte } from "@/lib/regional";
 import { Contador, GRADIENTE_H, GRADIENTE_V, Kpi, Painel } from "./pecas-dashboard";
 import { useNegocio } from "./negocio";
@@ -44,6 +44,7 @@ interface Dados {
   ultimosDepositos?: { valor: number; ts: number }[];
   ultimosFechosTpa?: { valor: number; ts: number }[];
   dinheiroLivre?: DinheiroLivre;
+  redotpay?: { saldoCentimos: number; cambioMedio: number; movimentos: MovimentoRedotPay[] };
   taxaAdicionalSemana?: TaxaAdicionalSemana;
   despesasFixasPendentes?: DespesaFixaPendente[];
   despesasFixas?: DespesaFixaEstado[];
@@ -71,6 +72,9 @@ interface Dados {
 }
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+/** Cêntimos de dólar como «$20,00» (o saldo RedotPay vive em dólares, à parte da caixa). */
+const dolar = (centimos: number) => `$${(centimos / 100).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** «dezembro/2026» para o pagamento antigo de que só se sabe o mês, sem inventar o dia. */
 function mesCompleto(mes: string): string {
@@ -313,6 +317,7 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                 </>
               )}
             </div>
+            <Kpi icone={CreditCard} titulo="Saldo RedotPay" valor={dolar(d.redotpay?.saldoCentimos ?? 0)} cor="#7c6aae" atraso={90} />
             <Kpi icone={TrendingUp} titulo="Faturamento" valor={r.faturamento} kz={kz} cor="#f97316" atraso={60} />
             <Kpi icone={Coins} titulo={r.lucro < 0 ? "Prejuízo" : "Lucro líquido"} valor={r.lucro} kz={kz} cor={r.lucro < 0 ? "#e0584b" : "#2f9e6e"} atraso={120} destaque={r.lucro < 0 ? "mal" : "ok"} />
             <Kpi icone={Package} titulo="Entregas" valor={r.entregasEntregues} cor="#3b82c4" atraso={180} />
@@ -382,15 +387,21 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
                       <p className="truncate text-[12px] text-secundario">
                         {l.tipo === "compra"
                           ? `Compra${l.fornecedor ? ` · ${l.fornecedor}` : ""}${l.produto && l.descricao ? ` · ${l.descricao}` : ""}`
-                          : l.tipo === "ajuste"
-                            ? l.descricao
+                          : l.tipo === "ajuste" || l.tipo === "redotpay"
+                            ? l.tipo === "redotpay"
+                              ? l.categoria
+                              : l.descricao
                             : l.tipo === "despesa"
                               ? `Despesa · ${l.categoria}${l.id.startsWith("fixa-") ? " · fixa" : ""}`
                               : `Entrada${l.categoria ? ` · ${l.categoria}` : ""}`}
                       </p>
                     </div>
                     <span className={`shrink-0 text-[14px] font-medium tabular-nums ${l.tipo === "entrada" ? "text-ok-texto" : ""}`}>
-                      {l.tipo === "ajuste" ? `${l.quantidade > 0 ? "+" : "−"}${Math.abs(l.quantidade)} un` : `${l.tipo === "entrada" ? "+" : "−"}${kz(l.valor)}`}
+                      {l.tipo === "ajuste"
+                        ? `${l.quantidade > 0 ? "+" : "−"}${Math.abs(l.quantidade)} un`
+                        : l.tipo === "redotpay"
+                          ? `${l.quantidade >= 0 ? "+" : "−"}${dolar(Math.abs(l.quantidade))}${l.valor > 0 ? ` · −${kz(l.valor)}` : ""}`
+                          : `${l.tipo === "entrada" ? "+" : "−"}${kz(l.valor)}`}
                     </span>
                     {l.categoria === "Pagamento a entregadores" ? (
                       <span className="shrink-0 rounded-full bg-lienzo px-2 py-0.5 text-[11px] text-secundario" title="Nasceu do botão Paguei; não se apaga sozinha">
@@ -460,6 +471,9 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
           <Recolhivel id="meta" titulo="Pagamentos à Meta (anúncios)" detalhe={d.meta?.porPagar && d.meta.porPagar.kz > 0 ? `Por pagar: ${kz(d.meta.porPagar.kz)}` : undefined}>
             <PagamentosMeta meta={d.meta} hoje={d.hoy} kz={kz} feito={carregar} />
           </Recolhivel>
+          <Recolhivel id="redotpay" titulo="Saldo RedotPay" detalhe={dolar(d.redotpay?.saldoCentimos ?? 0)}>
+            <SaldoRedotPay redotpay={d.redotpay} hoje={d.hoy} kz={kz} feito={carregar} />
+          </Recolhivel>
           <Recolhivel id="cargas" titulo="Produtos dados ao entregador">
             <CargasEntregador cargas={d.graficos?.cargas ?? []} produtos={d.produtos} hoje={d.hoy} repor={d.config.reporQuando} feito={carregar} />
           </Recolhivel>
@@ -475,6 +489,158 @@ export function VistaFinancas({ bd, ahora }: { bd: Bd; ahora: Date }) {
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * Saldo RedotPay em dólares, à parte do Saldo de caixa. Adicionar saldo desconta dólares ×
+ * câmbio da caixa; registar pagamento à Meta tira dólares daqui sem mexer na caixa outra vez;
+ * ajustar acerta o registado para o real da app. Histórico com Apagar para erros.
+ */
+function SaldoRedotPay({ redotpay, hoje, kz, feito }: { redotpay: Dados["redotpay"]; hoje: string; kz: (n: number) => string; feito: () => Promise<void> }) {
+  const [dia, setDia] = useState(hoje);
+  const [usdCarga, setUsdCarga] = useState("");
+  const [cambio, setCambio] = useState("");
+  const [usdPagamento, setUsdPagamento] = useState("");
+  const [saldoFinal, setSaldoFinal] = useState("");
+  const [msg, setMsg] = useState("");
+  const [aGuardar, setAGuardar] = useState(false);
+  // Uma chave por formulário, nascida ao abrir: duplo clique/retry não duplica o movimento.
+  const chaves = useRef({ carregamento: crypto.randomUUID(), pagamento: crypto.randomUUID(), ajuste: crypto.randomUUID() });
+  const n = (s: string) => Number(s.replace(/\s/g, "").replace(",", "."));
+  const saldoCentimos = redotpay?.saldoCentimos ?? 0;
+  const kzCarga = n(usdCarga) > 0 && n(cambio) > 0 ? Math.round(n(usdCarga) * n(cambio)) : 0;
+  const campo = "rounded-[8px] border border-linea bg-white px-3 py-2 text-[14px]";
+  const enviar = async (acao: "carregamento" | "pagamento" | "ajuste", corpo: Record<string, unknown>, ok: string, limpar: () => void) => {
+    setMsg("");
+    setAGuardar(true);
+    try {
+      await pedir("/api/financas/redotpay", { method: "POST", body: JSON.stringify({ acao, dia, chaveIdempotencia: chaves.current[acao], ...corpo }) });
+      chaves.current[acao] = crypto.randomUUID();
+      limpar();
+      setMsg(ok);
+      await feito();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setAGuardar(false);
+    }
+  };
+  const apagarMovimento = async (id: string) => {
+    setMsg("");
+    try {
+      await pedir(`/api/financas/redotpay?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      setMsg("Movimento apagado.");
+      await feito();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const rotuloMovimento = (m: MovimentoRedotPay) =>
+    m.tipo === "carregamento" ? "Carregamento" : m.tipo === "pagamento" ? "Pagamento à Meta" : "Ajuste de saldo";
+  return (
+    <Bloco titulo="Saldo RedotPay">
+      <div className="rounded-[10px] bg-lienzo px-3 py-2.5">
+        <p className="text-[13px] text-secundario">Saldo registado na RedotPay (à parte do Saldo de caixa)</p>
+        <p className="text-[20px] font-medium tabular-nums">
+          {dolar(saldoCentimos)}
+          {redotpay && redotpay.cambioMedio > 0 && <span className="text-[14px] font-normal text-secundario"> · câmbio médio {kz(Math.round(redotpay.cambioMedio))}/USD</span>}
+        </p>
+        <p className="text-[12px] text-secundario">Adicionar saldo desconta os Kz da caixa. Pagar à Meta com este saldo não desconta outra vez.</p>
+      </div>
+
+      <label className="flex flex-col gap-1 text-[12px] text-secundario">
+        Dia
+        <input type="date" value={dia} onChange={(e) => setDia(e.target.value)} className={`${campo} w-44`} />
+      </label>
+
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (!(n(usdCarga) > 0)) return setMsg("Escreve quantos dólares compraste");
+          if (!(n(cambio) > 0)) return setMsg("Escreve o câmbio que pagaste (Kz por dólar)");
+          void enviar("carregamento", { usd: n(usdCarga), cambio: n(cambio) }, "Saldo adicionado.", () => {
+            setUsdCarga("");
+            setCambio("");
+          });
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Adicionar saldo — dólares comprados
+          <input inputMode="decimal" value={usdCarga} onChange={(e) => setUsdCarga(e.target.value)} placeholder="20" className={`${campo} w-32`} />
+        </label>
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Câmbio que pagaste (Kz/$)
+          <input inputMode="decimal" value={cambio} onChange={(e) => setCambio(e.target.value)} placeholder="1200" className={`${campo} w-32`} />
+        </label>
+        <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] bg-tinta px-4 py-2 text-[14px] font-medium text-white disabled:opacity-50">
+          Adicionar saldo
+        </button>
+        {kzCarga > 0 && <p className="w-full text-[12px] text-secundario">Sai do Saldo de caixa: {kz(kzCarga)}</p>}
+      </form>
+
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (!(n(usdPagamento) > 0)) return setMsg("Escreve quantos dólares pagaste à Meta");
+          void enviar("pagamento", { usd: n(usdPagamento) }, "Pagamento registado.", () => setUsdPagamento(""));
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Registar pagamento à Meta — dólares
+          <input inputMode="decimal" value={usdPagamento} onChange={(e) => setUsdPagamento(e.target.value)} placeholder="3" className={`${campo} w-32`} />
+        </label>
+        <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] border border-linea bg-white px-4 py-2 text-[14px] font-semibold disabled:opacity-50">
+          Registar pagamento
+        </button>
+        <p className="w-full text-[12px] text-secundario">Sai do saldo RedotPay; a caixa não mexe outra vez.</p>
+      </form>
+
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (!(n(saldoFinal) >= 0) || saldoFinal.trim() === "") return setMsg("Escreve o saldo real que tens na app RedotPay, em dólares");
+          void enviar("ajuste", { saldoFinalUsd: n(saldoFinal) }, "Saldo ajustado.", () => setSaldoFinal(""));
+        }}
+      >
+        <label className="flex flex-col gap-1 text-[12px] text-secundario">
+          Ajustar saldo — saldo real na app (dólares)
+          <input inputMode="decimal" value={saldoFinal} onChange={(e) => setSaldoFinal(e.target.value)} placeholder="17,50" className={`${campo} w-36`} />
+        </label>
+        <button type="submit" disabled={aGuardar} className="cursor-pointer rounded-[8px] border border-linea bg-white px-4 py-2 text-[14px] font-semibold disabled:opacity-50">
+          Ajustar saldo
+        </button>
+        <p className="w-full text-[12px] text-secundario">Só corrige o registado para o real da app; não mexe na caixa nem é um carregamento.</p>
+      </form>
+
+      {msg && <p className="text-[12px] text-secundario">{msg}</p>}
+
+      {redotpay && redotpay.movimentos.length > 0 && (
+        <ul className="flex flex-col text-[13px]">
+          {redotpay.movimentos.map((m) => (
+            <li key={m.id} className="flex items-center gap-3 border-t border-linea py-1.5 tabular-nums">
+              <span className="w-20 shrink-0 text-secundario">
+                {m.dia.slice(8, 10)}/{m.dia.slice(5, 7)}/{m.dia.slice(2, 4)}
+              </span>
+              <span className="min-w-0 flex-1">
+                {rotuloMovimento(m)} · {m.usdCentimos >= 0 ? "+" : "−"}
+                {dolar(Math.abs(m.usdCentimos))}
+                {m.tipo === "carregamento" && (
+                  <span className="text-secundario">
+                    {" "}
+                    a {kz(Math.round(m.cambio))}/$ · saiu {kz(m.kz)} da caixa
+                  </span>
+                )}
+              </span>
+              <BotaoConfirmar texto="Apagar" confirmar="Sim, apagar" acao={() => apagarMovimento(m.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Bloco>
   );
 }
 
