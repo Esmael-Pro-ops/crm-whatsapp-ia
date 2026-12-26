@@ -1,7 +1,7 @@
 import { fechaEn } from "@/lib/agenda";
 import { definirTaxaExtra, desfazerEntregaDomicilio, editarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, remarcarEntregaDomicilio, editarProdutosEntrega } from "@/lib/bd";
 import { entregadorDePeticion, itensDeCorpo, SIN_ENTREGADOR } from "@/lib/entregador-servidor";
-import { erroRemarcar, horaValida, resumoItens, trocaLocalEntrega, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { erroRemarcar, horaValida, resumoItens, trocaLocalEntrega, validarReparticaoPagamento, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 import { avisarDesfecho, avisarPush, avisarTaxaExtra } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
@@ -73,18 +73,44 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     return Response.json({ ok: true, entrega });
   }
 
+  // Corrigir só o pagamento de uma já entregue (dividido ou método único), sem mexer no
+  // estado: as contas derivam da entrega, por isso os fragmentos acompanham sozinhos e a
+  // compra à Meta não se repete.
+  if (c.estado === undefined && (c.pagamentos !== undefined || c.pagamento !== undefined)) {
+    if (actual.estado !== "entregue") return Response.json({ ok: false, error: "Só dá para corrigir o pagamento de uma entrega já entregue." }, { status: 409 });
+    if (c.pagamentos !== undefined && c.pagamentos !== null) {
+      const r = validarReparticaoPagamento(c.pagamentos, actual.total);
+      if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: 400 });
+      const entrega = await editarEntregaDomicilio(id, { pagamento: r.pagamento, pagamentos: r.pagamentos, entregador: entregador.nombre });
+      if (entrega) void avisarDesfecho(entrega, entregador.nombre).catch(() => {});
+      return Response.json({ ok: true, entrega });
+    }
+    if (!PAGAMENTOS.includes(c.pagamento as Pagamento)) return Response.json({ ok: false, error: "Diz como o cliente pagou" }, { status: 400 });
+    const entrega = await editarEntregaDomicilio(id, { pagamento: c.pagamento as Pagamento, pagamentos: null, entregador: entregador.nombre });
+    if (entrega) void avisarDesfecho(entrega, entregador.nombre).catch(() => {});
+    return Response.json({ ok: true, entrega });
+  }
   if (!DESFECHOS.includes(c.estado as (typeof DESFECHOS)[number])) return Response.json({ ok: false, error: "Estado não válido" }, { status: 400 });
   const estado = c.estado as (typeof DESFECHOS)[number];
   let pagamento: Pagamento | null | undefined;
+  let pagamentos: Partial<Record<Pagamento, number>> | null | undefined;
   if (estado === "entregue") {
-    if (!PAGAMENTOS.includes(c.pagamento as Pagamento)) return Response.json({ ok: false, error: "Diz como o cliente pagou" }, { status: 400 });
-    pagamento = c.pagamento as Pagamento;
+    if (c.pagamentos !== undefined && c.pagamentos !== null) {
+      const r = validarReparticaoPagamento(c.pagamentos, actual.total);
+      if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: 400 });
+      pagamento = r.pagamento;
+      pagamentos = r.pagamentos;
+    } else {
+      if (!PAGAMENTOS.includes(c.pagamento as Pagamento)) return Response.json({ ok: false, error: "Diz como o cliente pagou" }, { status: 400 });
+      pagamento = c.pagamento as Pagamento;
+      pagamentos = null;
+    }
   }
   // Corrigir uma entregue (tirar de entregue) não exige motivo; fechar uma aberta, sim.
   if ((estado === "cancelada" || estado === "imprevisto") && !motivo && actual.estado !== "entregue") {
     return Response.json({ ok: false, error: "Escreve o motivo (ou grava um áudio e escreve uma palavra)" }, { status: 400 });
   }
-  const entrega = await editarEntregaDomicilio(id, { estado, entregador: entregador.nombre, ...(pagamento ? { pagamento } : {}), ...(estado !== "entregue" && actual.estado === "entregue" ? { pagamento: null } : {}), ...(motivo ? { motivo } : {}) });
+  const entrega = await editarEntregaDomicilio(id, { estado, entregador: entregador.nombre, ...(pagamento ? { pagamento, pagamentos } : {}), ...(estado !== "entregue" && actual.estado === "entregue" ? { pagamento: null, pagamentos: null } : {}), ...(motivo ? { motivo } : {}) });
   if (entrega) void avisarDesfecho(entrega, entregador.nombre).catch(() => {});
   return Response.json({ ok: true, entrega });
 }

@@ -123,3 +123,16 @@ describe("resumen del entregador", () => {
     expect(rangoDoPeriodo("mes", "2026-02-10")).toEqual(["2026-02-01", "2026-02-28"]);
   });
 });
+
+describe("pagamento dividido no resumo de vendas", () => {
+  it("por método soma as partes uma vez e o dinheiro do entregador é só a parte física", () => {
+    const r = resumirEntregas(
+      [entrega({ estado: "entregue", pagamento: "dinheiro", pagamentos: { dinheiro: 3000, transferencia: 3000 }, total: 6000, taxa: 0, entregador: "Paulo" })],
+      "2026-12-01",
+      "2026-12-31",
+    );
+    expect(r.faturado).toBe(6000);
+    expect(r.porPagamento).toEqual({ tpa: 0, dinheiro: 3000, transferencia: 3000 });
+    expect(r.porEntregador[0]).toMatchObject({ cobrado: 6000, dinheiro: 3000 });
+  });
+});

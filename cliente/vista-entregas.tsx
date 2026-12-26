@@ -3,6 +3,7 @@
 import { ConversaEntrega } from "./conversa-entrega";
 import { EditarLocal, type ZonaOpcao } from "./editar-local";
 import { EditarProdutos } from "./editar-produtos";
+import { PagamentoDividido, textoPagamento } from "./pagamento-dividido";
 import { CalendarClock, ChevronDown, ChevronLeft, ChevronRight, Clock, MapPin, PackageCheck, PackageX, Phone, Sparkles, TrendingUp } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { fechaEn, sumarDias } from "@/lib/agenda";
@@ -245,6 +246,7 @@ function FilaEntrega({
   // não fecha o que o utilizador abriu nem reabre o que ele minimizou durante a sessão.
   const [expandida, setExpandida] = useState(false);
   const [confirmarEliminar, setConfirmarEliminar] = useState(false);
+  const [dividido, setDividido] = useState(false);
   const eliminavel = e.estado === "agendada" || e.estado === "remarcada" || e.estado === "cancelada" || e.estado === "imprevisto";
 
   return (
@@ -339,7 +341,7 @@ function FilaEntrega({
         {(e.estado === "agendada" || e.estado === "em_rota") && e.lembreteEstado === "nao_enviado" && (
           <span className="rounded-full bg-atencion/15 px-2 text-atencion-texto">Lembrete não enviado</span>
         )}
-        {e.pagamento && <span>Pago: {PAGAMENTOS_PT[e.pagamento]}</span>}
+        {textoPagamento(e, kz) && <span>Pago: {textoPagamento(e, kz)}</span>}
         {e.motivo && <span>Motivo: {e.motivo}</span>}
       </div>
 
@@ -376,6 +378,19 @@ function FilaEntrega({
         </p>
       )}
 
+      {e.estado === "entregue" && !dividido && (
+        <div>
+          <Boton onClick={() => setDividido(true)}>Corrigir pagamento (dividido)</Boton>
+        </div>
+      )}
+      {e.estado === "entregue" && dividido && (
+        <PagamentoDividido
+          e={e}
+          kz={kz}
+          guardar={async (pagamentos) => { await cambiar(e.id, { pagamentos }); setDividido(false); }}
+          cancelar={() => setDividido(false)}
+        />
+      )}
       {e.estado === "entregue" && (
         <div className="flex flex-col gap-2 rounded-[10px] border border-linea p-3">
           <p className="text-[13px] font-medium">Editar estado <span className="font-normal text-secundario">(corrigir se foi marcada entregue por engano; o valor sai das contas e do resumo do entregador)</span></p>
@@ -408,7 +423,16 @@ function FilaEntrega({
                 Entregue · {PAGAMENTOS_PT[p]}
               </Boton>
             ))}
+            {!dividido && <Boton tono="ok" onClick={() => setDividido(true)}>Entregue · pagamento dividido</Boton>}
           </div>
+          {dividido && (
+            <PagamentoDividido
+              e={e}
+              kz={kz}
+              guardar={async (pagamentos) => { await cambiar(e.id, comQuem({ estado: "entregue", pagamentos })); setDividido(false); }}
+              cancelar={() => setDividido(false)}
+            />
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <input value={motivo} onChange={(ev) => setMotivo(ev.target.value)} placeholder="Motivo (para cancelada, imprevisto ou remarcada)" className="min-w-0 flex-1 rounded-[8px] border border-linea px-3 py-1.5 text-[14px]" />
             <Boton tono="mal" onClick={() => cambiar(e.id, comQuem({ estado: "cancelada", motivo: motivo || null }))}>Cancelada</Boton>

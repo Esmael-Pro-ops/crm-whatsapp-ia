@@ -103,3 +103,45 @@ describe("las rutas del entregador", () => {
     expect(await leerEntregaDomicilio("e1")).toMatchObject({ estado: "entregue", pagamento: "tpa" });
   });
 });
+
+describe("pagamento dividido nas rotas", () => {
+  async function sessao() {
+    await guardarEntregador({ id: "x", nombre: "Paulo", hash: await hashClave("PAULO123"), creadoEn: 1 });
+    const sesion = await import("../app/api/entregador/sesion/route");
+    const bien = await sesion.POST(new Request("https://x/api/entregador/sesion", { method: "POST", body: JSON.stringify({ codigo: "PAULO123" }) }));
+    return (bien.headers.get("set-cookie") ?? "").split(";")[0];
+  }
+
+  it("entregador marca entregue dividido, soma errada recusa e corrige depois sem mudar o estado", async () => {
+    const cookie = await sessao();
+    const una = await import("../app/api/entregador/entregas/[id]/route");
+    const ctx = { params: Promise.resolve({ id: "e1" }) };
+    const patch = (corpo: object) => una.PATCH(new Request("https://x", { method: "PATCH", headers: { cookie }, body: JSON.stringify(corpo) }), ctx);
+    // Total 9 000: 4 000 + 4 000 não bate.
+    expect((await patch({ estado: "entregue", pagamentos: { dinheiro: 4000, transferencia: 4000 } })).status).toBe(400);
+    expect((await leerEntregaDomicilio("e1"))?.estado).toBe("agendada");
+    // Negativo também recusa.
+    expect((await patch({ estado: "entregue", pagamentos: { dinheiro: 10000, transferencia: -1000 } })).status).toBe(400);
+    expect((await patch({ estado: "entregue", pagamentos: { dinheiro: 3000, transferencia: 6000 } })).status).toBe(200);
+    expect(await leerEntregaDomicilio("e1")).toMatchObject({ estado: "entregue", pagamentos: { dinheiro: 3000, transferencia: 6000 } });
+    // Duplo clique com a mesma repartição não duplica nada.
+    expect((await patch({ estado: "entregue", pagamentos: { dinheiro: 3000, transferencia: 6000 } })).status).toBe(200);
+    // Correção posterior só do pagamento, pelo entregador.
+    expect((await patch({ pagamentos: { transferencia: 5000, dinheiro: 4000 } })).status).toBe(200);
+    expect(await leerEntregaDomicilio("e1")).toMatchObject({ estado: "entregue", pagamentos: { transferencia: 5000, dinheiro: 4000 } });
+  });
+
+  it("painel marca e corrige o dividido; soma errada recusa sem guardar", async () => {
+    const painel = await import("../app/api/entregas/[id]/route");
+    const ctx = { params: Promise.resolve({ id: "e1" }) };
+    const patch = (corpo: object) => painel.PATCH(new Request("https://x", { method: "PATCH", body: JSON.stringify(corpo) }), ctx);
+    expect((await patch({ estado: "entregue", pagamentos: { dinheiro: 3000, transferencia: 3000 } })).status).toBe(400);
+    expect((await patch({ estado: "entregue", pagamentos: { dinheiro: 4500, tpa: 4500 } })).status).toBe(200);
+    expect(await leerEntregaDomicilio("e1")).toMatchObject({ estado: "entregue", pagamentos: { dinheiro: 4500, tpa: 4500 } });
+    expect((await patch({ pagamentos: { dinheiro: 9000 } })).status).toBe(200);
+    expect(await leerEntregaDomicilio("e1")).toMatchObject({ pagamento: "dinheiro", pagamentos: { dinheiro: 9000 } });
+    // Voltar a método único limpa a repartição.
+    expect((await patch({ pagamento: "transferencia" })).status).toBe(200);
+    expect(await leerEntregaDomicilio("e1")).toMatchObject({ pagamento: "transferencia", pagamentos: null });
+  });
+});

@@ -19,7 +19,7 @@ import {
 import { MOTIVO_TELEMOVEL } from "./coexistencia";
 import { MOTIVO_CONTACTO } from "./contacto-telemovel";
 import { configuracionActiva } from "./configuracion-servidor";
-import { resumoItens, type Entrega } from "./entregas";
+import { reparticaoDePagamento, resumoItens, type Entrega } from "./entregas";
 import { logError } from "./log";
 import { formatoImporte, type Moneda } from "./regional";
 import type { Mutacion } from "./tipos";
@@ -204,7 +204,11 @@ export async function avisarDesfecho(e: Entrega, entregador: string, remarcadaPa
     cuerpo = `${entregador} remarcou para ${diaCorto(remarcadaPara)}${remarcadaHora ? ` às ${remarcadaHora}` : ""}${e.motivo ? ` · ${e.motivo}` : ""}`;
   } else if (e.estado === "entregue") {
     titulo = `Entregue: ${e.nombre}`;
-    cuerpo = `${kz(e.total)} em ${pagos[e.pagamento ?? ""] ?? "—"} · ${entregador}`;
+    const partes = reparticaoDePagamento(e);
+    const detalhe = (["dinheiro", "transferencia", "tpa"] as const).filter((m) => partes[m] > 0);
+    cuerpo = detalhe.length > 1
+      ? `${kz(e.total)} dividido: ${detalhe.map((m) => `${pagos[m]} ${kz(partes[m])}`).join(" + ")} · ${entregador}`
+      : `${kz(e.total)} em ${pagos[e.pagamento ?? ""] ?? "—"} · ${entregador}`;
   } else if (e.estado === "em_rota") {
     titulo = `Saiu para entrega: ${e.nombre}`;
     cuerpo = `${entregador} vai a caminho de ${e.local}.`;

@@ -2,6 +2,7 @@
 
 import { ConversaEntrega } from "./conversa-entrega";
 import { EditarLocal, type ZonaOpcao } from "./editar-local";
+import { PagamentoDividido, textoPagamento } from "./pagamento-dividido";
 import { EditarProdutos } from "./editar-produtos";
 import { Award, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, Coins, LogOut, MapPin, MessageCircle, Moon, Package, Phone, Plus, Sun, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Contador, GRADIENTE, GRADIENTE_H, GRADIENTE_V } from "./pecas-dashboard";
@@ -607,7 +608,7 @@ function Cartao({
   zonas: ZonaOpcao[];
   destinos: { id: string; nome: string }[];
 }) {
-  const [painel, setPainel] = useState<null | "entregue" | "remarcar" | "falhou" | "corrigir">(null);
+  const [painel, setPainel] = useState<null | "entregue" | "dividido" | "corrigir-pagamento" | "remarcar" | "falhou" | "corrigir">(null);
   const [expandida, setExpandida] = useState(e.estado === "em_rota");
   const [motivo, setMotivo] = useState("");
   const [novoDia, setNovoDia] = useState(sumarDias(hoy, 1));
@@ -723,7 +724,7 @@ function Cartao({
         <p><span className="rounded-full bg-atencion/15 px-2 py-0.5 text-[13px] font-medium text-atencion-texto">Lembrete não enviado</span></p>
       )}
       {e.motivo && <p className="text-[13px] text-secundario">Nota: {e.motivo}</p>}
-      {e.pagamento && <p className="text-[13px] text-secundario">Pago por {PAGAMENTOS.find((p) => p.id === e.pagamento)?.texto}</p>}
+      {textoPagamento(e, kz) && <p className="text-[13px] text-secundario">Pago: {textoPagamento(e, kz)}</p>}
 
       {aberta && <EditarLocal e={e} zonas={zonas} kz={kz} grande guardar={async (local, zona) => { await enviar({ local, zona }); }} />}
       {aberta && produtos.length > 0 && <EditarProdutos e={e} kz={kz} grande produtos={produtos} guardar={async (itens) => { await enviar({ itens }); }} />}
@@ -756,9 +757,23 @@ function Cartao({
         </button>
       )}
       {e.estado === "entregue" && painel === null && (
-        <button type="button" onClick={() => setPainel("corrigir")} className={`${botao} border border-linea`}>
-          Corrigir: não foi entregue
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => setPainel("corrigir-pagamento")} className={`${botao} border border-linea`}>
+            Corrigir pagamento
+          </button>
+          <button type="button" onClick={() => setPainel("corrigir")} className={`${botao} border border-linea`}>
+            Corrigir: não foi entregue
+          </button>
+        </div>
+      )}
+      {painel === "corrigir-pagamento" && (
+        <PagamentoDividido
+          e={e}
+          kz={kz}
+          grande
+          guardar={async (pagamentos) => { await enviar({ pagamentos }); }}
+          cancelar={() => setPainel(null)}
+        />
       )}
       {painel === "corrigir" && (
         <div className="flex flex-col gap-2">
@@ -783,12 +798,24 @@ function Cartao({
               </button>
             ))}
           </div>
+          <button type="button" onClick={() => setPainel("dividido")} className={`${botao} border border-ok text-ok-texto`}>
+            Pagamento dividido
+          </button>
           <button type="button" onClick={() => setPainel(null)} className={`${botao} text-secundario`}>
             Voltar
           </button>
         </div>
       )}
 
+      {painel === "dividido" && (
+        <PagamentoDividido
+          e={e}
+          kz={kz}
+          grande
+          guardar={async (pagamentos) => { await enviar({ estado: "entregue", pagamentos }); }}
+          cancelar={() => setPainel("entregue")}
+        />
+      )}
       {painel === "remarcar" && (
         <div className="flex flex-col gap-2">
           <label className="flex flex-col gap-1 text-[14px]">
