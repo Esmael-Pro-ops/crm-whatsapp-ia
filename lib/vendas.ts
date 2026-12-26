@@ -2,7 +2,7 @@
 // les pasa los clientes y las entregas que ya tiene, y aquí se decide en qué columna va cada uno y
 // cuánto se ha vendido y cobrado.
 
-import { itensDaEntrega, type Entrega, type Pagamento } from "./entregas";
+import { itensDaEntrega, reparticaoDePagamento, type Entrega, type Pagamento } from "./entregas";
 import { contadorPorResponder } from "./hilo";
 import type { Lead } from "./tipos";
 
@@ -146,11 +146,23 @@ export function resumirEntregas(entregas: Entrega[], desde: string, hasta: strin
       const receita = e.total - (e.taxaExtra ?? 0);
       r.faturado += receita;
       r.taxas += e.taxa;
-      if (e.pagamento) r.porPagamento[e.pagamento] += receita;
+      // Por método, sem a taxa adicional (é do entregador): no dividido, cada parte
+      // acompanha a receita na mesma proporção, com o resto do arredondamento na maior.
+      const partes = reparticaoDePagamento(e);
+      const somaPartes = partes.dinheiro + partes.transferencia + partes.tpa;
+      if (somaPartes > 0 && e.total > 0) {
+        const metodos = (["dinheiro", "transferencia", "tpa"] as Pagamento[]).filter((m) => partes[m] > 0);
+        let restante = receita;
+        metodos.forEach((m, i) => {
+          const v = i === metodos.length - 1 ? restante : Math.round((partes[m] / e.total) * receita);
+          r.porPagamento[m] += v;
+          restante -= v;
+        });
+      }
       const q = de(e.entregador);
       q.entregues += 1;
       q.cobrado += e.total;
-      if (e.pagamento === "dinheiro") q.dinheiro += e.total;
+      q.dinheiro += partes.dinheiro;
       for (const i of itensDaEntrega(e)) {
         const p = productos.get(i.producto) ?? { producto: i.producto, unidades: 0, valor: 0 };
         p.unidades += i.cantidad;
@@ -219,7 +231,7 @@ export function resumirDoEntregador(entregas: Entrega[], nome: string, desde: st
       r.entregues += 1;
       r.cobrado += e.total;
       r.taxas += e.taxa;
-      if (e.pagamento === "dinheiro") r.dinheiro += e.total;
+      r.dinheiro += reparticaoDePagamento(e).dinheiro;
     } else if (e.estado === "cancelada" || e.estado === "imprevisto") r.falhadas += 1;
     else if (e.estado === "remarcada") r.remarcadas += 1;
   }

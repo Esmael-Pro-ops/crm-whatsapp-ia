@@ -1,4 +1,4 @@
-import { itensDaEntrega, type Entrega, normalizarTexto } from "./entregas";
+import { itensDaEntrega, reparticaoDePagamento, type Entrega, normalizarTexto } from "./entregas";
 
 // Las finanzas de la loja: las ventas salen solas de las entregas entregadas; a mano se apuntan las
 // compras de producto (con proveedor y cantidad, que suman stock), los gastos y otras entradas.
@@ -806,10 +806,17 @@ export function contaCronologica(d: {
   const movimentos: Movimento[] = [];
   for (const e of d.entregas) {
     if (e.estado !== "entregue") continue;
-    // Dinheiro (ou sem registo): físico. Transferência e TPA: conta (o fecho do TPA só
-    // reclassifica o pendente, que a repartição já desconta à parte).
-    if (e.pagamento === "transferencia" || e.pagamento === "tpa") movimentos.push({ ts: diaTs(e.dia), ordem: 0, conta: e.total });
-    else movimentos.push({ ts: diaTs(e.dia), ordem: 0, fisico: e.total });
+    // Por partes: dinheiro é físico; transferência e TPA entram na conta (o fecho do TPA
+    // só reclassifica o pendente, que a repartição já desconta à parte). Pagamento
+    // dividido entra repartido; sem registo nenhum vale físico, como sempre.
+    const partes = reparticaoDePagamento(e);
+    const somaPartes = partes.dinheiro + partes.transferencia + partes.tpa;
+    if (somaPartes === 0) movimentos.push({ ts: diaTs(e.dia), ordem: 0, fisico: e.total });
+    else {
+      if (partes.dinheiro > 0) movimentos.push({ ts: diaTs(e.dia), ordem: 0, fisico: partes.dinheiro });
+      const naConta = partes.transferencia + partes.tpa;
+      if (naConta > 0) movimentos.push({ ts: diaTs(e.dia), ordem: 0, conta: naConta });
+    }
   }
   for (const l of d.lancamentos) {
     const ts = l.criadoEm || diaTs(l.data);

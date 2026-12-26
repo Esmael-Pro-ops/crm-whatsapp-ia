@@ -612,3 +612,44 @@ describe("repartição do saldo de caixa", () => {
     expect(r.comEntregadores + r.emMaoComigo + r.fechoPendente + r.naConta).toBe(43000);
   });
 });
+
+describe("pagamento dividido na repartição do saldo", () => {
+  const base: Omit<Parameters<typeof contaCronologica>[0], "entregas"> = {
+    lancamentos: [],
+    pagamentos: [],
+    gastoAnuncios: [],
+    config: CONFIG_FINANCAS,
+    depositos: [],
+  };
+
+  it("3 000 físico + 3 000 transferência: só a transferência entra na conta", () => {
+    const conta = contaCronologica({ ...base, entregas: [e({ total: 6000, pagamento: "dinheiro", pagamentos: { dinheiro: 3000, transferencia: 3000 } })] });
+    expect(conta).toBe(3000);
+  });
+
+  it("5 000 transferência + 1 000 físico, e parte TPA também conta para a conta", () => {
+    const conta = contaCronologica({
+      ...base,
+      entregas: [
+        e({ id: "a", total: 6000, pagamento: "transferencia", pagamentos: { transferencia: 5000, dinheiro: 1000 } }),
+        e({ id: "b", total: 6000, pagamento: "tpa", pagamentos: { tpa: 4000, dinheiro: 2000 } }),
+      ],
+    });
+    expect(conta).toBe(9000);
+  });
+
+  it("parcelas somam o saldo: dividido reparte entre entregador, empresa, pendente e conta", () => {
+    // Entrega de 6 000 dividida 3 000 físico (com o entregador) + 3 000 transferência.
+    const r = repartirSaldo({
+      saldoCaixa: 6000,
+      comEntregadores: 3000,
+      recebidoDosEntregadores: 0,
+      dinheiroSemEntregador: 0,
+      depositos: 0,
+      fechoPendente: 0,
+      contaCronologica: 3000,
+    });
+    expect(r).toEqual({ comEntregadores: 3000, emMaoComigo: 0, fechoPendente: 0, naConta: 3000 });
+    expect(r.comEntregadores + r.emMaoComigo + r.fechoPendente + r.naConta).toBe(6000);
+  });
+});

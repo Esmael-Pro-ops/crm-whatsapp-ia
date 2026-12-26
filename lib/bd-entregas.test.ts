@@ -1013,3 +1013,54 @@ describe("eliminar entrega no painel", () => {
     expect(await desfazerEntregaDomicilio("e1", 80)).toBeNull();
   });
 });
+
+describe("pagamento dividido na entrega", () => {
+  it("3 000 físico + 3 000 transferência: físico do entregador e fecho TPA contam só a sua parte", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "pd1", total: 6000, taxa: 0 }) }]);
+    const e = await editarEntregaDomicilio("pd1", { estado: "entregue", pagamento: "dinheiro", pagamentos: { dinheiro: 3000, transferencia: 3000 }, entregador: "João" });
+    expect(e).toMatchObject({ estado: "entregue", pagamentos: { dinheiro: 3000, transferencia: 3000 } });
+    // Só os 3 000 físicos estão na mão do entregador; a transferência não passa por ele.
+    expect(await dinheiroDoEntregador("João")).toMatchObject({ cobrado: 3000, emMao: 3000 });
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+  });
+
+  it("5 000 transferência + 1 000 físico sem entregador: físico cai em «Com a empresa»", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "pd2", total: 6000, taxa: 0 }) }]);
+    await editarEntregaDomicilio("pd2", { estado: "entregue", pagamento: "transferencia", pagamentos: { transferencia: 5000, dinheiro: 1000 } });
+    expect(await dinheiroDaEmpresa()).toMatchObject({ dinheiroSemEntregador: 1000, emMao: 1000 });
+  });
+
+  it("parte TPA entra no fecho pendente só pelo seu valor; corrigir a repartição acompanha", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "pd3", total: 6000, taxa: 0 }) }]);
+    await semearBaseFechoPendente();
+    await editarEntregaDomicilio("pd3", { estado: "entregue", pagamento: "tpa", pagamentos: { tpa: 4000, dinheiro: 2000 }, entregador: "João" });
+    expect((await fechoPendenteTpa()).pendente).toBe(4000);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(2000);
+    // Correção posterior: afinal foi tudo transferência.
+    await editarEntregaDomicilio("pd3", { pagamento: "transferencia", pagamentos: { transferencia: 6000 } });
+    expect((await fechoPendenteTpa()).pendente).toBe(0);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+  });
+
+  it("desfazer repõe o estado anterior sem dinheiro preso; voltar a agendada limpa a repartição", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "pd4", total: 6000, taxa: 0 }) }]);
+    await editarEntregaDomicilio("pd4", { estado: "entregue", pagamento: "dinheiro", pagamentos: { dinheiro: 3000, transferencia: 3000 }, entregador: "João" }, 100);
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(3000);
+    const r = await desfazerEntregaDomicilio("pd4", 200);
+    expect(r?.resultado).toBe("desfeito");
+    expect(r?.entrega).toMatchObject({ estado: "agendada", pagamento: null, pagamentos: null });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+    // Marcar outra vez e corrigir o estado à mão também limpa.
+    await editarEntregaDomicilio("pd4", { estado: "entregue", pagamento: "dinheiro", pagamentos: { dinheiro: 6000 }, entregador: "João" }, 300);
+    const volta = await editarEntregaDomicilio("pd4", { estado: "agendada" }, 400);
+    expect(volta).toMatchObject({ estado: "agendada", pagamento: null, pagamentos: null });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(0);
+  });
+
+  it("método único continua como antes, sem repartição guardada", async () => {
+    await guardarMutaciones([{ t: "lead", lead }, { t: "pedido", entrega: entrega({ id: "pd5", total: 6000, taxa: 0 }) }]);
+    const e = await editarEntregaDomicilio("pd5", { estado: "entregue", pagamento: "dinheiro", pagamentos: null, entregador: "João" });
+    expect(e).toMatchObject({ pagamento: "dinheiro", pagamentos: null });
+    expect((await dinheiroDoEntregador("João")).emMao).toBe(6000);
+  });
+});

@@ -52,6 +52,70 @@ export type EstadoEntregaDomicilio = (typeof ESTADOS_ENTREGA)[number];
 export const PAGAMENTOS = ["tpa", "dinheiro", "transferencia"] as const;
 export type Pagamento = (typeof PAGAMENTOS)[number];
 
+/** Pagamento dividido: quanto do total entrou por cada método (soma = total da entrega). */
+export type ReparticaoPagamento = Record<Pagamento, number>;
+
+const REPARTICAO_ZERO: ReparticaoPagamento = { dinheiro: 0, transferencia: 0, tpa: 0 };
+
+/**
+ * A repartição por método de uma entrega entregue. Com `pagamentos` guardados valem eles;
+ * entregas antigas, de método único, valem pelo `pagamento` com o total inteiro nesse
+ * método. Sem registo nenhum devolve zeros (quem conta decide o que fazer com isso).
+ */
+export function reparticaoDePagamento(e: Pick<Entrega, "pagamento" | "pagamentos" | "total">): ReparticaoPagamento {
+  const guardada = e.pagamentos;
+  if (guardada && typeof guardada === "object") {
+    const r: ReparticaoPagamento = { ...REPARTICAO_ZERO };
+    let soma = 0;
+    for (const m of PAGAMENTOS) {
+      const v = guardada[m];
+      if (Number.isInteger(v) && (v as number) > 0) { r[m] = v as number; soma += v as number; }
+    }
+    if (soma > 0) return r;
+  }
+  if (e.pagamento) return { ...REPARTICAO_ZERO, [e.pagamento]: e.total };
+  return { ...REPARTICAO_ZERO };
+}
+
+/** O método principal de uma repartição (a maior parte), para compatibilidade com o registo antigo. */
+export function pagamentoPrincipal(r: ReparticaoPagamento): Pagamento {
+  return (["dinheiro", "transferencia", "tpa"] as Pagamento[]).reduce((a, b) => (r[b] > r[a] ? b : a), "dinheiro" as Pagamento);
+}
+
+/**
+ * Valida uma repartição que chega do painel/entregador contra o total da entrega: só os
+ * três métodos, valores inteiros não negativos e a soma tem de bater com o total.
+ * Devolve a repartição limpa (só partes maiores que zero) ou o erro em português.
+ */
+export function validarReparticaoPagamento(
+  valor: unknown,
+  total: number,
+): { ok: true; pagamentos: Partial<ReparticaoPagamento>; pagamento: Pagamento } | { ok: false; error: string } {
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) {
+    return { ok: false, error: "Diz quanto entrou por cada método: dinheiro, transferência e TPA." };
+  }
+  const bruto = valor as Record<string, unknown>;
+  for (const chave of Object.keys(bruto)) {
+    if (!(PAGAMENTOS as readonly string[]).includes(chave)) return { ok: false, error: "Método de pagamento não válido: usa dinheiro, transferência ou TPA." };
+  }
+  const r: ReparticaoPagamento = { ...REPARTICAO_ZERO };
+  for (const m of PAGAMENTOS) {
+    const v = bruto[m];
+    if (v === undefined || v === null || v === "") continue;
+    if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
+      return { ok: false, error: "Os valores do pagamento dividido têm de ser em Kz, sem negativos." };
+    }
+    r[m] = v;
+  }
+  const soma = r.dinheiro + r.transferencia + r.tpa;
+  if (soma !== total) {
+    return { ok: false, error: `A soma do pagamento dividido (${soma} Kz) tem de bater com o total da entrega (${total} Kz).` };
+  }
+  const pagamentos: Partial<ReparticaoPagamento> = {};
+  for (const m of PAGAMENTOS) if (r[m] > 0) pagamentos[m] = r[m];
+  return { ok: true, pagamentos, pagamento: pagamentoPrincipal(r) };
+}
+
 /** Uma linha de produtos da entrega: produto, quantidade e preço por unidade combinado. */
 export interface ItemEntrega {
   producto: string;
@@ -85,6 +149,8 @@ export interface Entrega {
   estado: EstadoEntregaDomicilio;
   motivo: string | null;
   pagamento: Pagamento | null;
+  /** Pagamento dividido por método (soma = total); ausente/null nas de método único e nas antigas. */
+  pagamentos?: Partial<ReparticaoPagamento> | null;
   /** Nombre del archivo de audio del entregador, si lo hay. */
   audio: string | null;
   /** Quien la cerró desde /entregador (su nombre), si fue él. */

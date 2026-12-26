@@ -2,7 +2,7 @@ import { fechaEn } from "@/lib/agenda";
 import { desfazerEntregaDomicilio, editarEntregaDomicilio, eliminarEntregaDomicilio, leerCatalogoEntregas, leerEntregaDomicilio, leerEntregadores, remarcarEntregaDomicilio, editarProdutosEntrega } from "@/lib/bd";
 import { itensDeCorpo } from "@/lib/entregador-servidor";
 import { avisarCambioAoEntregador } from "@/lib/push";
-import { erroRemarcar, trocaLocalEntrega, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
+import { erroRemarcar, trocaLocalEntrega, validarReparticaoPagamento, ESTADOS_ENTREGA, type EstadoEntregaDomicilio, horaValida, type Pagamento, PAGAMENTOS } from "@/lib/entregas";
 
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -65,9 +65,24 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     if (!ESTADOS_ENTREGA.includes(c.estado as EstadoEntregaDomicilio)) return Response.json({ ok: false, error: "Estado no válido" }, { status: 400 });
     cambios.estado = c.estado as EstadoEntregaDomicilio;
   }
-  if (c.pagamento !== undefined) {
+  if (c.pagamentos !== undefined) {
+    // Pagamento dividido (ou correção dele numa já entregue): a soma tem de bater com o
+    // total atual da entrega; o método principal acompanha para compatibilidade.
+    if (c.pagamentos === null) {
+      cambios.pagamentos = null;
+    } else {
+      const actual = await leerEntregaDomicilio(id);
+      if (!actual) return Response.json({ ok: false, error: "No existe" }, { status: 404 });
+      const r = validarReparticaoPagamento(c.pagamentos, actual.total);
+      if (!r.ok) return Response.json({ ok: false, error: r.error }, { status: 400 });
+      cambios.pagamentos = r.pagamentos;
+      cambios.pagamento = r.pagamento;
+    }
+  } else if (c.pagamento !== undefined) {
     if (c.pagamento !== null && !PAGAMENTOS.includes(c.pagamento as Pagamento)) return Response.json({ ok: false, error: "Pago no válido" }, { status: 400 });
     cambios.pagamento = c.pagamento as Pagamento | null;
+    // Método único outra vez: a repartição dividida sai, para não contar duas vezes.
+    cambios.pagamentos = null;
   }
   if (c.motivo !== undefined) {
     if (c.motivo !== null && (typeof c.motivo !== "string" || c.motivo.length > 500)) return Response.json({ ok: false, error: "Motivo no válido" }, { status: 400 });

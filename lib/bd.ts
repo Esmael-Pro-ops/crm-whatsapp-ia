@@ -37,6 +37,7 @@ import {
   subtotalItens,
   type ItemEntrega,
   type Pagamento,
+  type ReparticaoPagamento,
   revisarCatalogo,
 } from "./entregas";
 import { enviarCompraMeta } from "./meta-capi";
@@ -204,6 +205,10 @@ const ESQUEMA = [
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS taxa_extra integer NOT NULL DEFAULT 0",
   // Todos os produtos da entrega (adicional incluído); nulo nas antigas = produto único.
   "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS itens jsonb",
+  // Pagamento dividido por método ({dinheiro, transferencia, tpa}, soma = total); nulo nas
+  // de método único e nas antigas, que valem pelo `pagamento`. Coluna nova simples: bases
+  // antigas ganham-na no arranque, sem regra nova a rejeitar a primeira gravação.
+  "ALTER TABLE entregas_domicilio ADD COLUMN IF NOT EXISTS pagamentos jsonb",
   // Los mensajes entre el equipo y el entregador sobre una entrega: texto o audio.
   `CREATE TABLE IF NOT EXISTS mensagens_entrega (
     id text PRIMARY KEY,
@@ -287,7 +292,7 @@ const ESQUEMA = [
   "CREATE TABLE IF NOT EXISTS fechos_tpa (id text PRIMARY KEY, valor integer NOT NULL, criado_em bigint NOT NULL)",
   "CREATE TABLE IF NOT EXISTS fecho_pendente (id integer PRIMARY KEY CHECK (id = 1), base_tpa integer NOT NULL, ajuste integer NOT NULL DEFAULT 0)",
   `INSERT INTO fecho_pendente (id, base_tpa, ajuste)
-   SELECT 1, COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'tpa'), 0), 0
+   SELECT 1, COALESCE((SELECT SUM(CASE WHEN pagamentos IS NOT NULL THEN COALESCE((pagamentos->>'tpa')::integer, 0) WHEN pagamento = 'tpa' THEN total ELSE 0 END) FROM entregas_domicilio WHERE estado = 'entregue'), 0), 0
    ON CONFLICT (id) DO NOTHING`,
   // Fotos, áudios, vídeos y documentos que manda el cliente: Meta solo los guarda un tiempo, aquí quedan.
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS midia text",
@@ -1447,6 +1452,7 @@ interface FilaEntregaDomicilio {
   estado: EstadoEntregaDomicilio;
   motivo: string | null;
   pagamento: Pagamento | null;
+  pagamentos?: Partial<ReparticaoPagamento> | null;
   audio: string | null;
   entregador?: string | null;
   taxa_extra?: number | null;
@@ -1459,7 +1465,7 @@ interface FilaEntregaDomicilio {
 
 /** O que o botão Desfazer precisa de repor, e o estado em que a entrega tem de estar para valer. */
 interface DesfazerEntrega {
-  antes: { estado: EstadoEntregaDomicilio; dia: string; hora: string; motivo: string | null; pagamento: Pagamento | null; entregador: string | null; confirmadoEm: number | null };
+  antes: { estado: EstadoEntregaDomicilio; dia: string; hora: string; motivo: string | null; pagamento: Pagamento | null; pagamentos?: Partial<ReparticaoPagamento> | null; entregador: string | null; confirmadoEm: number | null };
   esperado: { estado: EstadoEntregaDomicilio; dia: string; hora: string };
   novaId: string | null;
   ts: number;
@@ -1488,6 +1494,7 @@ function aEntregaDomicilio(f: FilaEntregaDomicilio): EntregaDomicilio {
     estado: f.estado,
     motivo: f.motivo,
     pagamento: f.pagamento,
+    pagamentos: f.pagamentos ?? null,
     audio: f.audio,
     entregador: f.entregador ?? null,
     taxaExtra: Number(f.taxa_extra ?? 0),
@@ -1551,17 +1558,17 @@ async function guardarPedido(c: Consultas, e: EntregaDomicilio, origem?: "analis
   }
   await c.ejecutar(
     `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
-       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador, itens, taxa_extra)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, $24)
+       local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, entregador, itens, taxa_extra, pagamentos)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23::jsonb, $24, $25::jsonb)
      ON CONFLICT (id) DO UPDATE SET producto = EXCLUDED.producto, cantidad = EXCLUDED.cantidad, precio = EXCLUDED.precio, itens = EXCLUDED.itens,
        subtotal = EXCLUDED.subtotal, zona = EXCLUDED.zona, taxa = EXCLUDED.taxa, taxa_extra = EXCLUDED.taxa_extra,
        total = EXCLUDED.total, dia = EXCLUDED.dia,
        hora = EXCLUDED.hora, local = EXCLUDED.local, local_por_confirmar = EXCLUDED.local_por_confirmar, estado = EXCLUDED.estado,
        confirmado_em = CASE WHEN entregas_domicilio.dia <> EXCLUDED.dia OR entregas_domicilio.hora <> EXCLUDED.hora THEN NULL ELSE entregas_domicilio.confirmado_em END,
-       motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en,
+       motivo = EXCLUDED.motivo, pagamento = EXCLUDED.pagamento, pagamentos = EXCLUDED.pagamentos, audio = EXCLUDED.audio, actualizado_en = EXCLUDED.actualizado_en,
        entregador = COALESCE(EXCLUDED.entregador, entregas_domicilio.entregador)`,
     [e.id, e.leadId, e.nombre, e.telefono, e.producto, e.cantidad, e.precio, e.subtotal, e.zona, e.taxa, e.total, e.dia, e.hora, e.local,
-      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null, JSON.stringify(itensDaEntrega(e)), taxaExtraFinal],
+      e.localPorConfirmar, e.estado, e.motivo, e.pagamento, e.audio, e.creadoEn, e.actualizadoEn, e.entregador ?? null, JSON.stringify(itensDaEntrega(e)), taxaExtraFinal, e.pagamentos ? JSON.stringify(e.pagamentos) : null],
   );
   if (!antes) {
     const total = formatoImporte(e.total, "AOA");
@@ -1882,19 +1889,24 @@ export async function reclamarAvisoRecepcionista(chave: string, agora = Date.now
 /** Cambios que hacen el equipo o el entregador. Devuelve la entrega como queda, o null si no existe. */
 export async function editarEntregaDomicilio(
   id: string,
-  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "taxaExtra" | "total" | "localPorConfirmar" | "entregador">>,
+  cambios: Partial<Pick<EntregaDomicilio, "estado" | "motivo" | "pagamento" | "pagamentos" | "audio" | "dia" | "hora" | "local" | "zona" | "taxa" | "taxaExtra" | "total" | "localPorConfirmar" | "entregador">>,
   ts = Date.now(),
 ): Promise<EntregaDomicilio | null> {
   const columnas: Record<string, string> = {
-    estado: "estado", motivo: "motivo", pagamento: "pagamento", audio: "audio", dia: "dia", hora: "hora", local: "local",
+    estado: "estado", motivo: "motivo", pagamento: "pagamento", pagamentos: "pagamentos", audio: "audio", dia: "dia", hora: "hora", local: "local",
     zona: "zona", taxa: "taxa", taxaExtra: "taxa_extra", total: "total", localPorConfirmar: "local_por_confirmar", entregador: "entregador",
   };
   const sets: string[] = [];
   const valores: unknown[] = [];
+  // Sair de «entregue» (voltar a agendada, cancelar, imprevisto) limpa o pagamento e a
+  // repartição: o dinheiro sai das contas e não fica preso num estado que já não vendeu.
+  if (cambios.estado && cambios.estado !== "entregue") {
+    cambios = { ...cambios, pagamento: null, pagamentos: null };
+  }
   for (const [clave, valor] of Object.entries(cambios)) {
     if (valor === undefined || !columnas[clave]) continue;
-    valores.push(valor);
-    sets.push(`${columnas[clave]} = $${valores.length}`);
+    valores.push(clave === "pagamentos" && valor !== null ? JSON.stringify(valor) : valor);
+    sets.push(`${columnas[clave]} = $${valores.length}${clave === "pagamentos" ? "::jsonb" : ""}`);
   }
   let resultado: EntregaDomicilio | null = null;
   let estadoAnterior: EstadoEntregaDomicilio | null = null;
@@ -1912,7 +1924,7 @@ export async function editarEntregaDomicilio(
         const snapshot: DesfazerEntrega = {
           antes: {
             estado: antes.estado, dia: antes.dia, hora: antes.hora, motivo: antes.motivo,
-            pagamento: antes.pagamento, entregador: antes.entregador ?? null,
+            pagamento: antes.pagamento, pagamentos: antes.pagamentos ?? null, entregador: antes.entregador ?? null,
             confirmadoEm: antes.confirmado_em == null ? null : Number(antes.confirmado_em),
           },
           esperado: { estado: cambios.estado, dia: cambios.dia ?? antes.dia, hora: cambios.hora ?? antes.hora },
@@ -2076,7 +2088,7 @@ export async function remarcarEntregaDomicilio(
     const snapshot: DesfazerEntrega = {
       antes: {
         estado: antesRow.estado, dia: antesRow.dia, hora: antesRow.hora, motivo: antesRow.motivo,
-        pagamento: antesRow.pagamento, entregador: antesRow.entregador ?? null,
+        pagamento: antesRow.pagamento, pagamentos: antesRow.pagamentos ?? null, entregador: antesRow.entregador ?? null,
         confirmadoEm: antesRow.confirmado_em == null ? null : Number(antesRow.confirmado_em),
       },
       esperado: { estado: "remarcada", dia: antesRow.dia, hora: antesRow.hora },
@@ -2084,12 +2096,12 @@ export async function remarcarEntregaDomicilio(
       ts,
     };
     const [f] = await c.filas<FilaEntregaDomicilio>(
-      "UPDATE entregas_domicilio SET estado = 'remarcada', pagamento = NULL, motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador), desfazer = $5::jsonb WHERE id = $3 RETURNING *",
+      "UPDATE entregas_domicilio SET estado = 'remarcada', pagamento = NULL, pagamentos = NULL, motivo = $1, actualizado_en = $2, entregador = COALESCE($4, entregador), desfazer = $5::jsonb WHERE id = $3 RETURNING *",
       [motivo ?? `Remarcada para ${dia}${hora ? ` às ${hora}` : ""}`, ts, id, entregador, JSON.stringify(snapshot)],
     );
     if (!f) return;
     const antes = aEntregaDomicilio(f);
-    nueva = { ...antes, id: snapshot.novaId as string, dia, hora, estado: "agendada", motivo: null, pagamento: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, desfazer: null, creadoEn: ts, actualizadoEn: ts };
+    nueva = { ...antes, id: snapshot.novaId as string, dia, hora, estado: "agendada", motivo: null, pagamento: null, pagamentos: null, audio: null, entregador: null, confirmadoEm: null, lembreteEstado: null, desfazer: null, creadoEn: ts, actualizadoEn: ts };
     await c.ejecutar(
       `INSERT INTO entregas_domicilio (id, lead_id, nombre, telefono, producto, cantidad, precio, subtotal, zona, taxa, total, dia, hora, local,
          local_por_confirmar, estado, motivo, pagamento, audio, creado_en, actualizado_en, taxa_extra, itens)
@@ -2148,9 +2160,10 @@ export async function desfazerEntregaDomicilio(
       if (nova) await c.ejecutar("DELETE FROM entregas_domicilio WHERE id = $1", [snap.novaId]);
     }
     const [r] = await c.filas<FilaEntregaDomicilio>(
-      `UPDATE entregas_domicilio SET estado = $1, dia = $2, hora = $3, motivo = $4, pagamento = $5,
-         entregador = $6, confirmado_em = $7, desfazer = NULL, actualizado_en = $8 WHERE id = $9 RETURNING *`,
+      `UPDATE entregas_domicilio SET estado = $1, dia = $2, hora = $3, motivo = $4, pagamento = $5, pagamentos = $6::jsonb,
+         entregador = $7, confirmado_em = $8, desfazer = NULL, actualizado_en = $9 WHERE id = $10 RETURNING *`,
       [snap.antes.estado, snap.antes.dia, snap.antes.hora, snap.antes.motivo, snap.antes.pagamento,
+        snap.antes.pagamentos ? JSON.stringify(snap.antes.pagamentos) : null,
         snap.antes.entregador, snap.antes.confirmadoEm, ts, id],
     );
     if (!r) return;
@@ -2521,6 +2534,12 @@ export async function renovarSecretoWebhook(valor: string, ts = Date.now()): Pro
   );
 }
 
+// Quanto de uma entrega entregue entrou por um método: a parte da repartição dividida,
+// ou o total inteiro nas antigas de método único. É esta expressão que faz o físico do
+// entregador/empresa e o fecho pendente do TPA contarem só a sua parte do dividido.
+const sqlPartePagamento = (metodo: Pagamento) =>
+  `(CASE WHEN pagamentos IS NOT NULL THEN COALESCE((pagamentos->>'${metodo}')::integer, 0) WHEN pagamento = '${metodo}' THEN total ELSE 0 END)`;
+
 // ---- Dinero en mano de los entregadores ----
 
 export interface DinheiroEntregador {
@@ -2537,7 +2556,7 @@ export interface DinheiroEntregador {
 /** Para cada entregador (los dados de alta y los que han cerrado entregas en dinero), lo que trae en mano. */
 export async function dinheiroDosEntregadores(): Promise<DinheiroEntregador[]> {
   const cobrado = await filas<{ entregador: string; v: string | number }>(
-    "SELECT entregador, COALESCE(SUM(total), 0) AS v FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador IS NOT NULL GROUP BY entregador",
+    `SELECT entregador, COALESCE(SUM(${sqlPartePagamento("dinheiro")}), 0) AS v FROM entregas_domicilio WHERE estado = 'entregue' AND entregador IS NOT NULL GROUP BY entregador`,
   );
   const acertos = await filas<{ entregador: string; v: string | number }>("SELECT entregador, COALESCE(SUM(valor), 0) AS v FROM acertos_entregador GROUP BY entregador");
   const ultimos = await filas<{ entregador: string; valor: string | number; criado_em: string | number }>(
@@ -2591,7 +2610,7 @@ export async function zerarDinheiroEntregador(
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
      SELECT $1, $2, COALESCE($4::integer, s.v), $3 FROM (
-       SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
+       SELECT COALESCE((SELECT SUM(${sqlPartePagamento("dinheiro")}) FROM entregas_domicilio WHERE estado = 'entregue' AND entregador = $2), 0)
             - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
      ) s WHERE s.v > 0 AND ($4::integer IS NULL OR $4::integer <= s.v)
      ON CONFLICT (id) DO NOTHING
@@ -2626,7 +2645,7 @@ export async function registarAcertoParcial(nome: string, valor: number, ts = Da
   const r = await filas<{ valor: string | number }>(
     `INSERT INTO acertos_entregador (id, entregador, valor, criado_em)
      SELECT $1, $2, $4, $3 FROM (
-       SELECT COALESCE((SELECT SUM(total) FROM entregas_domicilio WHERE estado = 'entregue' AND pagamento = 'dinheiro' AND entregador = $2), 0)
+       SELECT COALESCE((SELECT SUM(${sqlPartePagamento("dinheiro")}) FROM entregas_domicilio WHERE estado = 'entregue' AND entregador = $2), 0)
             - COALESCE((SELECT SUM(valor) FROM acertos_entregador WHERE entregador = $2), 0) AS v
      ) s WHERE $4 > 0 AND $4 <= s.v
      ON CONFLICT (id) DO NOTHING
@@ -2643,8 +2662,8 @@ export async function registarAcertoParcial(nome: string, valor: number, ts = Da
 /** O dinheiro físico com a empresa: acertos dos entregadores + dinheiro sem entregador − depósitos. */
 const SQL_EM_MAO_EMPRESA = `
   COALESCE((SELECT SUM(valor) FROM acertos_entregador), 0)
-  + COALESCE((SELECT SUM(total) FROM entregas_domicilio
-              WHERE estado = 'entregue' AND pagamento = 'dinheiro'
+  + COALESCE((SELECT SUM(${sqlPartePagamento("dinheiro")}) FROM entregas_domicilio
+              WHERE estado = 'entregue'
                 AND (entregador IS NULL OR btrim(entregador) = '')), 0)
   - COALESCE((SELECT SUM(valor) FROM depositos_banco), 0)`;
 
@@ -2665,8 +2684,8 @@ export interface DinheiroEmpresa {
 export async function dinheiroDaEmpresa(): Promise<DinheiroEmpresa> {
   const [totais] = await filas<{ acertos: string | number; sem_entregador: string | number; depositos: string | number }>(
     `SELECT COALESCE((SELECT SUM(valor) FROM acertos_entregador), 0) AS acertos,
-            COALESCE((SELECT SUM(total) FROM entregas_domicilio
-                      WHERE estado = 'entregue' AND pagamento = 'dinheiro'
+            COALESCE((SELECT SUM(${sqlPartePagamento("dinheiro")}) FROM entregas_domicilio
+                      WHERE estado = 'entregue'
                         AND (entregador IS NULL OR btrim(entregador) = '')), 0) AS sem_entregador,
             COALESCE((SELECT SUM(valor) FROM depositos_banco), 0) AS depositos`,
   );
@@ -2733,8 +2752,8 @@ export async function registarDeposito(ts = Date.now(), esperado?: number, chave
  * já tinha sido feito, o pendente pode ficar negativo — mostra-se a vermelho, não se esconde,
  * e o ajuste manual acerta-o.
  */
-const SQL_TPA_ENTREGUE = `COALESCE((SELECT SUM(total) FROM entregas_domicilio
-              WHERE estado = 'entregue' AND pagamento = 'tpa'), 0)`;
+const SQL_TPA_ENTREGUE = `COALESCE((SELECT SUM(${sqlPartePagamento("tpa")}) FROM entregas_domicilio
+              WHERE estado = 'entregue'), 0)`;
 const SQL_FECHO_PENDENTE = `(${SQL_TPA_ENTREGUE}
   - COALESCE((SELECT base_tpa FROM fecho_pendente WHERE id = 1), 0)
   + COALESCE((SELECT ajuste FROM fecho_pendente WHERE id = 1), 0)
